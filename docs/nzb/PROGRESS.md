@@ -7,9 +7,9 @@ Status legend: `DONE` | `IN PROGRESS` | `BLOCKED` | `PENDING` | `SKIPPED`
 | 00 | Repo init, upstream remote, `feature/usenet-nzb` branch | DONE | Cloned, pushed `feature/usenet-nzb` (`exit 0`) |
 | 01 | Audit & baseline | DONE | Static audit + `/ponytail-audit` done; frontend baseline 100% PASS (366/366 tests, build, type-check, format); Rust/Docker/PG blocked locally |
 | 02 | AI agent documentation (`AGENTS.md`, `docs/nzb/*`, ADRs) | DONE | Core suite and ADRs 0001–0005 created |
-| 03 | Native Usenet/NZB domain architecture | PENDING | Blocked on Rust compilation checkpoint |
-| 04 | Secure Rust NZB parser + fixtures/tests | PENDING | Blocked on Rust compilation checkpoint |
-| 05 | PostgreSQL/SQLx migrations & repositories | PENDING | Preserve community tables; enable `pg_trgm` |
+| 03 | Native Usenet/NZB domain architecture | DONE | `backend/common/src/nzb/{mod,model,release_name,newznab_xml}.rs` + `20261228210000_nzb_native_schema.sql` (PG 16.15: 103 tables, `pg_trgm`, `api_key_scope_enum += 'nzb'`) |
+| 04 | Secure Rust NZB parser + fixtures/tests | DONE | `quick-xml 0.43.0` + `flate2 1.1`; `clippy -D warnings` PASS; 12/12 `arcadia-common` tests PASS |
+| 05 | PostgreSQL/SQLx migrations & repositories | IN PROGRESS | Migration applied on PG 16.15; implementing models/repos + `.sqlx/` cache next |
 | 06 | Newznab API (`caps`, `search`, `tvsearch`, `movie`, `music`, `book`, `get`) | PENDING | Scoped hashed API keys + redaction |
 | 07 | Priority integrations (Ether, AIO, InfiniDisk, Nuvio) | PENDING | Research official repos/APIs before coding; no Telegram/Discord/n8n |
 | 08 | Usenet clients & automation (SABnzbd, NZBGet, *arr, NZBHydra2) | PENDING | Prefer Newznab where sufficient |

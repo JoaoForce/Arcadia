@@ -8,10 +8,14 @@ workspace = true
 
 [dependencies]
 actix-web.workspace = true
+flate2.workspace = true
 jsonwebtoken = { workspace = true, features = ["rust_crypto"] }
 log.workspace = true
+quick-xml.workspace = true
 reqwest.workspace = true
+serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["preserve_order"] }
+sha2.workspace = true
 sqlx.workspace = true
 thiserror = { workspace = true, default-features = true }
 opentelemetry.workspace = true
