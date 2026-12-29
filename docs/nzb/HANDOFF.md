@@ -4,9 +4,9 @@
 - **Agent:** Antigravity (Execution Mode)
 - **Repository:** `https://github.com/JoaoForce/Arcadia` (fork of `Arcadia-Solutions/Arcadia`)
 - **Branch:** `feature/usenet-nzb` (base `main` @ `aa581e686bca3e3d5a92419846b78a8334c9067b`)
-- **Current Phase:** Wave 2 + full Linux/PG 18 CI + 100k benchmark + live Docker/Prowlarr/backup-restore + live `/browser` completed — running `/ponytail-task-to-pr` independent review loop on Draft PR #1
+- **Current Phase:** Wave 2 + full Linux/PG 18 CI + 100k benchmark + live Docker/Prowlarr/backup-restore + live `/browser` + `/ponytail-task-to-pr` independent review Rounds 1–3 complete on Draft PR #1
 - **Issues / PRs:** `has_issues: false` on fork. Draft PR #1 (`feature/usenet-nzb` -> `main`, no auto-merge): `https://github.com/JoaoForce/Arcadia/pull/1`
-- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers: `arcadia-nzb-verify-{db,backend,frontend}-1`; awaiting user confirmation for teardown)
+- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers: `arcadia-nzb-verify-{db,backend,frontend}-1`; build is `ebd736bd` + `890c554e` hotfix, predates review-hardening commits `30c263f6..75284e3e`; awaiting user confirmation for teardown)
 
 ## Delivered & Verified
 
@@ -54,16 +54,31 @@
    - Live Docker Compose E2E (`arcadia-nzb-verify` via Caddy on `127.0.0.1:15173`, `Sulmar` synthetic user): **15/15 PASS**, `db` has 0 host ports, `tracker` not started, **0 API key leaks** in backend logs.
    - Cleanup proof: `ARCADIA_CONTAINERS=0`, `TEMP_DIR_EXISTS=NO`, `PROD_RUNNING_CONTAINERS=126`, `PROD_UNHEALTHY=`.
 
+## Wave 2 & `/ponytail-task-to-pr` Review Rounds 1–3 (2026-12-28/29)
+
+1. **Wave 2 Linux/PG 18 CI, Benchmark, Live E2E, Prowlarr, Backup/Restore & `/browser`:**
+   - Full `cargo test --workspace -- --test-threads=4` on isolated PG 18: **996/996 PASS, 0 failures** (`arcadia-api --test it` 802/802 in `156.18s`).
+   - `cargo-deny 0.22.3`: `bans ok`, `sources ok`, **0 NZB advisories** (1 legacy `serde_bencode 0.2.4` `RUSTSEC-2026-0715`). `npm audit`: `3 high` dev/lint-only transitive (`postcss-html -> htmlparser2 -> domutils <= 4.0.2`).
+   - **100k-row PG 18 benchmark (`119 MB`):** FTS+cat `5070` `0.714 ms`, `pg_trgm` `20.129 ms`, `tvsearch` `9.696 ms`, paginated latest `39.301 ms`.
+   - **19/19 live Docker Compose E2E checks PASS** (`uid=10001(arcadia)`, `db` 0 host ports, `tracker` stopped, mock `webhook`/`infinidysk`/`nzbget`, **0 API key leaks**).
+   - **Real Prowlarr (`lscr.io/linuxserver/prowlarr:latest`):** `POST /api/v1/indexer/test` -> **`HTTP 200`**.
+   - **Real `pg_dump`/restore:** byte-for-byte match verified.
+   - **Live `/browser` (`http://192.168.3.33:15173`, `SulmarBrowser`):** Steps 1–9 **PASS** after `890c554e` (`navigator.locks?.request`) and `ed0b90f5` (`download_nzb` guard); dual-stack IPv4-first DNS pinning fixed in `cd8bb233`.
+2. **Independent Review Rounds on Draft PR #1 (3-round cap reached):**
+   - **Round 1 (`30c263f6`, review `6539425457`):** 18/18 findings fixed, replied, and resolved.
+   - **Round 2 (`c93f2d5f`, review `6539564884`):** 10/10 findings fixed, replied, and resolved (+ `issuecomment-8173108246`).
+   - **Round 3 (`75284e3e`, review `6539656750`):** 5/5 findings fixed, replied, and resolved (`editErrorMsg` + `0..=32767`, NZBGet `result <= 0`/`false`, atomic push quota reserve+refund, `push_nzb_to_sabnzbd` metrics, unit tests for `check_client_json_ok`, `append_subpath`, and 9 blocked SSRF CIDRs).
+
 ## Remaining Pending Items / Blockers
 
-- Live UI screenshots using fictional user `Sulmar` and live integration tests against real Prowlarr/Sonarr/Radarr/SABnzbd/InfiniDysk/Ether/AIOStreams/Nuvio instances.
-- Upgrade `cargo-deny` past `0.18.2` in CI so it parses `CVSS:4.0` advisories.
-- Phase 11/12 follow-up: adapt bonus/reputation formulas to NZB metrics and remove legacy `tracker/` + `bip_metainfo` (eliminating 7 ignored `RUSTSEC-*` advisories) only after production cutover validation.
-- Phase 14/16 follow-up: 100k+ row PostgreSQL benchmark and dedicated OpenTelemetry NZB counters.
-- Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI) to run `backend.yml`, `frontend.yml`, and `docker.yml` on PR #1.
+- Live tests against production/real Ether, AIOStreams, InfiniDysk, Nuvio, SABnzbd, NZBGet, Sonarr, Radarr, Lidarr, and NZBHydra2 instances (currently proven via mocks + real Prowlarr container).
+- Integration tests specifically asserting anonymous uploader ID masking and failed-push quota refund.
+- Rebuild the temporary LAN preview (`192.168.3.33:15173`) if testing commits `30c263f6..75284e3e` visually, or tear down `arcadia-nzb-verify-{db,backend,frontend}-1` and `/mnt/Curitiba/.arcadia-nzb-ci-tmp` once user approves.
+- Phase 12 follow-up: remove legacy `tracker/` + `bip_metainfo` / `serde_bencode 0.2.4` (`RUSTSEC-2026-0715`) only after production cutover validation.
+- Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI; `/actions/permissions` returned HTTP 403) to run CI remotely on PR #1.
 
 ## Next Exact Task
 
-1. Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI) and review Draft PR #1 CI run.
-2. Capture live UI screenshots with fictional user `Sulmar` and validate against real `*arr`/InfiniDysk/Ether/AIOStreams/Nuvio stack.
-3. Proceed with Phase 12 legacy BitTorrent cleanup after cutover sign-off.
+1. Get user decision on the live LAN preview (`http://192.168.3.33:15173`): rebuild with latest `feature/usenet-nzb`, keep running, or tear down.
+2. Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI) and review Draft PR #1 CI run before marking Ready for Review.
+3. Validate against live Ether/AIOStreams/InfiniDysk/Nuvio/SABnzbd/NZBGet/*arr instances and proceed with Phase 12 legacy BitTorrent removal after cutover sign-off.

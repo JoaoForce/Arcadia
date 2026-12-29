@@ -23,6 +23,6 @@ Status legend: `DONE` | `IN PROGRESS` | `BLOCKED` | `PENDING` | `SKIPPED`
 | 16 | Observability (optional OpenTelemetry) | DONE | `RedactingRootSpanBuilder` (0 API key leaks live) + 5 dedicated NZB OTEL counters (`backend/common/src/metrics.rs`) |
 | 17 | Automated testing suite | DONE | **996/996** Linux/PG 18 tests PASS (`0` failures), `cargo-machete` 0 unused, frontend lint/type/vitest (367/367)/build PASS, Prowlarr `HTTP 200`, `/browser` Steps 1–9 PASS |
 | 18 | GitHub Actions CI for `feature/usenet-nzb` | DONE (config) | `backend.yml` & `frontend.yml` updated; `api-schema/api.ts` regenerated via Java 17; remote execution `BLOCKED` until Actions enabled on fork |
-| 19 | Commits & Pull Requests | IN PROGRESS | Updating Draft PR #1 on `JoaoForce/Arcadia` (`has_issues: false` on fork) |
+| 19 | Commits & Pull Requests | DONE (Draft) | Draft PR #1 open on `JoaoForce/Arcadia` (`has_issues: false`); `/ponytail-task-to-pr` Rounds 1–3 resolved (18/18, 10/10, 5/5) |
 | 20 | Upstream sync strategy | DONE | Documented in `UPSTREAM_SYNC.md` |
-| 21 | Final validation & report | DONE (core) | Full review/audit fixes, Linux/PG18/Docker Compose smoke tests, and cleanup completed |
+| 21 | Final validation & report | DONE | Wave 2 Linux/PG18 CI (996/996), 100k benchmark, 19/19 live E2E, Prowlarr HTTP 200, `pg_dump`/restore byte match, live `/browser`, and PR review Rounds 1–3 complete |
