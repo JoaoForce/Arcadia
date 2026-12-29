@@ -17,6 +17,8 @@ import globalAxios from '../api/api';
 
 export interface APIKey {
     'created_at': string;
+    'daily_download_limit'?: number | null;
+    'daily_search_limit'?: number | null;
     'id': number;
     'last_four': string;
     'last_used_at'?: string | null;
@@ -541,6 +543,7 @@ export const BonusPointsLogAction = {
     SnatchCostReceivedAsUploader: 'snatch_cost_received_as_uploader',
     SnatchCostReceivedAsSeeder: 'snatch_cost_received_as_seeder',
     TorrentUploadReward: 'torrent_upload_reward',
+    NzbUploadReward: 'nzb_upload_reward',
     TorrentRequestVoteSpent: 'torrent_request_vote_spent',
     TorrentRequestFillReward: 'torrent_request_fill_reward',
     TorrentRequestVoteRefund: 'torrent_request_vote_refund',
@@ -2557,12 +2560,20 @@ export interface ListAdventCalendars200Response {
     'data': Array<AdventCalendarLite>;
     'side_effects': Array<SideEffect>;
 }
+export interface ListAnimeWatchlist200Response {
+    'data': Array<NzbAnimeWatchlistRow>;
+    'side_effects': Array<SideEffect>;
+}
 export interface ListNZBDownloadHistory200Response {
     'data': Array<NzbDownloadHistoryRow>;
     'side_effects': Array<SideEffect>;
 }
 export interface ListNZBIntegrations200Response {
     'data': Array<NzbIntegrationRow>;
+    'side_effects': Array<SideEffect>;
+}
+export interface ListNZBPushTargets200Response {
+    'data': Array<NzbPushTargetRow>;
     'side_effects': Array<SideEffect>;
 }
 export interface ListNZBUploadHistory200Response {
@@ -2907,6 +2918,19 @@ export interface Notifications {
     'torrent_deletions': Array<NotificationTorrentDeletion>;
     'torrent_request_comments': Array<NotificationTorrentRequestComment>;
 }
+export interface NzbAnimeWatchlistRow {
+    'anilist_id'?: string | null;
+    'created_at': string;
+    'id': number;
+    'matched_releases': number;
+    'notify_new_releases': boolean;
+    'status': string;
+    'title': string;
+    'total_episodes'?: number | null;
+    'updated_at': string;
+    'user_id': number;
+    'watched_episodes': number;
+}
 export interface NzbDownloadHistoryRow {
     'downloaded_at': string;
     'id': number;
@@ -2978,6 +3002,12 @@ export interface NzbModerationEventRow {
 }
 
 
+export interface NzbPushTargetRow {
+    'display_name': string;
+    'id': number;
+    'kind': string;
+    'slug': string;
+}
 export interface NzbReleaseAttributeRow {
     'attr_name': string;
     'attr_value': string;
@@ -2988,6 +3018,7 @@ export interface NzbReleaseDetail {
     'files': Array<NzbReleaseFileRow>;
     'meta': any;
     'moderation_events': Array<NzbModerationEventRow>;
+    'nfo_content'?: string | null;
     'release': NzbReleaseSummary;
 }
 export interface NzbReleaseFileRow {
@@ -5894,6 +5925,7 @@ export interface UploadNzbForm {
     'edition_group_id'?: number | null;
     'imdb_id'?: string | null;
     'mal_id'?: string | null;
+    'nfo_file'?: File | null;
     'nzb_file': File;
     'release_name'?: string | null;
     'title_group_id'?: number | null;
@@ -5939,6 +5971,18 @@ export interface UploadedTorrent {
 }
 
 
+export interface UpsertAnimeWatchlistEntry200Response {
+    'data': NzbAnimeWatchlistRow;
+    'side_effects': Array<SideEffect>;
+}
+export interface UpsertAnimeWatchlistRequest {
+    'anilist_id'?: string | null;
+    'notify_new_releases'?: boolean;
+    'status'?: string;
+    'title': string;
+    'total_episodes'?: number | null;
+    'watched_episodes'?: number;
+}
 export interface UpsertNZBIntegration200Response {
     'data': NzbIntegrationRow;
     'side_effects': Array<SideEffect>;
@@ -6213,6 +6257,8 @@ export interface UserClassLockStatus {
     'class_locked': boolean;
 }
 export interface UserCreatedAPIKey {
+    'daily_download_limit'?: number | null;
+    'daily_search_limit'?: number | null;
     'name': string;
     'scopes': Array<APIKeyScope>;
 }
@@ -8423,6 +8469,18 @@ export const checkNZBIntegrationHealth = async (id: number, options?: RawAxiosRe
 
 
 
+export const deleteAnimeWatchlistEntry = async (id: number, options?: RawAxiosRequestConfig): Promise<void> => {
+    const response = await globalAxios.request<void>({
+        url: `/api/nzb/anime/watchlist/{id}`.replace('{' + 'id' + '}', String(id)),
+        method: 'DELETE',
+        ...options
+    });
+    return response.data;
+};
+
+
+
+
 export const deleteNZBIntegration = async (id: number, options?: RawAxiosRequestConfig): Promise<void> => {
     const response = await globalAxios.request<void>({
         url: `/api/nzb/integrations/{id}`.replace('{' + 'id' + '}', String(id)),
@@ -8483,6 +8541,17 @@ export const getNZBReleaseDetail = async (id: number, options?: RawAxiosRequestC
 
 
 
+export const listAnimeWatchlist = async (options?: RawAxiosRequestConfig): Promise<ListAnimeWatchlist200Response['data']> => {
+    const response = await globalAxios.request<ListAnimeWatchlist200Response>({
+        url: '/api/nzb/anime/watchlist',
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
 export const listNZBDownloadHistory = async (options?: RawAxiosRequestConfig): Promise<ListNZBDownloadHistory200Response['data']> => {
     const response = await globalAxios.request<ListNZBDownloadHistory200Response>({
         url: '/api/nzb/history/downloads',
@@ -8497,6 +8566,17 @@ export const listNZBDownloadHistory = async (options?: RawAxiosRequestConfig): P
 export const listNZBIntegrations = async (options?: RawAxiosRequestConfig): Promise<ListNZBIntegrations200Response['data']> => {
     const response = await globalAxios.request<ListNZBIntegrations200Response>({
         url: '/api/nzb/integrations',
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+export const listNZBPushTargets = async (options?: RawAxiosRequestConfig): Promise<ListNZBPushTargets200Response['data']> => {
+    const response = await globalAxios.request<ListNZBPushTargets200Response>({
+        url: '/api/nzb/push-targets',
         method: 'GET',
         ...options
     });
@@ -8624,6 +8704,7 @@ export interface UploadNZBRequest {
     'edition_group_id'?: number | null;
     'imdb_id'?: string | null;
     'mal_id'?: string | null;
+    'nfo_file'?: File | null;
     'release_name'?: string | null;
     'title_group_id'?: number | null;
     'tmdb_id'?: string | null;
@@ -8640,6 +8721,19 @@ export const uploadNZB = async (request: UploadNZBRequest, options?: RawAxiosReq
     });
     return response.data.data;
 };
+
+
+
+export const upsertAnimeWatchlistEntry = async (upsertAnimeWatchlistRequest: UpsertAnimeWatchlistRequest, options?: RawAxiosRequestConfig): Promise<UpsertAnimeWatchlistEntry200Response['data']> => {
+    const response = await globalAxios.request<UpsertAnimeWatchlistEntry200Response>({
+        url: '/api/nzb/anime/watchlist',
+        method: 'POST',
+        data: upsertAnimeWatchlistRequest,
+        ...options
+    });
+    return response.data.data;
+};
+
 
 
 
@@ -10972,6 +11066,18 @@ export const resetPasskey = async (options?: RawAxiosRequestConfig): Promise<Res
     });
     return response.data.data;
 };
+
+
+export const rotateAPIKey = async (id: number, options?: RawAxiosRequestConfig): Promise<CreateAPIKey201Response['data']> => {
+    const response = await globalAxios.request<CreateAPIKey201Response>({
+        url: `/api/users/api-keys/{id}/rotate`.replace('{' + 'id' + '}', String(id)),
+        method: 'POST',
+        ...options
+    });
+    return response.data.data;
+};
+
+
 
 export interface SearchBonusPointsLogsRequest {
     'page': number;
