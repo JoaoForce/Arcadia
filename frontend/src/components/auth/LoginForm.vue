@@ -22,7 +22,7 @@
         <label for="remember-me"> {{ t('auth.remember_me') }} </label>
       </div>
     </template>
-    <Button class="form-item w-full" type="submit" severity="secondary" :label="t('user.login')" :loading />
+    <Button class="form-item w-full" type="submit" :label="t('user.login')" :loading />
   </Form>
 </template>
 <script setup lang="ts">

@@ -20,6 +20,7 @@
 
 <script setup lang="ts" generic="T extends { id: number; created_by: UserLiteAvatar }">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { useUserStore } from '@/stores/user'
 import { useRoute, useRouter } from 'vue-router'
 import { I18nT } from 'vue-i18n'
 import PaginatedResults from '@/components/PaginatedResults.vue'
@@ -39,6 +40,7 @@ const props = defineProps<{
   editSuccessMessage?: string
 }>()
 
+const userStore = useUserStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -66,7 +68,7 @@ const fetchCommentsFromUrl = () => {
   loading.value = true
   props
     .searchComments({
-      created_by_id: parseInt(routeValue(route.query.created_by_id)),
+      created_by_id: route.query.created_by_id ? parseInt(routeValue(route.query.created_by_id)) : userStore.id,
       page: page.value,
       page_size: pageSize,
     })

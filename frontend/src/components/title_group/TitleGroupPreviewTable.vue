@@ -25,7 +25,7 @@
           class="mt-2"
         />
         <TitleGroupTable
-          v-if="hasTorrents || (!nzbReleases?.length && title_group.edition_groups.length > 0)"
+          v-if="legacyTracker && (hasTorrents || (!nzbReleases?.length && title_group.edition_groups.length > 0))"
           :title_group="title_group"
           :editionGroups="title_group.edition_groups"
           :preview="true"
@@ -38,6 +38,8 @@
   </ContentContainer>
 </template>
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
+
 import { computed } from 'vue'
 import defaultCover from '@/assets/default_cover'
 import TitleGroupTable from './TitleGroupTable.vue'

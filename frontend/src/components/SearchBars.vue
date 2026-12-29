@@ -48,7 +48,7 @@ const searchNzb = () => {
 
 const searchTorrents = () => {
   router.push({
-    path: '/torrents',
+    path: '/catalog',
     query: { title_group_name: searchForm.value.torrents },
   })
   searchForm.value.torrents = ''

@@ -2,7 +2,7 @@
   <UserCommentsList :searchComments="searchUserTorrentRequestComments" titleKey="torrent_request.comments_of_user">
     <template #location="{ comment }">
       <RouterLink :to="`/title-group/${comment.title_group_id}`">{{ comment.title_group_name }}</RouterLink>
-      <RouterLink :to="`/torrent-request/${comment.torrent_request_id}?post_id=${comment.id}#post-${comment.id}`">
+      <RouterLink :to="`/requests/${comment.torrent_request_id}?post_id=${comment.id}#post-${comment.id}`">
         <i class="pi pi-arrow-right" />
       </RouterLink>
     </template>

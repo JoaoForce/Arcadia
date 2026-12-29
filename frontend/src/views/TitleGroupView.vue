@@ -635,6 +635,8 @@
 </template>
 
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
+
 import defaultCover from '@/assets/default_cover'
 import LoadingImage from '@/components/LoadingImage.vue'
 import SkeletonList from '@/components/SkeletonList.vue'
@@ -750,7 +752,7 @@ const pushingSab = ref(false)
 const hasTorrents = computed(() => (titleGroupAndAssociatedData.value?.edition_groups ?? []).some((eg) => eg.torrents.length > 0))
 const useNzbShowcase = computed(() => {
   if (nzbReleases.value.length > 0) return true
-  if (!hasTorrents.value) return true
+  if (!legacyTracker || !hasTorrents.value) return true
   const tags = titleGroupAndAssociatedData.value?.title_group.tags ?? []
   return tags.some((tag) => tag.toLowerCase() === 'anime')
 })
@@ -1225,7 +1227,7 @@ const onNzbDeleted = (nzbId: number) => {
 }
 
 const requestTorrent = () => {
-  router.push({ path: '/new-torrent-request' })
+  router.push({ path: '/requests/new' })
 }
 
 const toggleTorrentSubscription = () => {

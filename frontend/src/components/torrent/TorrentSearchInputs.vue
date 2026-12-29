@@ -68,7 +68,7 @@
         <div class="line">
           <!-- the badge criteria ignore these, they are only resolved by the search handler.
                Keyed so that the input follows the form when it is reset or loaded from the url -->
-          <template v-if="!hideSearchButton">
+          <template v-if="legacyTracker && !hideSearchButton">
             <FloatLabel>
               <UserSearchBar
                 :key="searchForm.torrent_snatched_by_username ?? ''"
@@ -133,7 +133,7 @@
             <InputText size="small" v-model="searchForm.edition_group_isbn_13" name="edition_group_isbn_13" @input="selectEbookFormat" />
             <label for="edition_group_isbn_13">isbn-13</label>
           </FloatLabel>
-          <FloatLabel>
+          <FloatLabel v-if="legacyTracker">
             <MultiSelect
               v-model="searchForm.torrent_video_resolution"
               :options="getSelectableVideoResolutions()"
@@ -143,52 +143,54 @@
             />
             <label for="videoResolutionSelect">{{ t('torrent.video_resolution') }}</label>
           </FloatLabel>
-          <FloatLabel>
+          <FloatLabel v-if="legacyTracker">
             <MultiSelect v-model="searchForm.torrent_language" :options="getLanguages()" size="small" input-id="languageSelect" filter class="multiselect" />
             <label for="languageSelect">{{ t('general.language', 2) }}</label>
           </FloatLabel>
         </div>
         <div class="line" :id="advancedSortLineId" />
         <div class="line">
-          <FloatLabel>
-            <Dropdown
-              v-model="searchForm.torrent_staff_checked"
-              :options="staffOptionChoices"
-              optionLabel="label"
-              optionValue="value"
-              :placeholder="t('general.both')"
-              size="small"
-              style="width: 10em"
-              class="p-inputwrapper-filled"
-            />
-            <label>{{ t('torrent.staff_checked') }}</label>
-          </FloatLabel>
-          <FloatLabel>
-            <Dropdown
-              v-model="searchForm.torrent_reported"
-              :options="staffOptionChoices"
-              optionLabel="label"
-              optionValue="value"
-              :placeholder="t('general.both')"
-              size="small"
-              class="p-inputwrapper-filled"
-            />
-            <label>{{ t('general.reported') }}</label>
-          </FloatLabel>
-          <FloatLabel>
-            <Dropdown
-              v-model="searchForm.torrent_trumpable"
-              :options="staffOptionChoices"
-              optionLabel="label"
-              optionValue="value"
-              :placeholder="t('general.both')"
-              size="small"
-              class="p-inputwrapper-filled"
-            />
-            <label>{{ t('torrent.trumpable') }}</label>
-          </FloatLabel>
+          <template v-if="legacyTracker"
+            ><FloatLabel>
+              <Dropdown
+                v-model="searchForm.torrent_staff_checked"
+                :options="staffOptionChoices"
+                optionLabel="label"
+                optionValue="value"
+                :placeholder="t('general.both')"
+                size="small"
+                style="width: 10em"
+                class="p-inputwrapper-filled"
+              />
+              <label>{{ t('torrent.staff_checked') }}</label>
+            </FloatLabel>
+            <FloatLabel>
+              <Dropdown
+                v-model="searchForm.torrent_reported"
+                :options="staffOptionChoices"
+                optionLabel="label"
+                optionValue="value"
+                :placeholder="t('general.both')"
+                size="small"
+                class="p-inputwrapper-filled"
+              />
+              <label>{{ t('general.reported') }}</label>
+            </FloatLabel>
+            <FloatLabel>
+              <Dropdown
+                v-model="searchForm.torrent_trumpable"
+                :options="staffOptionChoices"
+                optionLabel="label"
+                optionValue="value"
+                :placeholder="t('general.both')"
+                size="small"
+                class="p-inputwrapper-filled"
+              />
+              <label>{{ t('torrent.trumpable') }}</label>
+            </FloatLabel></template
+          >
         </div>
-        <div class="flex align-items-center gap-2 mt-1">
+        <div v-if="legacyTracker" class="flex align-items-center gap-2 mt-1">
           <Checkbox
             v-model="searchForm.title_group_include_empty_groups"
             binary
@@ -210,6 +212,7 @@
 </template>
 
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
 import { ref, computed, watch, nextTick, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ContentContainer from '../ContentContainer.vue'
@@ -398,7 +401,18 @@ const sortByOptions = computed(() => {
   if (searchForm.value.torrent_snatched_by_username) {
     options.push({ label: t('torrent.snatched_at'), column: TorrentSearchOrderByColumn.TorrentSnatchedAt, domain: null })
   }
-  return options
+  return legacyTracker
+    ? options
+    : options.filter(
+        ({ column }) =>
+          ![
+            TorrentSearchOrderByColumn.TorrentSeeders,
+            TorrentSearchOrderByColumn.TorrentSize,
+            TorrentSearchOrderByColumn.TorrentLeechers,
+            TorrentSearchOrderByColumn.TorrentSnatched,
+            TorrentSearchOrderByColumn.TorrentBonusPointsSnatchCost,
+          ].some((value) => value === column),
+      )
 })
 const sortBy = computed({
   get: () =>

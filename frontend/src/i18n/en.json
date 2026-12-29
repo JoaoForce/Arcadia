@@ -965,7 +965,7 @@
     "reseed_requests": "Reseed requests",
     "artist_title_groups": "New title groups of artists",
     "collages": "New title groups of collages",
-    "torrent_request_comments": "Torrent request comments",
+    "torrent_request_comments": "Request comments",
     "torrent_deletions": "Deleted torrents",
     "hit_and_runs": "Hit and runs",
     "replacement_torrent_id": "Replacement torrent ID",
@@ -1015,7 +1015,7 @@
     "title_group_torrents": "Title group torrents",
     "artist_title_groups": "Artist title groups",
     "collages": "Collages",
-    "torrent_request_comments": "Torrent request comments",
+    "torrent_request_comments": "Request comments",
     "no_subscription": "No subscription",
     "unsubscribe": "Unsubscribe",
     "subscribed_at": "Subscribed at"
@@ -1584,7 +1584,8 @@
     "invalid_name": "Invalid name",
     "page_not_found": "Page not found",
     "back_to_home": "Back to home",
-    "no_seeders": "This page has no seeders..."
+    "no_seeders": "This page has no seeders...",
+    "missing_page": "Check the address or return to the catalog."
   },
   "footer": {
     "site_and_design": "Site and design"
@@ -1673,7 +1674,8 @@
     "torrent": "Torrent",
     "seed_time": "Seed time",
     "grabbed_at": "Grabbed at",
-    "no_activities": "No torrent activities"
+    "no_activities": "No torrent activities",
+    "no_promotion": "No class upgrades are available right now."
   },
   "side_effects": {
     "bonus_points_earned": "You earned {0} {1} with your actions"
@@ -1857,5 +1859,18 @@
     "and_n_others": "and {n} others",
     "no_emoji_available": "No emoji has been configured",
     "could_not_load_emojis": "Could not load the emoji picker"
+  },
+  "indexStats": {
+    "approved_releases": "Approved NZBs",
+    "anime_releases": "Anime",
+    "total_grabs": "NZB downloads",
+    "total_indexed_bytes": "Indexed volume",
+    "total_files": "Files",
+    "total_segments": "Segments"
+  },
+  "communityUi": {
+    "restricted": "Your account cannot search members.",
+    "send": "Send",
+    "request_note": "Share the NZB link in the comments. Uploading a release does not automatically close this request."
   }
 }

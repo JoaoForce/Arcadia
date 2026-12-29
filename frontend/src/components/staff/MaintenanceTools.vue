@@ -1,6 +1,6 @@
 <template>
   <div class="maintenance-tools">
-    <div class="tool">
+    <div v-if="legacyTracker" class="tool">
       <div class="tool-info">
         <h3>{{ t('maintenance_tools.rehash_torrents') }}</h3>
         <p>{{ t('maintenance_tools.rehash_torrents_description') }}</p>
@@ -75,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Checkbox, DatePicker, Dialog } from 'primevue'

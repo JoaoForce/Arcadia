@@ -121,7 +121,7 @@ const getItemLink = (itemType: string, itemId: number): string | null => {
     series: `/series/${itemId}`,
     forum_thread: `/forum/thread/${itemId}`,
     forum_sub_category: `/forum/sub-category/${itemId}`,
-    torrent_request: `/torrent-request/${itemId}`,
+    torrent_request: `/requests/${itemId}`,
     wiki_article: `/wiki/article/${itemId}`,
     collage: `/collage/${itemId}`,
   }

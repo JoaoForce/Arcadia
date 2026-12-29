@@ -225,21 +225,21 @@
       />
 
       <!-- LEGACY FALLBACKS ONLY IF LEGACY DATA ACTUALLY EXISTS -->
-      <ContentContainer v-if="showTorrentClients && torrentClients.length > 0" :containerTitle="t('torrent.clients_and_ips')">
+      <ContentContainer v-if="legacyTracker && showTorrentClients && torrentClients.length > 0" :containerTitle="t('torrent.clients_and_ips')">
         <TorrentClientTable :clients="torrentClients" />
       </ContentContainer>
       <LatestTorrents
-        v-if="uploadedTorrents.length > 0"
+        v-if="legacyTracker && uploadedTorrents.length > 0"
         :titleGroups="uploadedTorrents"
         :containerTitle="t('user.uploads')"
-        :containerTitleLink="`/torrents?torrent_created_by_username=${encodeURIComponent(user.username)}`"
+        :containerTitleLink="`/catalog?torrent_created_by_username=${encodeURIComponent(user.username)}`"
         type="uploads"
       />
       <LatestTorrents
-        v-if="snatchedTorrents.length > 0"
+        v-if="legacyTracker && snatchedTorrents.length > 0"
         :titleGroups="snatchedTorrents"
         :containerTitle="t('user.snatches')"
-        :containerTitleLink="`/torrents?torrent_snatched_by_username=${encodeURIComponent(user.username)}&order_by_column=torrent_snatched_at`"
+        :containerTitleLink="`/catalog?torrent_snatched_by_username=${encodeURIComponent(user.username)}&order_by_column=torrent_snatched_at`"
         type="snatches"
       />
 
@@ -333,6 +333,8 @@
 </template>
 
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
+
 import { config } from '@/config'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
@@ -732,7 +734,12 @@ watch(apiKeysDialogVisible, (open) => {
   margin-right: 0.5rem;
 }
 
+.api-endpoint-box > div {
+  min-width: 0;
+  max-width: 100%;
+}
 .endpoint-code {
+  overflow-wrap: anywhere;
   color: var(--color-primary);
   font-weight: 600;
 }

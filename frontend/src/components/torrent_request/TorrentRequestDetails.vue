@@ -40,16 +40,18 @@
         <span class="font-bold">{{ t('torrent_request.new_vote') }}</span>
         <TorrentRequestVoteInputs showVoteBtn @vote="vote" :loading="newVoteLoading" />
       </div>
-      <div class="fill-request">
+      <div v-if="legacyTracker" class="fill-request">
         <span class="font-bold">{{ t('torrent_request.fill_request') }}</span>
         <InputText v-model="fillLink" :placeholder="t('torrent.permalink')" size="small" style="width: 30em" />
         <Button :label="t('torrent_request.fill')" :loading="fillLoading" @click="fill" size="small" />
       </div>
+      <p v-else class="request-note">{{ t('communityUi.request_note') }}</p>
     </template>
   </ContentContainer>
 </template>
 
 <script lang="ts" setup>
+import { legacyTracker } from '@/services/legacy'
 import ContentContainer from '../ContentContainer.vue'
 import { useI18n } from 'vue-i18n'
 import { ref, computed } from 'vue'
@@ -147,7 +149,13 @@ const fill = () => {
 }
 </script>
 <style scoped>
+.request-note {
+  color: var(--p-text-muted-color);
+  line-height: 1.5;
+}
 table {
+  width: 100%;
+  overflow-wrap: anywhere;
   .name {
     vertical-align: middle;
     text-align: right;
@@ -165,17 +173,20 @@ table {
 .new-vote {
   margin-top: 2rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
 }
 .fill-request {
   margin-top: 1rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
 .filled-info {
   margin-top: 2rem;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }

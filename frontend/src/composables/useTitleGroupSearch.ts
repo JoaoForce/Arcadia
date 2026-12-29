@@ -1,3 +1,4 @@
+import { legacyTracker } from '@/services/legacy'
 import { computed, ref } from 'vue'
 import type { LocationQuery, LocationQueryValue } from 'vue-router'
 import { searchTorrents, type TitleGroupHierarchyLite, type TorrentSearch } from '@/services/api-schema'
@@ -19,7 +20,8 @@ export const useTitleGroupSearch = (initialPageSize: number) => {
   const search = (form: TorrentSearch) => {
     loading.value = true
     pageSize.value = form.page_size
-    return searchTorrents(form)
+    // An NZB-only title has no rows in the legacy torrent join.
+    return searchTorrents(legacyTracker ? form : { ...form, title_group_include_empty_groups: true })
       .then((data) => {
         titleGroups.value = data.results
         totalItems.value = data.total_items

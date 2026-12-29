@@ -16,7 +16,7 @@
           </Message>
         </template>
         <template #buttons>
-          <Button type="submit" label="Post" icon="pi pi-send" :loading="sendingStaffPM" />
+          <Button type="submit" :label="t('communityUi.send')" icon="pi pi-send" :loading="sendingStaffPM" />
         </template>
       </BBCodeEditor>
     </div>

@@ -158,7 +158,7 @@ const detailsLinkTarget = (action: BonusPointsLogAction, itemId: number | null |
       return { path: `/torrent/${itemId}` }
     case BonusPointsLogAction.TorrentRequestVoteSpent:
     case BonusPointsLogAction.TorrentRequestFillReward:
-      return { path: `/torrent-request/${itemId}` }
+      return { path: `/requests/${itemId}` }
     default:
       return null
   }

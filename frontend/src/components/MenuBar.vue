@@ -21,7 +21,13 @@ const navLinks = computed(() => {
     {
       label: pt ? 'Catálogo' : 'Catalog',
       to: '/anime',
-      isActive: p.startsWith('/anime') || p.startsWith('/title-group') || p === '/nzb' || (p.startsWith('/nzb/') && p !== '/nzb/upload'),
+      isActive:
+        p === '/catalog' ||
+        p === '/torrents' ||
+        p.startsWith('/anime') ||
+        p.startsWith('/title-group') ||
+        p === '/nzb' ||
+        (p.startsWith('/nzb/') && p !== '/nzb/upload'),
     },
     {
       label: pt ? 'Calendário' : 'Calendar',
@@ -30,8 +36,8 @@ const navLinks = computed(() => {
     },
     {
       label: pt ? 'Pedidos' : 'Requests',
-      to: '/torrent-requests',
-      isActive: p.startsWith('/torrent-request') || p === '/new-torrent-request',
+      to: '/requests',
+      isActive: p.startsWith('/requests') || p.startsWith('/torrent-request') || p === '/new-torrent-request',
     },
     {
       label: pt ? 'Fórum' : 'Forum',

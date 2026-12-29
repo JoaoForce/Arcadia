@@ -431,12 +431,14 @@ function healthSeverity(status: string | null): 'success' | 'danger' | 'secondar
 }
 
 function copyValue(val: string) {
+  function manualCopy() {
+    window.prompt(pt.value ? 'Selecione e copie o valor' : 'Select and copy the value', val)
+  }
+  if (!navigator.clipboard?.writeText) return manualCopy()
   navigator.clipboard
     .writeText(val)
-    .then(() => {
-      showToast('Newznab', pt.value ? 'Copiado para a área de transferência.' : 'Copied to clipboard.', 'success', 2200)
-    })
-    .catch(() => {})
+    .then(() => showToast('Newznab', pt.value ? 'Copiado para a área de transferência.' : 'Copied to clipboard.', 'success', 2200))
+    .catch(manualCopy)
 }
 
 function loadApiKeys() {

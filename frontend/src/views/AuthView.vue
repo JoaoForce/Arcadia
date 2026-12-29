@@ -1,6 +1,6 @@
 <template>
   <div class="auth-view">
-    <div class="title">{{ siteName }}</div>
+    <h1 class="auth-title">{{ siteName }}<span v-if="!siteName.toLowerCase().includes('nzb')"> NZB</span></h1>
     <div class="auth-links">
       <RouterLink to="/apply" v-if="route.path !== '/apply' && route.path !== '/register'">
         {{ t('user.apply') }}
@@ -32,13 +32,35 @@ const siteName = config.site_name
 
 <style>
 .auth-view {
-  height: 100vh;
+  min-height: 90vh;
+  padding: 2rem 0;
   align-items: center;
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 
+.auth-title {
+  font-size: 2rem;
+  letter-spacing: -0.03em;
+  color: var(--p-text-color);
+  margin: 0 0 1rem;
+}
+.auth-title span,
+.auth-links a {
+  color: var(--color-primary);
+}
+.auth-view .form {
+  border-radius: 1rem;
+  border: 1px solid var(--color-border);
+  padding: 1.5rem;
+  background: var(--color-background-secondary);
+  max-width: 100%;
+}
+.auth-view .form :is(.p-inputtext, .p-password) {
+  width: 100%;
+  min-width: 0;
+}
 .form-item {
   margin-top: 0.5rem;
 }

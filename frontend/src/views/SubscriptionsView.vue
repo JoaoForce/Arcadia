@@ -1,11 +1,10 @@
 <template>
-  <Message severity="info" size="small" class="mb-3">{{ t('subscription.page_description') }}</Message>
   <Tabs :value="currentTab" @update:value="tabChanged" scrollable>
     <TabList>
       <Tab value="forum_sub_category_threads">{{ t('subscription.forum_sub_category_threads') }}</Tab>
       <Tab value="forum_thread_posts">{{ t('subscription.forum_thread_posts') }}</Tab>
       <Tab value="title_group_comments">{{ t('subscription.title_group_comments') }}</Tab>
-      <Tab value="title_group_torrents">{{ t('subscription.title_group_torrents') }}</Tab>
+      <Tab v-if="legacyTracker || currentTab === 'title_group_torrents'" value="title_group_torrents">{{ t('subscription.title_group_torrents') }}</Tab>
       <Tab value="artist_title_groups">{{ t('subscription.artist_title_groups') }}</Tab>
       <Tab value="collages">{{ t('subscription.collages') }}</Tab>
       <Tab value="torrent_request_comments">{{ t('subscription.torrent_request_comments') }}</Tab>
@@ -37,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { Message, Tab, TabList, TabPanel, TabPanels, Tabs } from 'primevue'
+import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'primevue'
 import ForumSubCategoryThreadsSubscriptionTable from '@/components/subscription/ForumSubCategoryThreadsSubscriptionTable.vue'
 import ForumThreadPostsSubscriptionTable from '@/components/subscription/ForumThreadPostsSubscriptionTable.vue'
 import TitleGroupSubscriptionTable from '@/components/subscription/TitleGroupSubscriptionTable.vue'
@@ -45,7 +44,8 @@ import TorrentRequestCommentsSubscriptionTable from '@/components/subscription/T
 import ArtistSubscriptionTable from '@/components/subscription/ArtistSubscriptionTable.vue'
 import CollageSubscriptionTable from '@/components/subscription/CollageSubscriptionTable.vue'
 import { useI18n } from 'vue-i18n'
-import { onMounted, ref, watch } from 'vue'
+import { legacyTracker } from '@/services/legacy'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   getTitleGroupCommentsSubscriptions,
@@ -53,31 +53,23 @@ import {
   removeTitleGroupCommentsSubscription,
   removeTitleGroupTorrentsSubscription,
 } from '@/services/api-schema'
-import { routeValue } from '@/services/helpers'
 
 const { t } = useI18n()
 const router = useRouter()
 
-const currentTab = ref('forum_sub_category_threads')
-
-const tabChanged = (tab: string | number) => {
+const categories = [
+  'forum_sub_category_threads',
+  'forum_thread_posts',
+  'title_group_comments',
+  'title_group_torrents',
+  'artist_title_groups',
+  'collages',
+  'torrent_request_comments',
+]
+const currentTab = computed(() => categories.find((tab) => tab === router.currentRoute.value.query.tab) ?? categories[0])
+function tabChanged(tab: string | number) {
   router.push({ query: { tab } })
 }
-
-onMounted(() => {
-  if (router.currentRoute.value.query.tab) {
-    currentTab.value = routeValue(router.currentRoute.value.query.tab)
-  }
-})
-
-watch(
-  () => router.currentRoute.value.query.tab,
-  (newTab) => {
-    if (newTab) {
-      currentTab.value = routeValue(newTab)
-    }
-  },
-)
 </script>
 
 <style scoped>

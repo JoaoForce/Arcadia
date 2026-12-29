@@ -64,7 +64,7 @@ const { sortField, sortOrder, onSort } = useSortQuery(
 const parentPath = (mention: NotificationMention): string => {
   if (mention.forum_thread_id) return `/forum/thread/${mention.forum_thread_id}`
   if (mention.title_group_id) return `/title-group/${mention.title_group_id}`
-  return `/torrent-request/${mention.torrent_request_id}`
+  return `/requests/${mention.torrent_request_id}`
 }
 
 const mentionLink = (mention: NotificationMention): string => {

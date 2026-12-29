@@ -1,3 +1,4 @@
+import { legacyTracker } from '@/services/legacy'
 import { createRouter, createWebHistory, type RouteRecordInfo } from 'vue-router'
 import { endPageNavigation, startPageProgress } from '@/services/progressBar'
 
@@ -7,7 +8,7 @@ export interface RouteNamedMap {
   Artist: RouteRecordInfo<'Artist', '/artist/:id', { id: string | number }, { id: string }>
   Collage: RouteRecordInfo<'Collage', '/collage/:id', { id: string | number }, { id: string }>
   UploadTorrent: RouteRecordInfo<'UploadTorrent', '/upload'>
-  NewTorrentRequest: RouteRecordInfo<'NewTorrentRequest', '/new-torrent-request'>
+  NewTorrentRequest: RouteRecordInfo<'NewTorrentRequest', '/requests/new'>
   EditCssSheet: RouteRecordInfo<'EditCssSheet', '/css-sheets/:name/edit', { name: string }>
   Shop: RouteRecordInfo<'Shop', '/shop'>
 }
@@ -93,7 +94,8 @@ const router = createRouter({
       component: () => import('../views/TitleGroupTagsView.vue'),
     },
     {
-      path: '/torrents',
+      path: '/catalog',
+      alias: '/torrents',
       name: 'Torrents',
       component: () => import('../views/TorrentSearchView.vue'),
     },
@@ -139,23 +141,26 @@ const router = createRouter({
       component: () => import('../views/TorrentIdRedirectToTitleGroupView.vue'),
     },
     {
-      path: '/torrent-requests',
+      path: '/requests',
+      alias: '/torrent-requests',
       name: 'TorrentRequests',
       meta: {
-        documentTitle: 'Torrent requests',
+        documentTitle: 'NZB requests',
       },
       component: () => import('../views/torrent_request/TorrentRequestSearchView.vue'),
     },
     {
-      path: '/new-torrent-request',
+      path: '/requests/new',
+      alias: '/new-torrent-request',
       name: 'NewTorrentRequest',
       meta: {
-        documentTitle: 'New torrent request',
+        documentTitle: 'New NZB request',
       },
       component: () => import('../views/torrent_request/NewTorrentRequestView.vue'),
     },
     {
-      path: '/torrent-request/:id',
+      path: '/requests/:id',
+      alias: '/torrent-request/:id',
       name: 'TorrentRequest',
       meta: {
         dynamicDocumentTitle: true,
@@ -205,9 +210,10 @@ const router = createRouter({
       path: '/upload',
       name: 'UploadTorrent',
       meta: {
-        documentTitle: 'Upload torrent',
+        documentTitle: 'Upload NZB',
       },
       component: () => import('../views/UploadTorrentView.vue'),
+      beforeEnter: (to) => (legacyTracker ? true : { path: '/nzb/upload', query: to.query, hash: to.hash }),
     },
     {
       path: '/users',

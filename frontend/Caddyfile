@@ -45,7 +45,8 @@
 		file_server @exists
 		header Content-Type "application/javascript; charset=utf-8"
 		header Cache-Control "no-cache"
-		respond "/* optional custom_unauth.js */" 200
+		@absent not file
+		respond @absent "/* optional custom_unauth.js */" 200
 	}
 
 	handle /custom_unauth.css {
@@ -54,7 +55,8 @@
 		file_server @exists
 		header Content-Type "text/css; charset=utf-8"
 		header Cache-Control "no-cache"
-		respond "/* optional custom_unauth.css */" 200
+		@absent not file
+		respond @absent "/* optional custom_unauth.css */" 200
 	}
 
 	handle {

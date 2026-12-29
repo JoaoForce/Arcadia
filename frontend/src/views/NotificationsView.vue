@@ -6,7 +6,7 @@
     </header>
     <div class="layout">
       <nav :aria-label="t('notification.categories')">
-        <section v-for="group in groups" :key="group.label">
+        <section v-for="group in visibleGroups" :key="group.label">
           <h3>{{ t('notification.' + group.label) }}</h3>
           <RouterLink
             v-for="tab in group.items"
@@ -25,7 +25,7 @@
         :value="currentTab"
         @change="router.push({ query: { ...router.currentRoute.value.query, tab: ($event.target as HTMLSelectElement).value } })"
       >
-        <optgroup v-for="group in groups" :key="group.label" :label="t('notification.' + group.label)">
+        <optgroup v-for="group in visibleGroups" :key="group.label" :label="t('notification.' + group.label)">
           <option v-for="tab in group.items" :key="tab" :value="tab">
             {{ t('notification.' + tab) }}{{ unreadCounts[tab] ? ' (' + unreadCounts[tab] + ')' : '' }}
           </option>
@@ -102,6 +102,7 @@ import { useNotificationsStore } from '@/stores/notifications'
 const { t } = useI18n()
 const router = useRouter()
 
+import { legacyTracker } from '@/services/legacy'
 const groups = [
   { label: 'community', items: ['mentions', 'forum_sub_category_threads', 'forum_thread_posts'] },
   { label: 'catalog', items: ['title_group_comments', 'artist_title_groups', 'collages', 'torrent_request_comments'] },
@@ -170,6 +171,19 @@ const unreadCounts = computed(() => ({
   // announce errors have no read status, they are removed once resolved
   announce_errors: notifications.value.announce_errors.length,
 }))
+
+// Keep existing events reachable without advertising inactive tracker features.
+const visibleGroups = computed(() =>
+  groups
+    .map((group) => ({
+      label: group.label,
+      items: tabs.filter(
+        (tab) =>
+          group.items.some((item) => item === tab) && (legacyTracker || group.label !== 'tracker' || unreadCounts.value[tab] > 0 || currentTab.value === tab),
+      ),
+    }))
+    .filter((group) => group.items.length > 0),
+)
 
 const notificationsStore = useNotificationsStore()
 

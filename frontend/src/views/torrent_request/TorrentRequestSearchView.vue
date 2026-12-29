@@ -19,7 +19,7 @@
         <button type="button" class="req-filter-btn" :class="{ 'is-active': Boolean(initialForm.include_filled) }" @click="toggleFilledFilter(true)">
           {{ pt ? 'Todos (incl. atendidos)' : 'All (incl. filled)' }}
         </button>
-        <RouterLink v-if="userStore.permissions.includes('create_torrent_request')" to="/new-torrent-request" class="req-mint-btn">
+        <RouterLink v-if="userStore.permissions.includes('create_torrent_request')" to="/requests/new" class="req-mint-btn">
           <i class="pi pi-plus" aria-hidden="true" />
           <span>{{ pt ? 'Novo pedido' : t('torrent_request.new_request') }}</span>
         </RouterLink>

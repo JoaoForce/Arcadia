@@ -9,11 +9,7 @@
         <span class="four">4</span>
       </div>
       <h2 class="error-title">{{ t('error.page_not_found') }}</h2>
-      <p class="error-message">{{ t('error.no_seeders') }}</p>
-      <div class="error-stats">
-        <span class="stat seeders"> <i class="pi pi-arrow-up"></i> 0 </span>
-        <span class="stat leechers"> <i class="pi pi-arrow-down"></i> 1 </span>
-      </div>
+      <p class="error-message">{{ t('error.missing_page') }}</p>
       <router-link to="/" class="home-button">
         <i class="pi pi-home"></i>
         {{ t('error.back_to_home') }}
@@ -91,28 +87,6 @@ const { t } = useI18n()
   font-size: 1.1rem;
   color: var(--p-text-muted-color);
   margin-bottom: 1.5rem;
-}
-
-.error-stats {
-  display: flex;
-  justify-content: center;
-  gap: 2rem;
-  margin-bottom: 2rem;
-  font-size: 1.25rem;
-}
-
-.stat {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.seeders {
-  color: var(--p-green-500);
-}
-
-.leechers {
-  color: var(--p-red-500);
 }
 
 .home-button {

@@ -186,6 +186,7 @@
 </template>
 
 <script setup lang="ts">
+import { isAxiosError } from 'axios'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -263,7 +264,7 @@ function load() {
       detail.value = res
     })
     .catch((err) => {
-      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+      errorMsg.value = isAxiosError(err) && err.response?.status === 404 ? t('error.page_not_found') : t('general.error')
     })
     .finally(() => {
       loading.value = false

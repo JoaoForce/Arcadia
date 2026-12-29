@@ -48,7 +48,7 @@
       </div>
     </ContentContainer>
     <ContentContainer :container-title="t('user_settings.privacy')">
-      <div class="line anonymous mb-3">
+      <div v-if="anonymousUploadedTorrents || nonAnonymousUploadedTorrents" class="line anonymous mb-3">
         <Button
           :label="t('user_settings.paranoia_make_all_uploads_anonymous')"
           size="small"

@@ -205,11 +205,17 @@
   },
   "artist": {
     "artist": "Estúdio / Artista | Estúdios & Artistas",
-    "title_groups": "Títulos catalogados"
+    "title_groups": "Títulos catalogados",
+    "aka": "Também conhecido como",
+    "name": "Nome",
+    "edit": "Editar artista",
+    "nickname": "Apelido",
+    "bookmarked_artists": "Artistas favoritos"
   },
   "series": {
     "series": "Franquia | Franquias",
-    "entry": "Título | Títulos"
+    "entry": "Título | Títulos",
+    "new_series": "Nova série"
   },
   "forum": {
     "forum": "Fórum | Fóruns",
@@ -218,7 +224,7 @@
     "thread": "Tópico | Tópicos",
     "related_thread": "Tópico relacionado | Tópicos relacionados",
     "posts": "Respostas",
-    "posts_of_user": "Publicações no fórum de {username}",
+    "posts_of_user": "Publicações de {username}",
     "new_post": "Responder ao tópico",
     "new_thread": "Novo tópico",
     "thread_name": "Título do tópico",
@@ -269,7 +275,13 @@
     "poll_option": "Opção",
     "add_option": "Adicionar opção",
     "vote": "Votar",
-    "votes": "sem votos | {n} voto | {n} votos"
+    "votes": "sem votos | {n} voto | {n} votos",
+    "thread_sort_by": "Ordenar tópicos",
+    "thread_sort_by_latest_post": "Última resposta",
+    "thread_sort_by_name": "Nome",
+    "thread_sort_by_created_at": "Data de criação",
+    "thread_sort_by_views_count": "Visualizações",
+    "thread_sort_by_posts_amount": "Respostas"
   },
   "user": {
     "username": "Usuário",
@@ -329,7 +341,15 @@
       "message": "Mensagem",
       "send": "Enviar presente",
       "sent_success": "Presente enviado com sucesso"
-    }
+    },
+    "registered_before": "Cadastro até",
+    "registered_after": "Cadastro desde",
+    "hide_banned": "Ocultar membros banidos",
+    "permissions": "Permissões",
+    "send_invitation": "Enviar convite",
+    "permissions_match": "Filtrar permissões",
+    "permissions_match_all": "Todas",
+    "permissions_match_any": "Qualquer uma"
   },
   "conversation": {
     "subject": "Assunto",
@@ -337,7 +357,19 @@
     "message": "Mensagem | Mensagens",
     "conversation": "Mensagem privada | Mensagens privadas",
     "last_message": "Última mensagem",
-    "all_conversations": "Todas as conversas"
+    "all_conversations": "Todas as conversas",
+    "start_conversation": "Iniciar conversa",
+    "search_subjects": "Pesquisar assuntos",
+    "search_subjects_and_messages": "Pesquisar assuntos e mensagens",
+    "search_titles_only": "Apenas títulos",
+    "with_user": "Com o membro",
+    "delete_conversation": "Excluir conversa",
+    "delete_selected": "Excluir selecionadas",
+    "deleted_success": "Conversa excluída",
+    "locked": "Fechada",
+    "mark_as_unread": "Marcar como não lida",
+    "mark_as_read_hint": "Conversas já lidas não serão alteradas.",
+    "mark_as_unread_hint": "Conversas não lidas ou em que você enviou a última mensagem não serão alteradas."
   },
   "community": {
     "new_comment": "Novo comentário",
@@ -387,7 +419,12 @@
       "software": "Software",
       "live_performance": "Show",
       "collection": "Coleção"
-    }
+    },
+    "minimum_rating": "Nota mínima",
+    "maximum_rating": "Nota máxima",
+    "search_comment": "Pesquisar comentários",
+    "comments_of_user": "Comentários de {username}",
+    "include_empty_title_groups": "Incluir títulos sem arquivos"
   },
   "edition_group": {
     "edition_group": "Edição | Edições",
@@ -564,7 +601,14 @@
     "subscription": "Assinatura | Assinaturas",
     "no_subscription": "Nenhuma assinatura ativa.",
     "unsubscribe": "Cancelar assinatura",
-    "subscribed_at": "Assinado em"
+    "subscribed_at": "Assinado em",
+    "forum_sub_category_threads": "Novos tópicos",
+    "forum_thread_posts": "Respostas no fórum",
+    "title_group_comments": "Comentários e avaliações",
+    "artist_title_groups": "Artistas",
+    "collages": "Coleções",
+    "torrent_request_comments": "Pedidos",
+    "title_group_torrents": "Assinaturas anteriores"
   },
   "bbcode": {
     "bold": "Negrito",
@@ -662,7 +706,13 @@
   "user_badge": {
     "user_badge": "Emblema | Emblemas",
     "recent_badges": "Emblemas conquistados",
-    "no_earned_badges": "Nenhum emblema conquistado ainda."
+    "no_earned_badges": "Nenhum emblema conquistado ainda.",
+    "badges_of": "Emblemas de {username}",
+    "no_badges": "Ainda não há emblemas.",
+    "earned": "Conquistado",
+    "not_earned_yet": "Ainda não conquistado",
+    "reorder_badges": "Organizar emblemas",
+    "reorder_badges_of": "Organizar emblemas de {category}"
   },
   "arcadia_settings": {
     "arcadia_settings": "Configurações do Arcadia"
@@ -713,27 +763,60 @@
     "uploads": "Publicações",
     "deletions": "Remoções",
     "title_groups": "Títulos",
-    "title_groups_per_release_year": "Títulos por ano de lançamento",
+    "title_groups_per_release_year": "Títulos por ano de estreia",
     "no_release_date": "Sem data de lançamento",
-    "no_data": "Sem dados",
+    "no_data": "Sem dados disponíveis",
     "title_groups_without_release_date": "Títulos sem data de lançamento",
     "metric": "Métrica",
     "metric_threads": "Tópicos",
     "metric_posts": "Respostas",
     "overall_forum_activity": "Atividade geral do fórum",
-    "group_by_content_type": "Tipo de mídia",
+    "group_by_content_type": "Títulos por tipo",
     "group_by_category": "Categoria",
     "group_by_source": "Fonte",
     "group_by_video_resolution": "Resolução de vídeo",
     "group_by_video_codec": "Codec de vídeo",
     "group_by_audio_codec": "Codec de áudio",
     "users": "Usuários",
-    "new_users": "Novos usuários"
+    "new_users": "Novos usuários",
+    "this_year": "Este ano",
+    "time_range": "Período",
+    "interval": "Intervalo"
   },
   "user_permissions": {
     "upload_nzb": "Publicar releases NZB",
     "download_nzb": "Baixar releases NZB",
     "moderate_nzb": "Moderar releases NZB",
     "manage_nzb_integrations": "Gerenciar integrações NZB"
+  },
+  "indexStats": {
+    "approved_releases": "NZBs aprovados",
+    "anime_releases": "Animes",
+    "total_grabs": "Downloads de NZB",
+    "total_indexed_bytes": "Volume indexado",
+    "total_files": "Arquivos",
+    "total_segments": "Segmentos"
+  },
+  "communityUi": {
+    "restricted": "Seu perfil não tem acesso à busca de membros.",
+    "send": "Enviar",
+    "request_note": "Compartilhe o link do NZB nos comentários. O envio não encerra o pedido automaticamente."
+  },
+  "error": {
+    "missing_page": "Confira o endereço ou volte para o catálogo.",
+    "page_not_found": "Página não encontrada",
+    "back_to_home": "Voltar ao início",
+    "write_more_than_x_chars": "Digite mais de {0} caracteres.",
+    "field_required": "Campo obrigatório",
+    "invalid_url": "Endereço inválido"
+  },
+  "shop": {
+    "no_promotion": "Nenhuma promoção de classe disponível no momento.",
+    "shop": "Recompensas",
+    "bonus_points_log": "Extrato de {alias}",
+    "confirm_purchase": "Confirmar compra",
+    "confirm_buy_promotion": "Confirmar promoção para {className}?",
+    "purchase_successful": "Compra concluída",
+    "insufficient_balance": "Saldo insuficiente"
   }
 }

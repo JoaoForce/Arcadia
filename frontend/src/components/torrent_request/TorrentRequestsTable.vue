@@ -7,7 +7,7 @@
     <Column :header="t('torrent_request.request')">
       <template #body="slotProps">
         <template v-if="displayTitleGroup">
-          <RouterLink class="request-link" :to="`/torrent-request/${getTorrentRequest(slotProps.data).torrent_request.id}`">
+          <RouterLink class="request-link" :to="`/requests/${getTorrentRequest(slotProps.data).torrent_request.id}`">
             <TitleGroupSlimHeader
               :titleGroup="slotProps.data.title_group"
               :series="slotProps.data.series"
@@ -17,7 +17,7 @@
           <TorrentRequestSlug class="light-slug" :torrentRequest="getTorrentRequest(slotProps.data).torrent_request" />
         </template>
         <template v-else>
-          <RouterLink class="request-link" :to="`/torrent-request/${getTorrentRequest(slotProps.data).torrent_request.id}`">
+          <RouterLink class="request-link" :to="`/requests/${getTorrentRequest(slotProps.data).torrent_request.id}`">
             <TorrentRequestSlug :torrentRequest="getTorrentRequest(slotProps.data).torrent_request" />
           </RouterLink>
         </template>

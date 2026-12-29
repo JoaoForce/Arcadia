@@ -206,7 +206,7 @@
         <label>{{ t('arcadia_settings.torrent_request_vote_currencies') }}</label>
       </FloatLabel>
 
-      <ContentContainer class="settings-section mt-3" :containerTitle="t('arcadia_settings.torrent_upload_settings')">
+      <ContentContainer v-if="legacyTracker" class="settings-section mt-3" :containerTitle="t('arcadia_settings.torrent_upload_settings')">
         <FloatLabel>
           <InputNumber v-model="settings.min_amount_tags_title_group" name="min_amount_tags_title_group" :min="0" :step="1" size="small" />
           <label>{{ t('arcadia_settings.min_amount_tags_title_group') }}</label>
@@ -379,7 +379,7 @@
           <label>{{ t('arcadia_settings.default_user_bonus_points_on_registration') }}</label>
         </FloatLabel>
 
-        <FloatLabel>
+        <FloatLabel v-if="legacyTracker">
           <InputNumber
             v-model="settings.default_user_freeleech_tokens_on_registration"
             name="default_user_freeleech_tokens_on_registration"
@@ -442,7 +442,7 @@
         </div>
       </ContentContainer>
 
-      <ContentContainer class="settings-section" :containerTitle="t('hit_and_run.hit_and_run', 2)">
+      <ContentContainer v-if="legacyTracker" class="settings-section" :containerTitle="t('hit_and_run.hit_and_run', 2)">
         <FloatLabel>
           <InputNumber v-model="settings.seed_time_requirement_hours" name="seed_time_requirement_hours" :min="1" :step="1" size="small" style="width: 30em" />
           <label>{{ t('arcadia_settings.seed_time_requirement_hours') }}</label>
@@ -536,22 +536,22 @@
           <label>{{ t('arcadia_settings.available_shop_items') }}</label>
         </FloatLabel>
 
-        <FloatLabel>
+        <FloatLabel v-if="legacyTracker">
           <InputNumber v-model="displayShopFreeleechTokenBasePrice" name="shop_freeleech_token_base_price" :min="0" :step="1" size="small" />
           <label>{{ t('arcadia_settings.shop_freeleech_token_base_price') }}</label>
         </FloatLabel>
 
-        <div class="mt-3">
+        <div v-if="legacyTracker" class="mt-3">
           <label>{{ t('arcadia_settings.shop_freeleech_token_discount_tiers') }}</label>
           <ShopDiscountTiersEditor v-model="settings.shop_freeleech_token_discount_tiers" tierType="freeleech" />
         </div>
 
-        <FloatLabel>
+        <FloatLabel v-if="legacyTracker">
           <InputNumber v-model="displayShopUploadBasePricePerGb" name="shop_upload_base_price_per_gb" :min="0" :step="1" size="small" />
           <label>{{ t('arcadia_settings.shop_upload_base_price_per_gb') }}</label>
         </FloatLabel>
 
-        <div class="mt-3">
+        <div v-if="legacyTracker" class="mt-3">
           <label>{{ t('arcadia_settings.shop_upload_discount_tiers') }}</label>
           <ShopDiscountTiersEditor v-model="settings.shop_upload_discount_tiers" tierType="upload" />
         </div>
@@ -576,6 +576,7 @@
 </template>
 
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
 import { FloatLabel, InputNumber, Checkbox, Button, Message, Select, InputText, Chips, DatePicker, MultiSelect, Textarea, DataTable, Column } from 'primevue'
 import BBCodeEditor from '@/components/community/BBCodeEditor.vue'
 import ShopDiscountTiersEditor from '@/components/staff/ShopDiscountTiersEditor.vue'

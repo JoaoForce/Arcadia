@@ -34,7 +34,7 @@
       </template>
       <Column :header="t('general.name')" field="name" sortable style="width: 14em">
         <template #body="slotProps">
-          <RouterLink :to="{ path: '/torrents', query: { title_group_tags: slotProps.data.name } }">
+          <RouterLink :to="{ path: '/catalog', query: { title_group_tags: slotProps.data.name } }">
             {{ slotProps.data.name }}
           </RouterLink>
           <div class="md:hidden muted">

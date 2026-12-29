@@ -64,7 +64,7 @@ const titleGroupDone = (titleGroup?: TitleGroup | TitleGroupLite) => {
 }
 
 const torrentRequestDone = (torrentRequest: TorrentRequest) => {
-  router.push(`/torrent-request/${torrentRequest.id}`)
+  router.push(`/requests/${torrentRequest.id}`)
 }
 
 // the store is used to autofill some steps if the user comes from an existing title group

@@ -10,7 +10,14 @@
       <TopBar />
     </div>
     <div id="view-container">
-      <router-view></router-view>
+      <section v-if="page" class="community-page">
+        <header>
+          <h1>{{ page[0] }}</h1>
+          <p>{{ page[1] }}</p>
+        </header>
+        <div class="community-panel"><router-view /></div>
+      </section>
+      <router-view v-else />
     </div>
     <NotificationToasts />
     <ConfirmDialog />
@@ -25,7 +32,8 @@ import TopBar from './components/TopBar.vue'
 import NotificationToasts from './components/NotificationToasts.vue'
 import { Button, ConfirmDialog, Toast, type ToastPassThroughOptions } from 'primevue'
 import { useUserStore } from './stores/user'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { communityPages } from './services/communityPages'
 import { useI18n } from 'vue-i18n'
 import { useRoute, type RouteLocationNormalizedLoadedGeneric } from 'vue-router'
 import FooterBar from './components/FooterBar.vue'
@@ -43,7 +51,12 @@ if (localStorage.getItem('arcadia_theme') !== 'light') {
   document.documentElement.classList.remove('dark-theme')
 }
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+function getPage(name: unknown) {
+  const labels = communityPages[String(name)]
+  return labels?.[locale.value === 'pt-BR' ? 0 : 1]
+}
+const page = computed(() => getPage(route.name))
 
 const isAppReady = ref(false)
 const appLoadingFailed = ref(false)
@@ -86,7 +99,7 @@ router.beforeEach((to, from, next) => {
       Favour a custom document title if is defined, otherwise,
       fall back to use the route name at least.
     */
-    document.title = `${to.meta.documentTitle || to.name} - ${siteName}`
+    document.title = `${getPage(to.name)?.[0] || to.meta.documentTitle || to.name} - ${siteName}`
 
     return next()
   })
