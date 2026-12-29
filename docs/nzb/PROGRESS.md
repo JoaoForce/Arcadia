@@ -26,3 +26,6 @@ Status legend: `DONE` | `IN PROGRESS` | `BLOCKED` | `PENDING` | `SKIPPED`
 | 19 | Commits & Pull Requests | DONE (Draft) | Draft PR #1 open on `JoaoForce/Arcadia` (`has_issues: false`); `/ponytail-task-to-pr` Rounds 1–3 resolved (18/18, 10/10, 5/5) |
 | 20 | Upstream sync strategy | DONE | Documented in `UPSTREAM_SYNC.md` |
 | 21 | Final validation & report | DONE | Wave 2 Linux/PG18 CI (996/996), 100k benchmark, 19/19 live E2E, Prowlarr HTTP 200, `pg_dump`/restore byte match, live `/browser`, and PR review Rounds 1–3 complete |
+
+
+2026-12-29 — Notifications: grouped navigation with mobile selector and localized mentions empty state. Verify /notifications?tab=mentions at 390px and desktop, switch to forum replies, then use browser Back. Check unread links with a browser fixture before exercising read actions.

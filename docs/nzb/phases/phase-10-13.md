@@ -18,3 +18,6 @@
   - Moved `tracker` in `compose.yml` under `profiles: [legacy-bittorrent, full]`.
 - **CI (Phase 18):**
   - Added `feature/usenet-nzb` branch trigger to `.github/workflows/backend.yml` and `.github/workflows/frontend.yml`.
+
+
+2026-12-29 — Notifications: grouped navigation with mobile selector and localized mentions empty state. Verify /notifications?tab=mentions at 390px and desktop, switch to forum replies, then use browser Back. Check unread links with a browser fixture before exercising read actions.

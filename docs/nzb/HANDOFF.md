@@ -113,3 +113,6 @@
 1. Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI; `/actions/permissions` returned HTTP 403) and review Draft PR #1 CI run before marking Ready for Review.
 2. Validate against production/live Ether, AIOStreams, InfiniDysk, Nuvio, SABnzbd, NZBGet, Sonarr, Radarr, Lidarr, and NZBHydra2 instances (currently proven via mocks + real Prowlarr container).
 3. Tear down temporary isolated preview `arcadia-nzb-verify-{db,backend,frontend}-1` and `/mnt/Curitiba/.arcadia-nzb-ci-tmp` once user approves, and proceed with Phase 12 legacy BitTorrent (`tracker/`, `bip_metainfo`, `serde_bencode 0.2.4`) removal after cutover sign-off.
+
+
+2026-12-29 — Notifications: grouped navigation with mobile selector and localized mentions empty state. Verify /notifications?tab=mentions at 390px and desktop, switch to forum replies, then use browser Back. Check unread links with a browser fixture before exercising read actions.

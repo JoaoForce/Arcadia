@@ -946,6 +946,16 @@
     "entry_removed_success": "Entry removed successfully"
   },
   "notification": {
+    "community": "Community",
+    "catalog": "Catalog",
+    "tracker": "Tracker",
+    "categories": "Categories",
+    "subtitle": "Follow replies, mentions and updates from the titles you follow.",
+    "empty_mentions": "No unread mentions",
+    "mentions_hint": "When someone mentions you in a conversation, you’ll see it here.",
+    "open_forum": "Visit the forum",
+    "failed": "Unable to load notifications.",
+    "retry": "Try again",
     "notification": "Notification | Notifications",
     "hide_until_page_reload": "Hide until page reload",
     "forum_sub_category_threads": "Forum sub-category threads",
