@@ -15,7 +15,6 @@ use arcadia_common::{
     },
 };
 use arcadia_storage::models::{
-    bonus_points_log::BonusPointsLogAction,
     nzb::{
         ModerateNzbReleaseRequest, NewNzbRelease, NewNzbReleaseFile, NzbAnimeWatchlistRow,
         NzbDownloadHistoryRow, NzbImportJobRow, NzbImportJobStatus, NzbIntegrationRow,
@@ -461,12 +460,11 @@ pub async fn upload_nzb(
     if created.status == NzbReleaseStatus::Approved {
         let _ = arc
             .pool
-            .award_bonus_points(
+            .award_nzb_upload_reward_once(
                 user.sub,
-                BonusPointsLogAction::NzbUploadReward,
+                created.id,
                 NZB_UPLOAD_BONUS_POINTS,
-                Some(&created.release_name),
-                Some(created.id),
+                &created.release_name,
             )
             .await;
         spawn_nzb_webhooks(arc.clone(), "nzb.uploaded", &created);
@@ -713,6 +711,18 @@ pub async fn download_nzb(
         .user_has_permission(user.sub, &UserPermission::ModerateNzb)
         .await?;
 
+    if let Some(api_key_id) = user.api_key_id
+        && !arc
+            .pool
+            .has_api_key_quota_remaining(api_key_id, true)
+            .await?
+    {
+        record_nzb_security_rejection("daily_download_quota");
+        return Err(Error::RateLimitExceeded {
+            retry_after_seconds: 3600,
+        });
+    }
+
     let payload = arc.pool.get_nzb_release_payload(id, !is_mod).await?;
     let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
         .map_err(|e| Error::NzbInvalid(e.to_string()))?;
@@ -807,26 +817,19 @@ pub async fn moderate_release(
             body.reason.as_deref(),
         )
         .await?;
-    if previous == NzbReleaseStatus::Pending && updated.status == NzbReleaseStatus::Approved {
-        let already_rewarded = arc
+    if previous == NzbReleaseStatus::Pending
+        && updated.status == NzbReleaseStatus::Approved
+        && let Ok(Some(uploader_id)) = arc.pool.get_nzb_uploader_id(updated.id).await
+    {
+        let _ = arc
             .pool
-            .has_nzb_upload_reward(updated.id)
-            .await
-            .unwrap_or(true);
-        if !already_rewarded
-            && let Ok(Some(uploader_id)) = arc.pool.get_nzb_uploader_id(updated.id).await
-        {
-            let _ = arc
-                .pool
-                .award_bonus_points(
-                    uploader_id,
-                    BonusPointsLogAction::NzbUploadReward,
-                    NZB_UPLOAD_BONUS_POINTS,
-                    Some(&updated.release_name),
-                    Some(updated.id),
-                )
-                .await;
-        }
+            .award_nzb_upload_reward_once(
+                uploader_id,
+                updated.id,
+                NZB_UPLOAD_BONUS_POINTS,
+                &updated.release_name,
+            )
+            .await;
     }
     spawn_nzb_webhooks(arc.clone(), "nzb.moderated", &updated);
     Ok(HttpResponse::Ok().json(updated))
@@ -1158,13 +1161,10 @@ pub async fn push_release_to_integration(
         .pool
         .user_has_permission(user.sub, &UserPermission::ManageNzbIntegrations)
         .await?;
-    let payload = arc.pool.get_nzb_release_payload(id, !is_mod).await?;
-    let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
-        .map_err(|e| Error::NzbInvalid(e.to_string()))?;
     if let Some(api_key_id) = user.api_key_id
         && !arc
             .pool
-            .check_and_increment_api_key_quota(api_key_id, true)
+            .has_api_key_quota_remaining(api_key_id, true)
             .await?
     {
         record_nzb_security_rejection("daily_download_quota");
@@ -1172,6 +1172,9 @@ pub async fn push_release_to_integration(
             retry_after_seconds: 3600,
         });
     }
+    let payload = arc.pool.get_nzb_release_payload(id, !is_mod).await?;
+    let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
+        .map_err(|e| Error::NzbInvalid(e.to_string()))?;
     let filename = sanitize_download_filename(&payload.release_name, "release", "nzb");
 
     let started = std::time::Instant::now();
@@ -1191,6 +1194,12 @@ pub async fn push_release_to_integration(
     let duration_ms = i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX);
     match push_res {
         Ok(upstream_response) => {
+            if let Some(api_key_id) = user.api_key_id {
+                let _ = arc
+                    .pool
+                    .check_and_increment_api_key_quota(api_key_id, true)
+                    .await;
+            }
             let _ = arc
                 .pool
                 .record_nzb_download(id, user.sub, user.api_key_id, &cfg.kind)

@@ -219,6 +219,16 @@ async fn handle_get(
         );
     }
 
+    // Pre-check quota BEFORE reading/decompressing up to 64 MiB from DB.
+    match arc.pool.has_api_key_quota_remaining(api_key_id, true).await {
+        Ok(true) => {}
+        Ok(false) => {
+            record_nzb_security_rejection("daily_download_quota");
+            return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Download limit reached");
+        }
+        Err(_) => return newznab_unavailable(),
+    }
+
     // Load and validate payload BEFORE consuming quota or incrementing grab_count.
     let payload = match arc.pool.get_nzb_release_payload(id, true).await {
         Ok(p) => p,
@@ -341,7 +351,7 @@ async fn handle_search(
 ) -> HttpResponse {
     match arc
         .pool
-        .check_and_increment_api_key_quota(api_key_id, false)
+        .has_api_key_quota_remaining(api_key_id, false)
         .await
     {
         Ok(true) => {}
@@ -396,8 +406,21 @@ async fn handle_search(
         )
         .await
     else {
-        return newznab_error(ERR_INCORRECT_PARAMETER, "Invalid search query");
+        return newznab_unavailable();
     };
+
+    match arc
+        .pool
+        .check_and_increment_api_key_quota(api_key_id, false)
+        .await
+    {
+        Ok(true) => {}
+        Ok(false) => {
+            record_nzb_security_rejection("daily_search_quota");
+            return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached");
+        }
+        Err(_) => return newznab_unavailable(),
+    }
 
     let encoded_key: String = url::form_urlencoded::byte_serialize(api_key.as_bytes()).collect();
     let items: Vec<NewznabItem> = results

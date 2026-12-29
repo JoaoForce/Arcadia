@@ -46,10 +46,12 @@ fn is_ipv6_allowed(ip: Ipv6Addr, allow_private_lan: bool) -> bool {
     }
     let segs = ip.segments();
     let seg0 = segs[0];
-    // fe80::/10 link-local, 2001:db8::/32 docs, 64:ff9b::/96 NAT64, 2002::/16 6to4, ::/96 deprecated v4-compat
+    // fe80::/10 link-local, 2001:db8::/32 docs, 2001::/32 Teredo, 64:ff9b::/96 NAT64, 64:ff9b:1::/48 local NAT64, 2002::/16 6to4, ::/96 deprecated v4-compat
     if (seg0 & 0xffc0) == 0xfe80
-        || (seg0 == 0x2001 && segs[1] == 0x0db8)
-        || (seg0 == 0x0064 && segs[1] == 0xff9b && segs[2..6].iter().all(|&s| s == 0))
+        || (seg0 == 0x2001 && (segs[1] == 0x0db8 || segs[1] == 0))
+        || (seg0 == 0x0064
+            && segs[1] == 0xff9b
+            && (segs[2] == 1 || segs[2..6].iter().all(|&s| s == 0)))
         || seg0 == 0x2002
         || segs[..6].iter().all(|&s| s == 0)
     {

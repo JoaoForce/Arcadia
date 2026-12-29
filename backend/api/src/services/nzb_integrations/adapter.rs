@@ -148,21 +148,31 @@ fn append_subpath(url: &mut reqwest::Url, suffix: &str) {
 }
 
 fn check_client_json_ok(kind: &str, body: &str) -> Result<(), String> {
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(body) else {
-        return Ok(());
-    };
+    let val = serde_json::from_str::<serde_json::Value>(body)
+        .map_err(|_| format!("upstream returned non-JSON response for {kind}"))?;
+    if !val.is_object() {
+        return Err(format!(
+            "upstream returned unexpected JSON shape for {kind}"
+        ));
+    }
     if kind == "nzbget" {
         if let Some(err) = val.get("error").filter(|v| !v.is_null()) {
             return Err(format!("nzbget RPC error: {err}"));
         }
-    } else if matches!(kind, "sabnzbd" | "infinidysk")
-        && val.get("status") == Some(&serde_json::Value::Bool(false))
-    {
-        let msg = val
-            .get("error")
-            .and_then(|v| v.as_str())
-            .unwrap_or("status=false");
-        return Err(format!("upstream rejected request: {msg}"));
+        if val.get("result").is_none_or(serde_json::Value::is_null) {
+            return Err("nzbget RPC response missing result".to_owned());
+        }
+    } else if matches!(kind, "sabnzbd" | "infinidysk") {
+        if val.get("status") == Some(&serde_json::Value::Bool(false)) {
+            let msg = val
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("status=false");
+            return Err(format!("upstream rejected request: {msg}"));
+        }
+        if val.get("status").is_none() && val.get("version").is_none() {
+            return Err("sabnzbd-compatible response missing status/version".to_owned());
+        }
     }
     Ok(())
 }
@@ -365,9 +375,11 @@ pub async fn push_nzb_to_nzbget(
     }
     let (mut url, pinned) = validate_outbound_url(target.base_url, target.allow_private_lan)
         .await
-        .inspect_err(|_| {
+        .inspect_err(|reason| {
             breaker.record_failure(target.integration_id);
-            arcadia_common::metrics::record_nzb_security_rejection("ssrf");
+            if !reason.starts_with("DNS resolution failed") {
+                arcadia_common::metrics::record_nzb_security_rejection("ssrf");
+            }
         })?;
     append_subpath(&mut url, "/jsonrpc");
 
@@ -422,9 +434,11 @@ pub async fn send_webhook_event(
     }
     let (url, pinned) = validate_outbound_url(target.base_url, target.allow_private_lan)
         .await
-        .inspect_err(|_| {
+        .inspect_err(|reason| {
             breaker.record_failure(target.integration_id);
-            arcadia_common::metrics::record_nzb_security_rejection("ssrf");
+            if !reason.starts_with("DNS resolution failed") {
+                arcadia_common::metrics::record_nzb_security_rejection("ssrf");
+            }
         })?;
     let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), a.as_slice()));
     let client = build_ssrf_safe_client(target.timeout_seconds, pinned_ref)

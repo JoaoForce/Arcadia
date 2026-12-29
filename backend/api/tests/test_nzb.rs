@@ -462,6 +462,20 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     .unwrap();
     assert!(!spoof_xml.contains("evil.example"));
 
+    // Invalid imdb_id returns 0 rows (never drops filter); max_age_days=0 does not filter out releases
+    let bad_imdb_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb?imdb_id=not-an-imdb-id")
+        .to_request();
+    let bad_imdb: NzbSearchResponse = call_and_read_body_json(&service, bad_imdb_req).await;
+    assert_eq!(bad_imdb.total, 0);
+    let zero_age_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb?max_age_days=0")
+        .to_request();
+    let zero_age: NzbSearchResponse = call_and_read_body_json(&service, zero_age_req).await;
+    assert!(zero_age.total >= 1);
+
     // Clearable metadata field via clear_fields
     let clear_req = test::TestRequest::put()
         .insert_header(auth_header(&user.token))

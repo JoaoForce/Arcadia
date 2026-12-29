@@ -539,12 +539,23 @@ impl ConnectionPool {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        let imdb_id = query
+        let raw_imdb = query
             .imdb_id
             .as_deref()
-            .map(|s| s.trim().trim_start_matches(['t', 'T']))
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let imdb_id = raw_imdb
+            .map(|s| s.trim_start_matches(['t', 'T']))
             .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
-        let max_age_days = query.max_age_days.map(|d| d.clamp(1, 36_500));
+        if raw_imdb.is_some() && imdb_id.is_none() {
+            return Ok(NzbSearchResponse {
+                total: 0,
+                offset,
+                limit,
+                items: Vec::new(),
+            });
+        }
+        let max_age_days = query.max_age_days.filter(|&d| d > 0).map(|d| d.min(36_500));
         let status = query.status;
 
         let total = sqlx::query_scalar!(
@@ -722,7 +733,22 @@ impl ConnectionPool {
         Ok(row)
     }
 
-    pub async fn has_nzb_upload_reward(&self, release_id: i64) -> Result<bool> {
+    /// Atomically awards `NzbUploadReward` at most once per release across concurrent moderation calls.
+    pub async fn award_nzb_upload_reward_once(
+        &self,
+        user_id: i32,
+        release_id: i64,
+        amount: i64,
+        details: &str,
+    ) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        let lock_key = i32::try_from(release_id & 0x7fff_ffff).unwrap_or(0);
+        sqlx::query!(
+            r#"SELECT pg_advisory_xact_lock(hashtext('nzb_upload_reward'), $1)"#,
+            lock_key
+        )
+        .execute(&mut *tx)
+        .await?;
         let exists = sqlx::query_scalar!(
             r#"
             SELECT EXISTS(
@@ -733,9 +759,61 @@ impl ConnectionPool {
             "#,
             release_id
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
-        Ok(exists)
+        if exists {
+            tx.commit().await?;
+            return Ok(false);
+        }
+        sqlx::query!(
+            r#"UPDATE users SET bonus_points = bonus_points + $2 WHERE id = $1"#,
+            user_id,
+            amount
+        )
+        .execute(&mut *tx)
+        .await?;
+        Self::log_bonus_points_change_tx(
+            &mut tx,
+            user_id,
+            crate::models::bonus_points_log::BonusPointsLogAction::NzbUploadReward,
+            amount,
+            Some(details),
+            Some(release_id),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Checks without incrementing whether an API key still has daily quota remaining.
+    pub async fn has_api_key_quota_remaining(
+        &self,
+        api_key_id: i64,
+        is_download: bool,
+    ) -> Result<bool> {
+        let row = sqlx::query!(
+            r#"
+            SELECT k.daily_download_limit, k.daily_search_limit,
+                   COALESCE(u.download_count, 0) AS "download_count!",
+                   COALESCE(u.search_count, 0) AS "search_count!"
+            FROM api_keys k
+            LEFT JOIN nzb_api_key_usage u
+              ON u.api_key_id = k.id AND u.usage_date = CURRENT_DATE
+            WHERE k.id = $1
+            "#,
+            api_key_id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(false);
+        };
+        let (limit, used) = if is_download {
+            (row.daily_download_limit, row.download_count)
+        } else {
+            (row.daily_search_limit, row.search_count)
+        };
+        Ok(limit.is_none_or(|max_daily| used < max_daily))
     }
 
     /// Reads compressed NZB payload without incrementing `grab_count` or recording download history.
@@ -799,54 +877,6 @@ impl ConnectionPool {
         .await?;
         tx.commit().await?;
         Ok(())
-    }
-
-    /// Loads compressed NZB payload, increments `grab_count`, and records download history atomically.
-    pub async fn get_nzb_release_for_download(
-        &self,
-        id: i64,
-        user_id: i32,
-        api_key_id: Option<i64>,
-        source: &str,
-        require_approved: bool,
-    ) -> Result<NzbDownloadPayload> {
-        let mut tx = self.pool.begin().await?;
-        let payload = sqlx::query!(
-            r#"
-            UPDATE nzb_releases
-            SET grab_count = grab_count + 1, updated_at = NOW()
-            WHERE id = $1
-              AND deleted_at IS NULL
-              AND ($2::BOOL = FALSE OR status = 'approved')
-            RETURNING id, release_name, nzb_payload_gz
-            "#,
-            id,
-            require_approved,
-        )
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(Error::NzbNotFound)?;
-
-        sqlx::query!(
-            r#"
-            INSERT INTO nzb_download_history (nzb_release_id, user_id, api_key_id, source)
-            VALUES ($1, $2, $3, $4)
-            "#,
-            id,
-            user_id,
-            api_key_id,
-            source,
-        )
-        .execute(&mut *tx)
-        .await?;
-
-        tx.commit().await?;
-
-        Ok(NzbDownloadPayload {
-            id: payload.id,
-            release_name: payload.release_name,
-            nzb_payload_gz: payload.nzb_payload_gz,
-        })
     }
 
     pub async fn update_nzb_release_metadata(

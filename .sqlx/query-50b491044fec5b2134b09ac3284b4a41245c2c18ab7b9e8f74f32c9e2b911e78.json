@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT k.daily_download_limit, k.daily_search_limit,\n                   COALESCE(u.download_count, 0) AS \"download_count!\",\n                   COALESCE(u.search_count, 0) AS \"search_count!\"\n            FROM api_keys k\n            LEFT JOIN nzb_api_key_usage u\n              ON u.api_key_id = k.id AND u.usage_date = CURRENT_DATE\n            WHERE k.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "daily_download_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "daily_download_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "daily_search_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "daily_search_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "download_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "search_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "50b491044fec5b2134b09ac3284b4a41245c2c18ab7b9e8f74f32c9e2b911e78"
+}

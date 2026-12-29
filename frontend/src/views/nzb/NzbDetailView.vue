@@ -284,7 +284,6 @@ function openEditDialog() {
 
 function saveMetadata() {
   if (!detail.value) return
-  savingMeta.value = true
   errorMsg.value = ''
   const clearFields: string[] = []
   const optText = (field: string, raw: string): string | null => {
@@ -295,19 +294,35 @@ function saveMetadata() {
     }
     return trimmed
   }
-  const optNum = (field: string, raw: string): number | null => {
-    const parsed = parseOptInt(raw)
-    if (parsed === null) {
+  const parseFieldInt = (field: string, raw: string): number | null => {
+    const trimmed = raw.trim()
+    if (!trimmed) {
       clearFields.push(field)
+      return null
     }
-    return parsed
+    if (!/^\d+$/.test(trimmed)) {
+      throw new Error(`Invalid integer for ${field}: ${trimmed}`)
+    }
+    return parseOptInt(trimmed)
   }
+  let season: number | null
+  let episode: number | null
+  let absoluteEpisode: number | null
+  try {
+    season = parseFieldInt('season', editForm.season)
+    episode = parseFieldInt('episode', editForm.episode)
+    absoluteEpisode = parseFieldInt('absolute_episode', editForm.absolute_episode)
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    return
+  }
+  savingMeta.value = true
   updateNzbRelease(detail.value.release.id, {
     clean_title: optText('clean_title', editForm.clean_title),
     newznab_category_id: editForm.newznab_category_id,
-    season: optNum('season', editForm.season),
-    episode: optNum('episode', editForm.episode),
-    absolute_episode: optNum('absolute_episode', editForm.absolute_episode),
+    season,
+    episode,
+    absolute_episode: absoluteEpisode,
     tmdb_id: optText('tmdb_id', editForm.tmdb_id),
     tvdb_id: optText('tvdb_id', editForm.tvdb_id),
     imdb_id: optText('imdb_id', editForm.imdb_id),
