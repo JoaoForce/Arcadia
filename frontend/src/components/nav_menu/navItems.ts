@@ -19,9 +19,7 @@ export const mainNavItems = (permissions: UserPermission[]) => {
     { label: t('nav.requests'), icon: 'pi pi-shopping-cart', route: '/torrent-requests' },
     { label: t('nav.forum'), icon: 'pi pi-comments', route: '/forum' },
     ...(permissions.includes('search_users') ? [{ label: t('nav.users'), icon: 'pi pi-id-card', route: '/users' }] : []),
-    ...(permissions.some((p) => String(p) === 'manage_nzb_integrations')
-      ? [{ label: t('nav.nzb_integrations'), icon: 'pi pi-link', route: '/nzb/integrations' }]
-      : []),
+    ...(permissions.includes('manage_nzb_integrations') ? [{ label: t('nav.nzb_integrations'), icon: 'pi pi-link', route: '/nzb/integrations' }] : []),
     { label: t('nav.rules'), icon: 'pi pi-book', route: '/wiki/article/1' },
     { label: t('nav.wiki'), icon: 'pi pi-info-circle', route: '/wiki/article/2' },
     { label: t('nav.tags'), icon: 'pi pi-tags', route: '/title-group-tags' },

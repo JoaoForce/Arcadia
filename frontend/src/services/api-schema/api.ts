@@ -32,7 +32,8 @@ export const APIKeyScope = {
     Torrents: 'torrents',
     Requests: 'requests',
     Forum: 'forum',
-    Wiki: 'wiki'
+    Wiki: 'wiki',
+    Nzb: 'nzb'
 } as const;
 
 export type APIKeyScope = typeof APIKeyScope[keyof typeof APIKeyScope];
@@ -508,6 +509,14 @@ export interface AwardUserBadge201Response {
     'data': UserEarnedBadge;
     'side_effects': Array<SideEffect>;
 }
+export interface BatchImportNZBs201Response {
+    'data': NzbImportJobRow;
+    'side_effects': Array<SideEffect>;
+}
+export interface BatchImportNzbForm {
+    'category_id'?: number | null;
+    'nzb_files': Array<string>;
+}
 export interface BonusPointsEndpoint {
     'amount': number;
     'method': HttpMethod;
@@ -580,6 +589,10 @@ export interface CheckMissingRegistrationIps200Response {
 }
 export interface CheckMissingRegistrationIpsResponse {
     'checked_users_amount': number;
+}
+export interface CheckNZBIntegrationHealth200Response {
+    'data': NzbIntegrationHealthResponse;
+    'side_effects': Array<SideEffect>;
 }
 export interface CheckUserRegistrationIp200Response {
     'data': IpCheck;
@@ -2183,6 +2196,14 @@ export interface GetMe200Response {
     'data': Profile;
     'side_effects': Array<SideEffect>;
 }
+export interface GetNZBIndexerStats200Response {
+    'data': NzbStatsResponse;
+    'side_effects': Array<SideEffect>;
+}
+export interface GetNZBReleaseDetail200Response {
+    'data': NzbReleaseDetail;
+    'side_effects': Array<SideEffect>;
+}
 export interface GetNotificationCounts200Response {
     'data': NotificationCounts;
     'side_effects': Array<SideEffect>;
@@ -2536,6 +2557,18 @@ export interface ListAdventCalendars200Response {
     'data': Array<AdventCalendarLite>;
     'side_effects': Array<SideEffect>;
 }
+export interface ListNZBDownloadHistory200Response {
+    'data': Array<NzbDownloadHistoryRow>;
+    'side_effects': Array<SideEffect>;
+}
+export interface ListNZBIntegrations200Response {
+    'data': Array<NzbIntegrationRow>;
+    'side_effects': Array<SideEffect>;
+}
+export interface ListNZBUploadHistory200Response {
+    'data': Array<NzbReleaseSummary>;
+    'side_effects': Array<SideEffect>;
+}
 export interface ListSiteHighlights200Response {
     'data': Array<SiteHighlight>;
     'side_effects': Array<SideEffect>;
@@ -2656,6 +2689,12 @@ export interface MergeTitleGroupsQuery {
     'source_title_group_id': number;
     'target_title_group_id': number;
 }
+export interface ModerateNzbReleaseRequest {
+    'reason'?: string | null;
+    'status': NzbReleaseStatus;
+}
+
+
 export interface MoveTorrentToEditionGroup {
     'target_edition_group_id': number;
     'torrent_id': number;
@@ -2867,6 +2906,182 @@ export interface Notifications {
     'title_group_torrents': Array<NotificationTitleGroupTorrent>;
     'torrent_deletions': Array<NotificationTorrentDeletion>;
     'torrent_request_comments': Array<NotificationTorrentRequestComment>;
+}
+export interface NzbDownloadHistoryRow {
+    'downloaded_at': string;
+    'id': number;
+    'newznab_category_id': number;
+    'nzb_release_id': number;
+    'release_name': string;
+    'source': string;
+}
+export interface NzbImportJobRow {
+    'created_at': string;
+    'created_by_id': number;
+    'duplicate_items': number;
+    'errors': any;
+    'failed_items': number;
+    'finished_at'?: string | null;
+    'id': number;
+    'status': NzbImportJobStatus;
+    'succeeded_items': number;
+    'total_items': number;
+}
+
+
+
+export const NzbImportJobStatus = {
+    Queued: 'queued',
+    Running: 'running',
+    Completed: 'completed',
+    Failed: 'failed'
+} as const;
+
+export type NzbImportJobStatus = typeof NzbImportJobStatus[keyof typeof NzbImportJobStatus];
+
+
+export interface NzbIntegrationHealthResponse {
+    'duration_ms': number;
+    'error'?: string | null;
+    'http_status'?: number | null;
+    'integration_id': number;
+    'status': string;
+}
+export interface NzbIntegrationRow {
+    'allow_private_lan': boolean;
+    'base_url': string;
+    'created_at': string;
+    'display_name': string;
+    'enabled': boolean;
+    'id': number;
+    'kind': string;
+    'last_health_checked_at'?: string | null;
+    'last_health_error'?: string | null;
+    'last_health_status'?: string | null;
+    'max_retries': number;
+    'options': any;
+    'secret_env_key'?: string | null;
+    'slug': string;
+    'timeout_seconds': number;
+    'updated_at': string;
+}
+export interface NzbModerationEventRow {
+    'action': string;
+    'actor_id': number;
+    'actor_username': string;
+    'created_at': string;
+    'id': number;
+    'new_status'?: NzbReleaseStatus | null;
+    'nzb_release_id': number;
+    'previous_status'?: NzbReleaseStatus | null;
+    'reason'?: string | null;
+}
+
+
+export interface NzbReleaseAttributeRow {
+    'attr_name': string;
+    'attr_value': string;
+    'id': number;
+}
+export interface NzbReleaseDetail {
+    'attributes': Array<NzbReleaseAttributeRow>;
+    'files': Array<NzbReleaseFileRow>;
+    'meta': any;
+    'moderation_events': Array<NzbModerationEventRow>;
+    'release': NzbReleaseSummary;
+}
+export interface NzbReleaseFileRow {
+    'filename'?: string | null;
+    'groups': Array<string>;
+    'id': number;
+    'position': number;
+    'posted_at': string;
+    'poster': string;
+    'segment_count': number;
+    'subject': string;
+    'total_size_bytes': number;
+}
+
+export const NzbReleaseStatus = {
+    Pending: 'pending',
+    Approved: 'approved',
+    Rejected: 'rejected',
+    FlaggedDuplicate: 'flagged_duplicate'
+} as const;
+
+export type NzbReleaseStatus = typeof NzbReleaseStatus[keyof typeof NzbReleaseStatus];
+
+
+export interface NzbReleaseSummary {
+    'absolute_episode'?: number | null;
+    'anilist_id'?: string | null;
+    'audio_codecs': Array<string>;
+    'binary_sha256_hex': string;
+    'bit_depth'?: string | null;
+    'clean_title'?: string | null;
+    'created_at': string;
+    'dual_audio': boolean;
+    'dynamic_range': Array<string>;
+    'earliest_posted_at'?: string | null;
+    'edition_group_id'?: number | null;
+    'episode'?: number | null;
+    'episode_end'?: number | null;
+    'file_count': number;
+    'grab_count': number;
+    'guid': string;
+    'id': number;
+    'imdb_id'?: string | null;
+    'is_batch': boolean;
+    'is_semantic_duplicate': boolean;
+    'kitsu_id'?: string | null;
+    'languages': Array<string>;
+    'mal_id'?: string | null;
+    'multi_audio': boolean;
+    'newznab_category_id': number;
+    'parse_ambiguous': boolean;
+    'password_present': boolean;
+    'poster'?: string | null;
+    'primary_group'?: string | null;
+    'proper_or_repack': boolean;
+    'release_group'?: string | null;
+    'release_name': string;
+    'resolution'?: string | null;
+    'revision'?: number | null;
+    'season'?: number | null;
+    'segment_count': number;
+    'semantic_sha256_hex': string;
+    'source'?: string | null;
+    'special_kind'?: string | null;
+    'status': NzbReleaseStatus;
+    'subtitle_languages': Array<string>;
+    'title_group_id'?: number | null;
+    'tmdb_id'?: string | null;
+    'total_size_bytes': number;
+    'tvdb_id'?: string | null;
+    'updated_at': string;
+    'uploaded_as_anonymous': boolean;
+    'uploaded_by_id': number;
+    'uploaded_by_username': string;
+    'video_codec'?: string | null;
+    'year'?: number | null;
+}
+
+
+export interface NzbSearchResponse {
+    'items': Array<NzbReleaseSummary>;
+    'limit': number;
+    'offset': number;
+    'total': number;
+}
+export interface NzbStatsResponse {
+    'anime_releases': number;
+    'approved_releases': number;
+    'pending_releases': number;
+    'total_files': number;
+    'total_grabs': number;
+    'total_indexed_bytes': number;
+    'total_releases': number;
+    'total_segments': number;
 }
 export interface OAuthAuthorize {
     /**
@@ -3733,6 +3948,17 @@ export interface PublishedAdventCalendar {
     'starts_at': string;
     'top_message': string;
 }
+export interface PushNZBToIntegration200Response {
+    'data': PushNzbResponse;
+    'side_effects': Array<SideEffect>;
+}
+export interface PushNzbRequest {
+    'integration_id': number;
+}
+export interface PushNzbResponse {
+    'integration_id': number;
+    'upstream_response': string;
+}
 /**
  * The icon displayed next to the ratings greater than or equal to `minimum_rating`, up to the next threshold.
  */
@@ -3983,6 +4209,37 @@ export interface SearchForumPosts200Response {
     'data': PaginatedResultsForumPostWithLocation;
     'side_effects': Array<SideEffect>;
 }
+export interface SearchNZBReleases200Response {
+    'data': NzbSearchResponse;
+    'side_effects': Array<SideEffect>;
+}
+export interface SearchNzbQuery {
+    'anilist_id'?: string | null;
+    /**
+     * Optional comma-separated list of Newznab category IDs (e.g. `5040,5070`).
+     */
+    'categories'?: string | null;
+    'category_id'?: number | null;
+    'dual_audio'?: boolean | null;
+    'episode'?: number | null;
+    'group'?: string | null;
+    'imdb_id'?: string | null;
+    'language'?: string | null;
+    'limit'?: number | null;
+    'mal_id'?: string | null;
+    'max_age_days'?: number | null;
+    'offset'?: number | null;
+    'q'?: string | null;
+    'resolution'?: string | null;
+    'season'?: number | null;
+    'status'?: NzbReleaseStatus | null;
+    'title_group_id'?: number | null;
+    'tmdb_id'?: string | null;
+    'tvdb_id'?: string | null;
+    'video_codec'?: string | null;
+}
+
+
 export interface SearchSentInvitations200Response {
     'data': PaginatedResultsInvitationHierarchy;
     'side_effects': Array<SideEffect>;
@@ -5567,6 +5824,22 @@ export interface UpdateConversationsReadStatusForm {
     'conversation_ids': Array<number>;
     'read': boolean;
 }
+export interface UpdateNzbReleaseRequest {
+    'absolute_episode'?: number | null;
+    'anilist_id'?: string | null;
+    'clean_title'?: string | null;
+    'edition_group_id'?: number | null;
+    'episode'?: number | null;
+    'imdb_id'?: string | null;
+    'kitsu_id'?: string | null;
+    'mal_id'?: string | null;
+    'newznab_category_id'?: number | null;
+    'parse_ambiguous'?: boolean | null;
+    'season'?: number | null;
+    'title_group_id'?: number | null;
+    'tmdb_id'?: string | null;
+    'tvdb_id'?: string | null;
+}
 export interface UpdateUploadedTorrentsAnonymity {
     /**
      * `true` marks every torrent uploaded by the user as anonymous, `false` marks them all as not anonymous.
@@ -5610,6 +5883,23 @@ export interface UploadInformation {
     'external_sources': Array<ExternalSource>;
     'upload_page_top_text'?: string | null;
 }
+export interface UploadNZB201Response {
+    'data': NzbReleaseSummary;
+    'side_effects': Array<SideEffect>;
+}
+export interface UploadNzbForm {
+    'anilist_id'?: string | null;
+    'anonymous'?: boolean | null;
+    'category_id'?: number | null;
+    'edition_group_id'?: number | null;
+    'imdb_id'?: string | null;
+    'mal_id'?: string | null;
+    'nzb_file': File;
+    'release_name'?: string | null;
+    'title_group_id'?: number | null;
+    'tmdb_id'?: string | null;
+    'tvdb_id'?: string | null;
+}
 export interface UploadPriceCalculation {
     'base_price': number;
     'bytes': number;
@@ -5649,6 +5939,22 @@ export interface UploadedTorrent {
 }
 
 
+export interface UpsertNZBIntegration200Response {
+    'data': NzbIntegrationRow;
+    'side_effects': Array<SideEffect>;
+}
+export interface UpsertNzbIntegrationRequest {
+    'allow_private_lan'?: boolean;
+    'base_url': string;
+    'display_name': string;
+    'enabled'?: boolean;
+    'kind': string;
+    'max_retries'?: number;
+    'options'?: any;
+    'secret_env_key'?: string | null;
+    'slug': string;
+    'timeout_seconds'?: number;
+}
 export interface User {
     'artist_comments': number;
     'avatar'?: string | null;
@@ -6400,7 +6706,11 @@ export const UserPermission = {
     ManageAdventCalendars: 'manage_advent_calendars',
     ManageUnfilledRequests: 'manage_unfilled_requests',
     RateTitleGroups: 'rate_title_groups',
-    DeleteTitleGroupRating: 'delete_title_group_rating'
+    DeleteTitleGroupRating: 'delete_title_group_rating',
+    UploadNzb: 'upload_nzb',
+    DownloadNzb: 'download_nzb',
+    ModerateNzb: 'moderate_nzb',
+    ManageNzbIntegrations: 'manage_nzb_integrations'
 } as const;
 
 export type UserPermission = typeof UserPermission[keyof typeof UserPermission];
@@ -8075,6 +8385,269 @@ export const createMasterGroup = async (userCreatedMasterGroup: UserCreatedMaste
         url: '/api/master-groups',
         method: 'POST',
         data: userCreatedMasterGroup,
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+
+export interface BatchImportNZBsRequest {
+    'nzb_files': Array<string>;
+    'category_id'?: number | null;
+}
+
+
+
+export const batchImportNZBs = async (request: BatchImportNZBsRequest, options?: RawAxiosRequestConfig): Promise<BatchImportNZBs201Response['data']> => {
+    const response = await globalAxios.request<BatchImportNZBs201Response>({
+        url: `/api/nzb/import`,
+        method: 'POST',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+export const checkNZBIntegrationHealth = async (id: number, options?: RawAxiosRequestConfig): Promise<CheckNZBIntegrationHealth200Response['data']> => {
+    const response = await globalAxios.request<CheckNZBIntegrationHealth200Response>({
+        url: `/api/nzb/integrations/{id}/health`.replace('{' + 'id' + '}', String(id)),
+        method: 'POST',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+
+export const deleteNZBIntegration = async (id: number, options?: RawAxiosRequestConfig): Promise<void> => {
+    const response = await globalAxios.request<void>({
+        url: `/api/nzb/integrations/{id}`.replace('{' + 'id' + '}', String(id)),
+        method: 'DELETE',
+        ...options
+    });
+    return response.data;
+};
+
+
+
+
+export const downloadNZBFile = async (id: number, options?: RawAxiosRequestConfig): Promise<void> => {
+    const response = await globalAxios.request<void>({
+        url: `/api/nzb/{id}/download`.replace('{' + 'id' + '}', String(id)),
+        method: 'GET',
+        ...options
+    });
+    return response.data;
+};
+
+
+
+
+export const getNZBImportJob = async (jobId: number, options?: RawAxiosRequestConfig): Promise<BatchImportNZBs201Response['data']> => {
+    const response = await globalAxios.request<BatchImportNZBs201Response>({
+        url: `/api/nzb/import/{job_id}`.replace('{' + 'job_id' + '}', String(jobId)),
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+
+
+export const getNZBIndexerStats = async (options?: RawAxiosRequestConfig): Promise<GetNZBIndexerStats200Response['data']> => {
+    const response = await globalAxios.request<GetNZBIndexerStats200Response>({
+        url: '/api/nzb/stats',
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+export const getNZBReleaseDetail = async (id: number, options?: RawAxiosRequestConfig): Promise<GetNZBReleaseDetail200Response['data']> => {
+    const response = await globalAxios.request<GetNZBReleaseDetail200Response>({
+        url: `/api/nzb/{id}`.replace('{' + 'id' + '}', String(id)),
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+
+
+export const listNZBDownloadHistory = async (options?: RawAxiosRequestConfig): Promise<ListNZBDownloadHistory200Response['data']> => {
+    const response = await globalAxios.request<ListNZBDownloadHistory200Response>({
+        url: '/api/nzb/history/downloads',
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+export const listNZBIntegrations = async (options?: RawAxiosRequestConfig): Promise<ListNZBIntegrations200Response['data']> => {
+    const response = await globalAxios.request<ListNZBIntegrations200Response>({
+        url: '/api/nzb/integrations',
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+export const listNZBUploadHistory = async (options?: RawAxiosRequestConfig): Promise<ListNZBUploadHistory200Response['data']> => {
+    const response = await globalAxios.request<ListNZBUploadHistory200Response>({
+        url: '/api/nzb/history/uploads',
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+export interface ModerateNZBReleaseRequest {
+    'id': number;
+    'ModerateNzbReleaseRequest': ModerateNzbReleaseRequest;
+}
+
+
+
+export const moderateNZBRelease = async (request: ModerateNZBReleaseRequest, options?: RawAxiosRequestConfig): Promise<UploadNZB201Response['data']> => {
+    const response = await globalAxios.request<UploadNZB201Response>({
+        url: `/api/nzb/{id}/moderation`.replace('{' + 'id' + '}', String(request['id'])),
+        method: 'POST',
+        data: request['ModerateNzbReleaseRequest'],
+        ...options
+    });
+    return response.data.data;
+};
+
+
+export interface PushNZBToIntegrationRequest {
+    'id': number;
+    'PushNzbRequest': PushNzbRequest;
+}
+
+
+
+export const pushNZBToIntegration = async (request: PushNZBToIntegrationRequest, options?: RawAxiosRequestConfig): Promise<PushNZBToIntegration200Response['data']> => {
+    const response = await globalAxios.request<PushNZBToIntegration200Response>({
+        url: `/api/nzb/{id}/push`.replace('{' + 'id' + '}', String(request['id'])),
+        method: 'POST',
+        data: request['PushNzbRequest'],
+        ...options
+    });
+    return response.data.data;
+};
+
+
+export interface SearchNZBReleasesRequest {
+    'q'?: string | null;
+    'category_id'?: number | null;
+    'categories'?: string | null;
+    'group'?: string | null;
+    'resolution'?: string | null;
+    'video_codec'?: string | null;
+    'dual_audio'?: boolean | null;
+    'language'?: string | null;
+    'imdb_id'?: string | null;
+    'tmdb_id'?: string | null;
+    'tvdb_id'?: string | null;
+    'anilist_id'?: string | null;
+    'mal_id'?: string | null;
+    'season'?: number | null;
+    'episode'?: number | null;
+    'status'?: NzbReleaseStatus | null;
+    'max_age_days'?: number | null;
+    'title_group_id'?: number | null;
+    'offset'?: number | null;
+    'limit'?: number | null;
+}
+
+
+
+export const searchNZBReleases = async (request: SearchNZBReleasesRequest, options?: RawAxiosRequestConfig): Promise<SearchNZBReleases200Response['data']> => {
+    const response = await globalAxios.request<SearchNZBReleases200Response>({
+        url: `/api/nzb`,
+        method: 'GET',
+        params: { 'q': request['q'], 'category_id': request['category_id'], 'categories': request['categories'], 'group': request['group'], 'resolution': request['resolution'], 'video_codec': request['video_codec'], 'dual_audio': request['dual_audio'], 'language': request['language'], 'imdb_id': request['imdb_id'], 'tmdb_id': request['tmdb_id'], 'tvdb_id': request['tvdb_id'], 'anilist_id': request['anilist_id'], 'mal_id': request['mal_id'], 'season': request['season'], 'episode': request['episode'], 'status': request['status'], 'max_age_days': request['max_age_days'], 'title_group_id': request['title_group_id'], 'offset': request['offset'], 'limit': request['limit'] },
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+export const softDeleteNZBRelease = async (id: number, options?: RawAxiosRequestConfig): Promise<void> => {
+    const response = await globalAxios.request<void>({
+        url: `/api/nzb/{id}`.replace('{' + 'id' + '}', String(id)),
+        method: 'DELETE',
+        ...options
+    });
+    return response.data;
+};
+
+
+
+export interface UpdateNZBReleaseMetadataRequest {
+    'id': number;
+    'UpdateNzbReleaseRequest': UpdateNzbReleaseRequest;
+}
+
+
+
+export const updateNZBReleaseMetadata = async (request: UpdateNZBReleaseMetadataRequest, options?: RawAxiosRequestConfig): Promise<UploadNZB201Response['data']> => {
+    const response = await globalAxios.request<UploadNZB201Response>({
+        url: `/api/nzb/{id}`.replace('{' + 'id' + '}', String(request['id'])),
+        method: 'PUT',
+        data: request['UpdateNzbReleaseRequest'],
+        ...options
+    });
+    return response.data.data;
+};
+
+
+export interface UploadNZBRequest {
+    'nzb_file': File;
+    'anilist_id'?: string | null;
+    'anonymous'?: boolean | null;
+    'category_id'?: number | null;
+    'edition_group_id'?: number | null;
+    'imdb_id'?: string | null;
+    'mal_id'?: string | null;
+    'release_name'?: string | null;
+    'title_group_id'?: number | null;
+    'tmdb_id'?: string | null;
+    'tvdb_id'?: string | null;
+}
+
+
+
+export const uploadNZB = async (request: UploadNZBRequest, options?: RawAxiosRequestConfig): Promise<UploadNZB201Response['data']> => {
+    const response = await globalAxios.request<UploadNZB201Response>({
+        url: `/api/nzb`,
+        method: 'POST',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+export const upsertNZBIntegration = async (upsertNzbIntegrationRequest: UpsertNzbIntegrationRequest, options?: RawAxiosRequestConfig): Promise<UpsertNZBIntegration200Response['data']> => {
+    const response = await globalAxios.request<UpsertNZBIntegration200Response>({
+        url: '/api/nzb/integrations',
+        method: 'POST',
+        data: upsertNzbIntegrationRequest,
         ...options
     });
     return response.data.data;

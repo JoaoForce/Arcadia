@@ -116,7 +116,7 @@ const errorMsg = ref('')
 const detail = ref<NzbReleaseDetail | null>(null)
 const modReason = ref('')
 
-const canModerate = computed(() => userStore.permissions.some((p) => String(p) === 'moderate_nzb'))
+const canModerate = computed(() => userStore.permissions.includes('moderate_nzb'))
 
 function load() {
   loading.value = true
