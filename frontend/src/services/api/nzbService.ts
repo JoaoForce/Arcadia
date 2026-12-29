@@ -89,9 +89,75 @@ export interface NzbModerationEventRow {
 export interface NzbReleaseDetail {
   release: NzbReleaseSummary
   meta: Record<string, string[]>
+  nfo_content: string | null
   files: NzbReleaseFileRow[]
   attributes: NzbReleaseAttributeRow[]
   moderation_events: NzbModerationEventRow[]
+}
+
+export interface UpdateNzbReleaseRequest {
+  clean_title?: string | null
+  newznab_category_id?: number | null
+  season?: number | null
+  episode?: number | null
+  absolute_episode?: number | null
+  imdb_id?: string | null
+  tmdb_id?: string | null
+  tvdb_id?: string | null
+  anilist_id?: string | null
+  mal_id?: string | null
+  parse_ambiguous?: boolean | null
+}
+
+export interface NzbPushTargetRow {
+  id: number
+  slug: string
+  display_name: string
+  kind: 'sabnzbd' | 'nzbget' | 'infinidysk'
+}
+
+export interface PushNzbResponse {
+  integration_id: number
+  upstream_response: string
+}
+
+export interface NzbAnimeWatchlistRow {
+  id: number
+  user_id: number
+  anilist_id: string | null
+  title: string
+  status: string
+  watched_episodes: number
+  total_episodes: number | null
+  notify_new_releases: boolean
+  matched_releases: number
+  created_at: string
+  updated_at: string
+}
+
+export interface UpsertAnimeWatchlistRequest {
+  title: string
+  anilist_id?: string | null
+  status?: string
+  watched_episodes?: number
+  total_episodes?: number | null
+  notify_new_releases?: boolean
+}
+
+export interface ApiKeyWithLimits {
+  id: number
+  created_at: string
+  last_used_at?: string | null
+  name: string
+  last_four: string
+  scopes: string[]
+  daily_download_limit?: number | null
+  daily_search_limit?: number | null
+}
+
+export interface CreatedApiKeyWithLimits {
+  api_key: ApiKeyWithLimits
+  value: string
 }
 
 export interface NzbSearchQuery {
@@ -158,7 +224,7 @@ export interface NzbIntegrationRow {
   id: number
   slug: string
   display_name: string
-  kind: 'sabnzbd' | 'infinidysk' | 'ether' | 'aiostreams' | 'nuvio' | 'webhook'
+  kind: 'sabnzbd' | 'nzbget' | 'infinidysk' | 'ether' | 'aiostreams' | 'nuvio' | 'webhook'
   base_url: string
   enabled: boolean
   allow_private_lan: boolean
@@ -295,5 +361,49 @@ export async function deleteNzbIntegration(id: number): Promise<void> {
 
 export async function checkNzbIntegrationHealth(id: number): Promise<NzbIntegrationHealthResponse> {
   const res = await api.post<Envelope<NzbIntegrationHealthResponse>>(`/api/nzb/integrations/${id}/health`)
+  return res.data.data
+}
+
+export async function updateNzbRelease(id: number, body: UpdateNzbReleaseRequest): Promise<NzbReleaseSummary> {
+  const res = await api.put<Envelope<NzbReleaseSummary>>(`/api/nzb/${id}`, body)
+  return res.data.data
+}
+
+export async function listNzbPushTargets(): Promise<NzbPushTargetRow[]> {
+  const res = await api.get<Envelope<NzbPushTargetRow[]>>('/api/nzb/push-targets')
+  return res.data.data
+}
+
+export async function pushNzbToIntegration(releaseId: number, integrationId: number): Promise<PushNzbResponse> {
+  const res = await api.post<Envelope<PushNzbResponse>>(`/api/nzb/${releaseId}/push`, { integration_id: integrationId })
+  return res.data.data
+}
+
+export async function listAnimeWatchlist(): Promise<NzbAnimeWatchlistRow[]> {
+  const res = await api.get<Envelope<NzbAnimeWatchlistRow[]>>('/api/nzb/anime/watchlist')
+  return res.data.data
+}
+
+export async function upsertAnimeWatchlist(body: UpsertAnimeWatchlistRequest): Promise<NzbAnimeWatchlistRow> {
+  const res = await api.post<Envelope<NzbAnimeWatchlistRow>>('/api/nzb/anime/watchlist', body)
+  return res.data.data
+}
+
+export async function deleteAnimeWatchlist(id: number): Promise<void> {
+  await api.delete(`/api/nzb/anime/watchlist/${id}`)
+}
+
+export async function createApiKeyWithLimits(body: {
+  name: string
+  scopes: string[]
+  daily_download_limit?: number | null
+  daily_search_limit?: number | null
+}): Promise<CreatedApiKeyWithLimits> {
+  const res = await api.post<Envelope<CreatedApiKeyWithLimits>>('/api/users/api-keys', body)
+  return res.data.data
+}
+
+export async function rotateApiKey(id: number): Promise<CreatedApiKeyWithLimits> {
+  const res = await api.post<Envelope<CreatedApiKeyWithLimits>>(`/api/users/api-keys/${id}/rotate`)
   return res.data.data
 }

@@ -41,6 +41,23 @@
         </div>
       </div>
     </div>
+    <div v-else-if="statsLoading" class="grid mb-3">
+      <div v-for="idx in 4" :key="idx" class="col-6 md:col-3">
+        <Skeleton height="4.5rem" />
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-2 mb-3">
+      <Button
+        v-for="preset in mediaPresets"
+        :key="preset.key"
+        :label="t(preset.labelKey)"
+        size="small"
+        :severity="filters.category_id === preset.categoryId ? 'primary' : 'secondary'"
+        :outlined="filters.category_id !== preset.categoryId"
+        @click="applyPreset(preset.categoryId)"
+      />
+    </div>
 
     <form class="surface-card p-3 border-round mb-3" @submit.prevent="runSearch(0)">
       <div class="grid align-items-end">
@@ -136,7 +153,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Checkbox, Column, DataTable, InputText, Message, Select, Tag, type DataTablePageEvent } from 'primevue'
+import { Button, Checkbox, Column, DataTable, InputText, Message, Select, Skeleton, Tag, type DataTablePageEvent } from 'primevue'
 import ContentContainer from '@/components/ContentContainer.vue'
 import { bytesToReadable, formatNumber } from '@/services/helpers'
 import {
@@ -153,7 +170,16 @@ import {
 const { t } = useI18n()
 const pageSize = 25
 const categoryOptions = [...NEWZNAB_CATEGORIES]
+const mediaPresets: Array<{ key: string; labelKey: string; categoryId: number | undefined }> = [
+  { key: 'all', labelKey: 'nzb.preset_all', categoryId: undefined },
+  { key: 'anime', labelKey: 'nzb.preset_anime', categoryId: 5070 },
+  { key: 'movies', labelKey: 'nzb.preset_movies', categoryId: 2000 },
+  { key: 'tv', labelKey: 'nzb.preset_tv', categoryId: 5000 },
+  { key: 'audio', labelKey: 'nzb.preset_audio', categoryId: 3000 },
+  { key: 'books', labelKey: 'nzb.preset_books', categoryId: 7000 },
+]
 const loading = ref(false)
+const statsLoading = ref(true)
 const errorMsg = ref('')
 const dualAudioOnly = ref(false)
 const stats = ref<NzbStatsResponse | null>(null)
@@ -194,6 +220,11 @@ function handleDownload(id: number, releaseName: string) {
   })
 }
 
+function applyPreset(categoryId: number | undefined) {
+  filters.category_id = categoryId
+  runSearch(0)
+}
+
 function clearFilters() {
   filters.q = ''
   filters.category_id = undefined
@@ -212,5 +243,6 @@ onMounted(() => {
   getNzbStats()
     .then((s) => (stats.value = s))
     .catch(() => (stats.value = null))
+    .finally(() => (statsLoading.value = false))
 })
 </script>

@@ -41,8 +41,12 @@ import { usePublicArcadiaSettingsStore } from './stores/publicArcadiaSettings'
 import { startNotificationPolling } from './services/notificationPolling'
 import { startToastTimer, stopToastTimer } from './main'
 
-// enable dark mode by default
-document.documentElement.classList.add('dark-theme')
+// persist dark/light mode preference (dark by default)
+if (localStorage.getItem('arcadia_theme') !== 'light') {
+  document.documentElement.classList.add('dark-theme')
+} else {
+  document.documentElement.classList.remove('dark-theme')
+}
 
 const { t } = useI18n()
 

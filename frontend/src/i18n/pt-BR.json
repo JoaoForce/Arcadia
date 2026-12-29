@@ -15,7 +15,8 @@
     "rules": "Regras",
     "wiki": "Wiki",
     "tags": "Tags",
-    "staff_dashboard": "Moderação"
+    "staff_dashboard": "Moderação",
+    "toggle_dark_mode": "Alternar tema escuro/claro"
   },
   "nzb": {
     "title": "Indexador Usenet / NZB",
@@ -67,13 +68,69 @@
     "sha256_semantic": "SHA-256 Semântico",
     "metadata": "Metadados",
     "file_list": "Arquivos no NZB",
-    "moderation_log": "Histórico de moderação"
+    "moderation_log": "Histórico de moderação",
+    "nfo": "NFO / MediaInfo",
+    "nfo_optional": ".nfo / MediaInfo (opcional)",
+    "push": "Enviar para cliente",
+    "push_target": "Cliente de destino",
+    "push_success": "NZB enviado para o cliente de download.",
+    "edit_metadata": "Editar metadados",
+    "clean_title": "Título",
+    "season": "Temporada",
+    "episode": "Episódio",
+    "preset_all": "Todos",
+    "preset_anime": "Animes",
+    "preset_movies": "Filmes",
+    "preset_tv": "Séries",
+    "preset_audio": "Áudio",
+    "preset_books": "Livros",
+    "anime_watchlist_tab": "Minha Lista",
+    "watchlist_total": "Total Eps",
+    "watchlist_matches": "Releases NZB"
   },
   "general": {
     "loading": "Carregando...",
-    "error": "Ocorreu um erro"
+    "error": "Ocorreu um erro",
+    "cancel": "Cancelar",
+    "confirm": "Confirmar",
+    "copy": "Copiar",
+    "save": "Salvar",
+    "delete": "Excluir",
+    "retry": "Tentar novamente",
+    "uploaded": "Enviado",
+    "downloaded": "Baixado"
+  },
+  "auth": {
+    "remember_me": "Lembrar de mim",
+    "two_factor_authentication_code": "Código do aplicativo autenticador",
+    "recovery_code": "Código de recuperação",
+    "reset_password": "Redefinir senha"
+  },
+  "user": {
+    "torrents": "Torrent | Torrents",
+    "freeleech_tokens": "Tokens freeleech",
+    "current_streak": "Sequência atual"
   },
   "user_settings": {
+    "api_keys": "Chaves de API",
+    "manage_api_keys": "Gerenciar chaves de API",
+    "api_key_name": "Nome",
+    "api_key_value": "Chave",
+    "api_key_scopes": "Escopos",
+    "api_key_created_at": "Criada",
+    "api_key_last_used_at": "Último uso",
+    "api_key_never_used": "Nunca",
+    "create_api_key": "Criar chave de API",
+    "rotate_api_key": "Rotacionar chave",
+    "api_key_rotated": "Chave de API rotacionada",
+    "api_key_limits": "Limites diários",
+    "daily_search_limit": "Buscas/dia",
+    "daily_download_limit": "Downloads/dia",
+    "api_key_created_warning": "Copie esta chave agora, ela não será exibida novamente.",
+    "api_key_copied": "Chave de API copiada",
+    "api_key_deleted": "Chave de API excluída",
+    "delete_api_key": "Excluir chave de API",
+    "no_api_keys": "Você ainda não possui chaves de API.",
     "api_key_scope": {
       "nzb": "NZB"
     }

@@ -84,7 +84,7 @@ import {
 } from '@/services/api/nzbService'
 
 const { t } = useI18n()
-const kindOptions: NzbIntegrationRow['kind'][] = ['sabnzbd', 'infinidysk', 'ether', 'aiostreams', 'nuvio', 'webhook']
+const kindOptions: NzbIntegrationRow['kind'][] = ['sabnzbd', 'nzbget', 'infinidysk', 'ether', 'aiostreams', 'nuvio', 'webhook']
 const loading = ref(false)
 const saving = ref(false)
 const errorMsg = ref('')

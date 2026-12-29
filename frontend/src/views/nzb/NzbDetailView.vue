@@ -1,6 +1,10 @@
 <template>
   <ContentContainer>
-    <div v-if="loading" class="p-3">{{ t('general.loading') }}</div>
+    <div v-if="loading" class="p-3 flex flex-column gap-3">
+      <Skeleton height="2.5rem" width="60%" />
+      <Skeleton height="7rem" />
+      <Skeleton height="12rem" />
+    </div>
     <Message v-else-if="errorMsg" severity="error">{{ errorMsg }}</Message>
     <template v-else-if="detail">
       <div class="flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -15,13 +19,20 @@
             <Tag v-if="detail.release.is_semantic_duplicate" :value="t('nzb.semantic_dup_badge')" severity="warn" />
           </div>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <Button :label="t('nzb.download')" icon="pi pi-download" @click="handleDownload" />
+          <template v-if="pushTargets.length > 0">
+            <Select v-model="selectedPushTargetId" :options="pushTargets" option-label="display_name" option-value="id" :placeholder="t('nzb.push_target')" />
+            <Button :label="t('nzb.push')" icon="pi pi-send" severity="info" :loading="pushing" :disabled="selectedPushTargetId === null" @click="handlePush" />
+          </template>
+          <Button v-if="canModerate" :label="t('nzb.edit_metadata')" icon="pi pi-pencil" severity="secondary" @click="openEditDialog" />
           <RouterLink to="/nzb">
             <Button :label="t('nav.nzb')" icon="pi pi-arrow-left" severity="secondary" />
           </RouterLink>
         </div>
       </div>
+
+      <Message v-if="pushFeedback" severity="success" class="mb-3">{{ pushFeedback }}</Message>
 
       <div class="surface-card p-3 border-round mb-3">
         <div class="grid text-sm">
@@ -75,6 +86,13 @@
         <Column field="segment_count" :header="t('nzb.segments')" style="width: 90px" />
       </DataTable>
 
+      <div v-if="detail.nfo_content" class="surface-card p-3 border-round mb-3">
+        <h3 class="mt-0">{{ t('nzb.nfo') }}</h3>
+        <pre class="m-0 overflow-auto text-xs p-2 border-round" style="max-height: 24rem; background: var(--color-background-secondary)">{{
+          detail.nfo_content
+        }}</pre>
+      </div>
+
       <template v-if="detail.moderation_events.length > 0">
         <h3>{{ t('nzb.moderation_log') }}</h3>
         <DataTable :value="detail.moderation_events" striped-rows tableStyle="table-layout: fixed">
@@ -85,24 +103,76 @@
           <Column field="created_at" :header="t('nzb.uploaded_at')" />
         </DataTable>
       </template>
+
+      <Dialog v-model:visible="editDialogVisible" modal :header="t('nzb.edit_metadata')" :style="{ width: '32rem' }">
+        <form class="flex flex-column gap-3" @submit.prevent="saveMetadata">
+          <div>
+            <label for="edit-clean-title" class="block text-sm mb-1">{{ t('nzb.clean_title') }}</label>
+            <InputText id="edit-clean-title" v-model="editForm.clean_title" class="w-full" />
+          </div>
+          <div>
+            <label for="edit-cat" class="block text-sm mb-1">{{ t('nzb.category') }}</label>
+            <Select id="edit-cat" v-model="editForm.newznab_category_id" :options="categoryOptions" option-label="label" option-value="id" class="w-full" />
+          </div>
+          <div class="grid">
+            <div class="col-4">
+              <label for="edit-season" class="block text-sm mb-1">{{ t('nzb.season') }}</label>
+              <InputText id="edit-season" v-model="editForm.season" class="w-full" />
+            </div>
+            <div class="col-4">
+              <label for="edit-episode" class="block text-sm mb-1">{{ t('nzb.episode') }}</label>
+              <InputText id="edit-episode" v-model="editForm.episode" class="w-full" />
+            </div>
+            <div class="col-4">
+              <label for="edit-abs-ep" class="block text-sm mb-1">Abs Ep</label>
+              <InputText id="edit-abs-ep" v-model="editForm.absolute_episode" class="w-full" />
+            </div>
+            <div class="col-6">
+              <label for="edit-tmdb" class="block text-sm mb-1">TMDB ID</label>
+              <InputText id="edit-tmdb" v-model="editForm.tmdb_id" class="w-full" />
+            </div>
+            <div class="col-6">
+              <label for="edit-tvdb" class="block text-sm mb-1">TVDB ID</label>
+              <InputText id="edit-tvdb" v-model="editForm.tvdb_id" class="w-full" />
+            </div>
+            <div class="col-6">
+              <label for="edit-imdb" class="block text-sm mb-1">IMDb ID</label>
+              <InputText id="edit-imdb" v-model="editForm.imdb_id" class="w-full" />
+            </div>
+            <div class="col-6">
+              <label for="edit-anilist" class="block text-sm mb-1">AniList ID</label>
+              <InputText id="edit-anilist" v-model="editForm.anilist_id" class="w-full" />
+            </div>
+          </div>
+          <div class="flex justify-content-end gap-2">
+            <Button type="button" :label="t('general.cancel')" severity="secondary" @click="editDialogVisible = false" />
+            <Button type="submit" :label="t('nzb.save')" icon="pi pi-save" :loading="savingMeta" />
+          </div>
+        </form>
+      </Dialog>
     </template>
   </ContentContainer>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Column, DataTable, InputText, Message, Tag } from 'primevue'
+import { Button, Column, DataTable, Dialog, InputText, Message, Select, Skeleton, Tag } from 'primevue'
 import ContentContainer from '@/components/ContentContainer.vue'
 import { bytesToReadable } from '@/services/helpers'
 import { useUserStore } from '@/stores/user'
 import {
+  NEWZNAB_CATEGORIES,
   categoryLabel,
   deleteNzbRelease,
   downloadNzbFile,
   getNzbDetail,
+  listNzbPushTargets,
   moderateNzbRelease,
+  pushNzbToIntegration,
+  updateNzbRelease,
+  type NzbPushTargetRow,
   type NzbReleaseDetail,
   type NzbReleaseStatus,
 } from '@/services/api/nzbService'
@@ -111,12 +181,38 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const categoryOptions = [...NEWZNAB_CATEGORIES]
 const loading = ref(true)
 const errorMsg = ref('')
 const detail = ref<NzbReleaseDetail | null>(null)
 const modReason = ref('')
+const pushTargets = ref<NzbPushTargetRow[]>([])
+const selectedPushTargetId = ref<number | null>(null)
+const pushing = ref(false)
+const pushFeedback = ref('')
+const editDialogVisible = ref(false)
+const savingMeta = ref(false)
+
+const editForm = reactive({
+  clean_title: '',
+  newznab_category_id: 5070,
+  season: '',
+  episode: '',
+  absolute_episode: '',
+  tmdb_id: '',
+  tvdb_id: '',
+  imdb_id: '',
+  anilist_id: '',
+})
 
 const canModerate = computed(() => userStore.permissions.includes('moderate_nzb'))
+
+function parseOptInt(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  const num = Number.parseInt(trimmed, 10)
+  return Number.isFinite(num) ? num : null
+}
 
 function load() {
   loading.value = true
@@ -133,12 +229,84 @@ function load() {
     })
 }
 
+function loadPushTargets() {
+  listNzbPushTargets()
+    .then((targets) => {
+      pushTargets.value = targets
+      if (selectedPushTargetId.value === null && targets.length > 0) {
+        selectedPushTargetId.value = targets[0].id
+      }
+    })
+    .catch(() => {
+      pushTargets.value = []
+    })
+}
+
 function handleDownload() {
   if (!detail.value) return
   errorMsg.value = ''
   downloadNzbFile(detail.value.release.id, detail.value.release.release_name).catch((err) => {
     errorMsg.value = err instanceof Error ? err.message : t('general.error')
   })
+}
+
+function handlePush() {
+  if (!detail.value || selectedPushTargetId.value === null) return
+  pushing.value = true
+  errorMsg.value = ''
+  pushFeedback.value = ''
+  pushNzbToIntegration(detail.value.release.id, selectedPushTargetId.value)
+    .then(() => {
+      pushFeedback.value = t('nzb.push_success')
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
+    .finally(() => {
+      pushing.value = false
+    })
+}
+
+function openEditDialog() {
+  if (!detail.value) return
+  const r = detail.value.release
+  editForm.clean_title = r.clean_title ?? ''
+  editForm.newznab_category_id = r.newznab_category_id
+  editForm.season = r.season !== null ? String(r.season) : ''
+  editForm.episode = r.episode !== null ? String(r.episode) : ''
+  editForm.absolute_episode = r.absolute_episode !== null ? String(r.absolute_episode) : ''
+  editForm.tmdb_id = r.tmdb_id ?? ''
+  editForm.tvdb_id = r.tvdb_id ?? ''
+  editForm.imdb_id = r.imdb_id ?? ''
+  editForm.anilist_id = r.anilist_id ?? ''
+  editDialogVisible.value = true
+}
+
+function saveMetadata() {
+  if (!detail.value) return
+  savingMeta.value = true
+  errorMsg.value = ''
+  updateNzbRelease(detail.value.release.id, {
+    clean_title: editForm.clean_title.trim() || null,
+    newznab_category_id: editForm.newznab_category_id,
+    season: parseOptInt(editForm.season),
+    episode: parseOptInt(editForm.episode),
+    absolute_episode: parseOptInt(editForm.absolute_episode),
+    tmdb_id: editForm.tmdb_id.trim() || null,
+    tvdb_id: editForm.tvdb_id.trim() || null,
+    imdb_id: editForm.imdb_id.trim() || null,
+    anilist_id: editForm.anilist_id.trim() || null,
+  })
+    .then(() => {
+      editDialogVisible.value = false
+      load()
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
+    .finally(() => {
+      savingMeta.value = false
+    })
 }
 
 function applyModeration(status: NzbReleaseStatus) {
@@ -164,5 +332,8 @@ function removeRelease() {
     })
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadPushTargets()
+})
 </script>

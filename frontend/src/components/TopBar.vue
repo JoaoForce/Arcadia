@@ -58,6 +58,7 @@
       </div>
     </div>
     <div class="right">
+      <Button :icon="isDark ? 'pi pi-sun' : 'pi pi-moon'" size="small" severity="secondary" text :aria-label="t('nav.toggle_dark_mode')" @click="toggleTheme" />
       <Button :label="locale === 'pt-BR' ? 'PT-BR' : 'EN'" size="small" severity="secondary" text :aria-label="'Switch language'" @click="toggleLocale" />
       <RouterLink v-if="publicArcadiaSettings.running_advent_calendar_button_text" id="advent-calendar-button" to="/advent-calendar">
         <Button :label="publicArcadiaSettings.running_advent_calendar_button_text" icon="pi pi-gift" size="small" />
@@ -74,11 +75,19 @@ import NavMenu from './nav_menu/NavMenu.vue'
 import { usePublicArcadiaSettingsStore } from '@/stores/publicArcadiaSettings'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { ref } from 'vue'
 import { Button } from 'primevue'
 
 const { t, locale } = useI18n()
 const user = useUserStore()
 const publicArcadiaSettings = usePublicArcadiaSettingsStore()
+const isDark = ref(document.documentElement.classList.contains('dark-theme'))
+
+function toggleTheme() {
+  isDark.value = !isDark.value
+  document.documentElement.classList.toggle('dark-theme', isDark.value)
+  localStorage.setItem('arcadia_theme', isDark.value ? 'dark' : 'light')
+}
 
 function toggleLocale() {
   const next = locale.value === 'pt-BR' ? 'en' : 'pt-BR'

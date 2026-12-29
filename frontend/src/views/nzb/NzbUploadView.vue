@@ -22,6 +22,10 @@
               <input id="single-file" type="file" accept=".nzb,.gz" required @change="onSingleFile" />
             </div>
             <div>
+              <label for="single-nfo" class="block text-sm mb-1">{{ t('nzb.nfo_optional') }}</label>
+              <input id="single-nfo" type="file" accept=".nfo,.txt" @change="onSingleNfo" />
+            </div>
+            <div>
               <label for="single-name" class="block text-sm mb-1">{{ t('nzb.release_name') }}</label>
               <InputText id="single-name" v-model="single.release_name" class="w-full" />
             </div>
@@ -31,12 +35,12 @@
             </div>
             <div class="grid">
               <div class="col-6">
-                <label for="single-anilist" class="block text-sm mb-1">AniList ID</label>
-                <InputText id="single-anilist" v-model="single.anilist_id" class="w-full" />
+                <label for="single-anilist" class="block text-sm mb-1">AniList ID / URL</label>
+                <InputText id="single-anilist" v-model="single.anilist_id" placeholder="154587" class="w-full" />
               </div>
               <div class="col-6">
-                <label for="single-tmdb" class="block text-sm mb-1">TMDB ID</label>
-                <InputText id="single-tmdb" v-model="single.tmdb_id" class="w-full" />
+                <label for="single-tmdb" class="block text-sm mb-1">TMDB ID / URL</label>
+                <InputText id="single-tmdb" v-model="single.tmdb_id" placeholder="tv/209867" class="w-full" />
               </div>
               <div class="col-6">
                 <label for="single-tvdb" class="block text-sm mb-1">TVDB ID</label>
@@ -88,6 +92,7 @@ const categoryOptions = [...NEWZNAB_CATEGORIES]
 const submitting = ref(false)
 const errorMsg = ref('')
 const singleFile = ref<File | null>(null)
+const singleNfo = ref<File | null>(null)
 const batchFiles = ref<File[]>([])
 const batchCategory = ref<number>(5070)
 const batchResult = ref<NzbImportJobRow | null>(null)
@@ -108,6 +113,13 @@ function onSingleFile(event: Event) {
   }
 }
 
+function onSingleNfo(event: Event) {
+  const input = event.target
+  if (input instanceof HTMLInputElement) {
+    singleNfo.value = input.files?.[0] ?? null
+  }
+}
+
 function onBatchFiles(event: Event) {
   const input = event.target
   if (input instanceof HTMLInputElement) {
@@ -121,6 +133,7 @@ function submitSingle() {
   errorMsg.value = ''
   const form = new FormData()
   form.append('nzb_file', singleFile.value)
+  if (singleNfo.value) form.append('nfo_file', singleNfo.value)
   if (single.release_name.trim()) form.append('release_name', single.release_name.trim())
   form.append('category_id', String(single.category_id))
   if (single.anilist_id.trim()) form.append('anilist_id', single.anilist_id.trim())
