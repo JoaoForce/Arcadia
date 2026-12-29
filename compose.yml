@@ -53,6 +53,7 @@ services:
           action: restart
 
   tracker:
+    profiles: [legacy-bittorrent, full]
     build:
       context: ./
       dockerfile: tracker/arcadia_tracker/Dockerfile
