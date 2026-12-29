@@ -1,51 +1,298 @@
 <template>
-  <div id="staff-dashboard">
-    <Tabs :value="currentTab" scrollable @update:value="tabChanged">
-      <TabList>
-        <Tab v-for="tab in tabs" :key="tab.value" :value="tab.value">{{ tab.labelPlural ? t(tab.labelKey, 2) : t(tab.labelKey) }}</Tab>
-      </TabList>
-      <!-- tabs are loaded only if they are focused -->
-      <TabPanels>
+  <div id="staff-dashboard" class="staff-page flex flex-column gap-4">
+    <header class="staff-hero-card">
+      <div class="staff-hero-top">
+        <div>
+          <span class="staff-eyebrow">{{ pt ? 'ADMINISTRAÇÃO & CURADORIA' : 'ADMINISTRATION & MODERATION' }}</span>
+          <h1 class="staff-mint-heading">{{ pt ? 'Painel da Administração' : 'Staff Dashboard' }}</h1>
+          <p class="staff-subtitle">
+            {{
+              pt
+                ? 'Moderação de releases NZB, configurações globais, classes de membros, segurança e manutenção do Arcadia NZB.'
+                : 'NZB release moderation, site settings, member classes, security audit, and maintenance tools.'
+            }}
+          </p>
+        </div>
+        <div class="staff-quick-links">
+          <RouterLink to="/nzb/integrations" class="staff-top-btn">
+            <i class="pi pi-link" aria-hidden="true" />
+            <span>{{ pt ? 'Integrações Usenet' : 'Usenet Integrations' }}</span>
+          </RouterLink>
+          <RouterLink v-if="userStore.permissions.includes('search_users')" to="/users" class="staff-top-btn">
+            <i class="pi pi-users" aria-hidden="true" />
+            <span>{{ pt ? 'Usuários' : 'Users' }}</span>
+          </RouterLink>
+          <RouterLink v-if="userStore.permissions.includes('view_stats_details')" to="/stats" class="staff-top-btn">
+            <i class="pi pi-chart-bar" aria-hidden="true" />
+            <span>{{ pt ? 'Estatísticas' : 'Stats' }}</span>
+          </RouterLink>
+        </div>
+      </div>
+
+      <div v-if="nzbStats" class="staff-kpi-grid">
+        <div class="staff-kpi-box">
+          <span class="kpi-caption">{{ pt ? 'Releases Aprovados' : 'Approved Releases' }}</span>
+          <strong class="kpi-number">{{ formatNumber(nzbStats.approved_releases) }}</strong>
+        </div>
+        <div class="staff-kpi-box">
+          <span class="kpi-caption">{{ pt ? 'Pendentes na Fila' : 'Pending Queue' }}</span>
+          <strong class="kpi-number is-accent">{{ formatNumber(nzbStats.pending_releases) }}</strong>
+        </div>
+        <div class="staff-kpi-box">
+          <span class="kpi-caption">{{ pt ? 'Catálogo Anime' : 'Anime Releases' }}</span>
+          <strong class="kpi-number">{{ formatNumber(nzbStats.anime_releases) }}</strong>
+        </div>
+        <div class="staff-kpi-box">
+          <span class="kpi-caption">{{ pt ? 'Volume Indexado' : 'Indexed Volume' }}</span>
+          <strong class="kpi-number">{{ bytesToReadable(nzbStats.total_indexed_bytes) }}</strong>
+        </div>
+      </div>
+    </header>
+
+    <div class="staff-workspace">
+      <nav class="staff-nav-card" :aria-label="pt ? 'Seções administrativas' : 'Staff sections'">
+        <button
+          v-if="canModerateNzb"
+          type="button"
+          class="staff-nav-item"
+          :class="{ 'is-active': currentTab === 'nzbModeration' }"
+          @click="tabChanged('nzbModeration')"
+        >
+          <i class="pi pi-check-circle" aria-hidden="true" />
+          <span>{{ pt ? 'Moderação NZB' : 'NZB Moderation' }}</span>
+        </button>
+
+        <button
+          v-for="tab in tabs"
+          :key="tab.value"
+          type="button"
+          class="staff-nav-item"
+          :class="{ 'is-active': currentTab === tab.value }"
+          @click="tabChanged(tab.value)"
+        >
+          <i :class="iconForTab(tab.value)" aria-hidden="true" />
+          <span>{{ tab.labelPlural ? t(tab.labelKey, 2) : t(tab.labelKey) }}</span>
+        </button>
+      </nav>
+
+      <section class="staff-content-card">
+        <!-- BUILT-IN NZB MODERATION QUEUE -->
+        <div v-if="currentTab === 'nzbModeration' && canModerateNzb" class="flex flex-column gap-3">
+          <div class="flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+              <h2 class="content-mint-title m-0">{{ pt ? 'Fila de Moderação de Releases NZB' : 'NZB Release Moderation Queue' }}</h2>
+              <p class="content-sub m-0">
+                {{
+                  pt
+                    ? 'Revise uploads recentes, duplicatas semânticas e aprove ou rejeite releases.'
+                    : 'Review recent uploads, semantic duplicates, and approve or reject releases.'
+                }}
+              </p>
+            </div>
+            <div class="mod-filter-pills">
+              <button
+                v-for="st in modStatuses"
+                :key="st.value"
+                type="button"
+                class="mod-pill"
+                :class="{ 'is-active': modStatusFilter === st.value }"
+                @click="setModFilter(st.value)"
+              >
+                {{ st.label }}
+              </button>
+            </div>
+          </div>
+
+          <DataTable :value="modReleases" :loading="modLoading" size="small" striped-rows tableStyle="table-layout: fixed">
+            <template #empty>
+              <div class="py-3 text-center opacity-70">
+                {{ pt ? 'Nenhum release NZB encontrado neste filtro.' : 'No NZB releases found for this filter.' }}
+              </div>
+            </template>
+            <Column :header="t('nzb.release_name')">
+              <template #body="{ data }">
+                <RouterLink :to="`/nzb/${data.id}`" class="mod-rel-link">{{ data.release_name }}</RouterLink>
+                <div class="text-xs opacity-70 mt-1">{{ categoryLabel(data.newznab_category_id) }} · {{ bytesToReadable(data.total_size_bytes) }}</div>
+              </template>
+            </Column>
+            <Column field="uploaded_by_username" :header="t('nzb.uploaded_by')" style="width: 9rem" />
+            <Column field="status" :header="t('nzb.status')" style="width: 9rem">
+              <template #body="{ data }">
+                <Tag :value="data.status" :severity="statusSeverity(data.status)" />
+              </template>
+            </Column>
+            <Column header="" style="width: 12.5rem">
+              <template #body="{ data }">
+                <div class="flex gap-1 justify-content-end">
+                  <Button
+                    v-if="data.status !== 'approved'"
+                    :label="t('nzb.approve')"
+                    size="small"
+                    severity="success"
+                    @click="moderateRow(data.id, 'approved')"
+                  />
+                  <Button
+                    v-if="data.status !== 'rejected'"
+                    :label="t('nzb.reject')"
+                    size="small"
+                    severity="danger"
+                    outlined
+                    @click="moderateRow(data.id, 'rejected')"
+                  />
+                </div>
+              </template>
+            </Column>
+          </DataTable>
+        </div>
+
+        <!-- EXISTING ARCADIA STAFF MODULES -->
         <template v-for="tab in tabs" :key="tab.value">
-          <TabPanel v-if="currentTab === tab.value" :value="tab.value">
+          <div v-if="currentTab === tab.value">
+            <div class="module-head mb-3">
+              <h2 class="content-mint-title m-0">{{ tab.labelPlural ? t(tab.labelKey, 2) : t(tab.labelKey) }}</h2>
+            </div>
             <component :is="tab.component" v-bind="tab.props" />
-          </TabPanel>
+          </div>
         </template>
-      </TabPanels>
-    </Tabs>
+      </section>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import Tabs from 'primevue/tabs'
-import TabList from 'primevue/tablist'
-import Tab from 'primevue/tab'
-import TabPanels from 'primevue/tabpanels'
-import TabPanel from 'primevue/tabpanel'
-import { useI18n } from 'vue-i18n'
-import { useUserStore } from '@/stores/user'
-import { useRouter } from 'vue-router'
 import { computed, onMounted, ref, watch } from 'vue'
-import { routeValue } from '@/services/helpers'
+import { RouterLink, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { Button, Column, DataTable, Tag } from 'primevue'
+import { useUserStore } from '@/stores/user'
+import { bytesToReadable, formatNumber, routeValue } from '@/services/helpers'
 import { visibleStaffDashboardTabs } from '@/services/staffDashboard'
+import { showToast } from '@/main'
+import {
+  categoryLabel,
+  getNzbStats,
+  moderateNzbRelease,
+  searchNzbReleases,
+  type NzbReleaseStatus,
+  type NzbReleaseSummary,
+  type NzbStatsResponse,
+} from '@/services/api/nzbService'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const pt = computed(() => locale.value === 'pt-BR')
 const userStore = useUserStore()
 const router = useRouter()
 
 const currentTab = ref('')
+const nzbStats = ref<NzbStatsResponse | null>(null)
 
+const canModerateNzb = computed(() => userStore.permissions.includes('moderate_nzb'))
 const tabs = computed(() => visibleStaffDashboardTabs(userStore.permissions))
 
+const modLoading = ref(false)
+const modReleases = ref<NzbReleaseSummary[]>([])
+const modStatusFilter = ref<'all' | NzbReleaseStatus>('all')
+
+const modStatuses = computed<Array<{ label: string; value: 'all' | NzbReleaseStatus }>>(() => [
+  { label: pt.value ? 'Todos' : 'All', value: 'all' },
+  { label: pt.value ? 'Pendentes' : 'Pending', value: 'pending' },
+  { label: pt.value ? 'Duplicatas' : 'Duplicates', value: 'flagged_duplicate' },
+  { label: pt.value ? 'Aprovados' : 'Approved', value: 'approved' },
+  { label: pt.value ? 'Rejeitados' : 'Rejected', value: 'rejected' },
+])
+
+function iconForTab(val: string): string {
+  const icons: Record<string, string> = {
+    userApplications: 'pi pi-user-plus',
+    staffPms: 'pi pi-inbox',
+    cssSheets: 'pi pi-palette',
+    arcadiaSettings: 'pi pi-sliders-h',
+    emojiManagement: 'pi pi-face-smile',
+    userClasses: 'pi pi-crown',
+    donations: 'pi pi-heart',
+    unauthorizedAccess: 'pi pi-lock',
+    userEditLogs: 'pi pi-history',
+    appliedTags: 'pi pi-tags',
+    allConversations: 'pi pi-comments',
+    userBadges: 'pi pi-star',
+    siteHighlights: 'pi pi-megaphone',
+    adventCalendars: 'pi pi-calendar',
+    maintenanceTools: 'pi pi-wrench',
+  }
+  return icons[val] ?? 'pi pi-cog'
+}
+
+function statusSeverity(st: NzbReleaseStatus): 'success' | 'warn' | 'danger' | 'secondary' {
+  if (st === 'approved') return 'success'
+  if (st === 'pending' || st === 'flagged_duplicate') return 'warn'
+  if (st === 'rejected') return 'danger'
+  return 'secondary'
+}
+
+function loadStats() {
+  getNzbStats()
+    .then((s) => {
+      nzbStats.value = s
+    })
+    .catch(() => {})
+}
+
+function loadModerationQueue() {
+  if (!canModerateNzb.value) return
+  modLoading.value = true
+  searchNzbReleases({
+    status: modStatusFilter.value === 'all' ? undefined : modStatusFilter.value,
+    limit: 30,
+    offset: 0,
+  })
+    .then((res) => {
+      modReleases.value = res.items
+    })
+    .catch(() => {
+      modReleases.value = []
+    })
+    .finally(() => {
+      modLoading.value = false
+    })
+}
+
+function setModFilter(next: 'all' | NzbReleaseStatus) {
+  modStatusFilter.value = next
+  loadModerationQueue()
+}
+
+function moderateRow(id: number, status: NzbReleaseStatus) {
+  moderateNzbRelease(id, status)
+    .then(() => {
+      showToast('NZB', pt.value ? 'Status atualizado.' : 'Status updated.', 'success', 2000)
+      loadModerationQueue()
+      loadStats()
+    })
+    .catch((err) => {
+      showToast(t('general.error'), err instanceof Error ? err.message : t('general.error'), 'error', 3500)
+    })
+}
+
 const tabChanged = (tab: string | number) => {
-  router.push({ query: { tab } })
+  const next = String(tab)
+  currentTab.value = next
+  router.push({ query: { tab: next } })
+  if (next === 'nzbModeration') {
+    loadModerationQueue()
+  }
 }
 
 onMounted(() => {
+  loadStats()
   if (router.currentRoute.value.query.tab) {
     currentTab.value = routeValue(router.currentRoute.value.query.tab)
+  } else if (canModerateNzb.value) {
+    currentTab.value = 'nzbModeration'
   } else {
     currentTab.value = tabs.value[0]?.value ?? ''
+  }
+  if (currentTab.value === 'nzbModeration') {
+    loadModerationQueue()
   }
 })
 
@@ -54,23 +301,227 @@ watch(
   (newTab) => {
     if (newTab) {
       currentTab.value = routeValue(newTab)
+      if (currentTab.value === 'nzbModeration') {
+        loadModerationQueue()
+      }
     }
   },
 )
 </script>
 
 <style scoped>
-#staff-dashboard {
-  /* The tabs themselves have transparent backgrounds and take their colour
-     from the tablist. When scrollable, the tablist box stays at the viewport
-     width while the tabs overflow past it, so the scrolled-off edges have no
-     background and the page shows through. Force the tablist to span all of
-     its tabs so it stays opaque end to end. Centering still applies when the
-     tabs fit; once they overflow there is no free space, so they pack and the
-     viewport scrolls. */
-  :deep(.p-tablist-tab-list) {
-    min-width: max-content;
-    justify-content: center;
+.staff-hero-card,
+.staff-nav-card,
+.staff-content-card {
+  padding: 1.35rem 1.5rem;
+  border-radius: 0.95rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
+}
+
+.staff-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.staff-eyebrow {
+  display: inline-block;
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.staff-mint-heading {
+  margin: 0.25rem 0 0;
+  color: var(--color-primary);
+  font-size: 1.85rem;
+  font-weight: 700;
+}
+
+.staff-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--p-text-muted-color);
+  font-size: 0.92rem;
+}
+
+.staff-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.staff-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.48rem 0.9rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--p-surface-900);
+  color: var(--p-text-color);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.staff-top-btn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.staff-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+@media (width < 768px) {
+  .staff-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.staff-kpi-box {
+  padding: 0.85rem 1rem;
+  border-radius: 0.7rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--p-surface-900);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kpi-caption {
+  color: var(--p-text-muted-color);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.kpi-number {
+  color: var(--p-text-color);
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.kpi-number.is-accent {
+  color: var(--color-primary);
+}
+
+.staff-workspace {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (width < 992px) {
+  .staff-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.staff-nav-card {
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+@media (width < 992px) {
+  .staff-nav-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+
+.staff-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.58rem 0.75rem;
+  border-radius: 0.55rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--p-text-muted-color);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (width < 992px) {
+  .staff-nav-item {
+    width: auto;
+  }
+}
+
+.staff-nav-item:hover {
+  background-color: var(--p-surface-900);
+  color: var(--p-text-color);
+}
+
+.staff-nav-item.is-active {
+  background-color: color-mix(in srgb, var(--color-primary) 15%, var(--p-surface-900));
+  border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.content-mint-title {
+  color: var(--color-primary);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.content-sub {
+  margin-top: 0.25rem;
+  color: var(--p-text-muted-color);
+  font-size: 0.86rem;
+}
+
+.module-head {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mod-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mod-pill {
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--p-surface-900);
+  color: var(--p-text-muted-color);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mod-pill.is-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background-color: color-mix(in srgb, var(--color-primary) 14%, var(--p-surface-900));
+}
+
+.mod-rel-link {
+  color: var(--p-text-color);
+  font-weight: 700;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.mod-rel-link:hover {
+  color: var(--color-primary);
 }
 </style>

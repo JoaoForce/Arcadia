@@ -58,7 +58,24 @@ const listsByStat: Partial<Record<DisplayableUserStats, HideableUserList>> = {
   [DisplayableUserStats.RequestComments]: HideableUserList.RequestComments,
 }
 
-const rows = computed(() => publicArcadiaSettings.displayable_user_stats.map((stat) => ({ stat, list: listsByStat[stat] })))
+const legacyTrackerStats = new Set<DisplayableUserStats>([
+  DisplayableUserStats.Uploaded,
+  DisplayableUserStats.RealUploaded,
+  DisplayableUserStats.Downloaded,
+  DisplayableUserStats.RealDownloaded,
+  DisplayableUserStats.Ratio,
+  DisplayableUserStats.Seeding,
+  DisplayableUserStats.Leeching,
+  DisplayableUserStats.Snatched,
+  DisplayableUserStats.SeedingSize,
+  DisplayableUserStats.AverageSeedingTime,
+  DisplayableUserStats.FreeleechTokens,
+  DisplayableUserStats.Torrents,
+])
+
+const rows = computed(() =>
+  publicArcadiaSettings.displayable_user_stats.filter((stat) => !legacyTrackerStats.has(stat)).map((stat) => ({ stat, list: listsByStat[stat] })),
+)
 
 const setStatShown = (stat: DisplayableUserStats, shown: boolean) => {
   if (shown) {

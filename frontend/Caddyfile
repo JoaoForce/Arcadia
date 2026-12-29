@@ -39,6 +39,24 @@
 	# Elysia image host, served under /elysia (profile `images`)
 	import elysia.caddy
 
+	handle /custom_unauth.js {
+		root * /srv/arcadia
+		@exists file
+		file_server @exists
+		header Content-Type "application/javascript; charset=utf-8"
+		header Cache-Control "no-cache"
+		respond "/* optional custom_unauth.js */" 200
+	}
+
+	handle /custom_unauth.css {
+		root * /srv/arcadia
+		@exists file
+		file_server @exists
+		header Content-Type "text/css; charset=utf-8"
+		header Cache-Control "no-cache"
+		respond "/* optional custom_unauth.css */" 200
+	}
+
 	handle {
 		root * /srv/arcadia
 		# logged out visitors get the custom front page (if any) at /, see docs/src/customization.md

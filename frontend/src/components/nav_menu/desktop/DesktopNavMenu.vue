@@ -94,7 +94,7 @@ const extraMenuItems = computed(() => {
     { label: t('nav.series'), icon: 'pi pi-th-large', route: '/series' },
     { label: t('nav.collages'), icon: 'pi pi-images', route: '/collages' },
     { label: t('nav.wiki'), icon: 'pi pi-book', route: '/wiki/article/2' },
-    ...(perms.includes('manage_nzb_integrations') ? [{ label: t('nav.nzb_integrations'), icon: 'pi pi-link', route: '/nzb/integrations' }] : []),
+    { label: t('nav.nzb_integrations'), icon: 'pi pi-link', route: '/nzb/integrations' },
     ...(visibleStaffDashboardTabs(perms).length > 0 ? [{ label: t('nav.staff_dashboard'), icon: 'pi pi-shield', route: '/staff-dashboard' }] : []),
   ]
 })

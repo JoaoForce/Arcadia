@@ -1,10 +1,13 @@
 <template>
-  <div v-if="forumThread">
-    <div class="top-bar">
-      <div class="title">
-        <RouterLink to="/forum">{{ forumThread.forum_category_name }}</RouterLink> >
-        <RouterLink :to="`/forum/sub-category/${forumThread.forum_sub_category_id}`">{{ forumThread.forum_sub_category_name }}</RouterLink> >
-        {{ forumThread.name }}
+  <div v-if="forumThread" class="flex flex-column gap-3">
+    <div class="thread-header-card">
+      <div>
+        <nav class="thread-crumbs">
+          <RouterLink to="/forum" class="crumb-link">{{ forumThread.forum_category_name }}</RouterLink>
+          <span>/</span>
+          <RouterLink :to="`/forum/sub-category/${forumThread.forum_sub_category_id}`" class="crumb-link">{{ forumThread.forum_sub_category_name }}</RouterLink>
+        </nav>
+        <h1 class="thread-heading">{{ forumThread.name }}</h1>
       </div>
       <div class="actions">
         <i
@@ -339,17 +342,41 @@ watch(
 </script>
 
 <style scoped>
-.top-bar {
+.thread-header-card {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
-  margin-bottom: 0.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.15rem 1.35rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
   .actions {
     cursor: pointer;
     i {
       margin-left: 0.5rem;
     }
   }
+}
+.thread-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--p-text-muted-color);
+}
+.crumb-link {
+  color: var(--color-secondary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.thread-heading {
+  margin: 0.25rem 0 0;
+  color: var(--color-primary);
+  font-size: 1.5rem;
+  font-weight: 700;
 }
 .new-post {
   display: flex;

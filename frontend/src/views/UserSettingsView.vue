@@ -46,10 +46,6 @@
           @click="userStore.two_factor_authentication_enabled ? (twoFactorAuthenticationDialogVisible = true) : goToTwoFactorAuthenticationSetup()"
         />
       </div>
-      <div class="line mt-2">
-        {{ t('user_settings.passkey') }}:
-        <Button :label="t('user_settings.reset_passkey')" size="small" severity="warn" class="ml-1" @click="resetPasskeyDialogVisible = true" />
-      </div>
     </ContentContainer>
     <ContentContainer :container-title="t('user_settings.privacy')">
       <div class="line anonymous mb-3">
@@ -140,13 +136,6 @@
   <Dialog closeOnEscape modal :header="t('user.change_password')" v-model:visible="changePasswordDialogVisible">
     <ChangePasswordDialog v-if="changePasswordDialogVisible" @saved="changePasswordDialogVisible = false" />
   </Dialog>
-  <Dialog closeOnEscape modal :header="t('user_settings.reset_passkey')" v-model:visible="resetPasskeyDialogVisible">
-    <p>{{ t('user_settings.reset_passkey_confirm') }}</p>
-    <template #footer>
-      <Button :label="t('general.cancel')" severity="secondary" size="small" @click="resetPasskeyDialogVisible = false" />
-      <Button :label="t('general.confirm')" severity="warn" size="small" :loading="resettingPasskey" @click="confirmResetPasskey" />
-    </template>
-  </Dialog>
   <Dialog
     :closeOnEscape="!disablingTwoFactorAuthentication"
     :closable="!disablingTwoFactorAuthentication"
@@ -185,7 +174,7 @@ import DisableTwoFactorAuthenticationDialog from '@/components/user/DisableTwoFa
 import ParanoiaSettingsTable from '@/components/user/ParanoiaSettingsTable.vue'
 import { showToast } from '@/main'
 import { useRouter, useRoute } from 'vue-router'
-import { getUserSettings, resetPasskey, updateUploadedTorrentsAnonymity, updateUserSettings, type CssSheet, type UserSettings } from '@/services/api-schema'
+import { getUserSettings, updateUploadedTorrentsAnonymity, updateUserSettings, type CssSheet, type UserSettings } from '@/services/api-schema'
 import { useUserStore } from '@/stores/user'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
 import { usePublicArcadiaSettingsStore } from '@/stores/publicArcadiaSettings'
@@ -211,8 +200,6 @@ const changePasswordDialogVisible = ref(false)
 const apiKeysDialogVisible = ref(false)
 const twoFactorAuthenticationDialogVisible = ref(false)
 const disablingTwoFactorAuthentication = ref(false)
-const resetPasskeyDialogVisible = ref(false)
-const resettingPasskey = ref(false)
 
 const cssSheetChanged = (cssSheet: CssSheet) => {
   if (!updatedSettings.value) return
@@ -241,18 +228,6 @@ const setAllUploadsAnonymity = () => {
     })
     .finally(() => {
       updatingUploadsAnonymity.value = false
-    })
-}
-
-const confirmResetPasskey = () => {
-  resettingPasskey.value = true
-  resetPasskey()
-    .then(() => {
-      resetPasskeyDialogVisible.value = false
-      showToast('', t('user_settings.passkey_reset'), 'success', 5000)
-    })
-    .finally(() => {
-      resettingPasskey.value = false
     })
 }
 

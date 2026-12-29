@@ -256,7 +256,7 @@
       </div>
       <div class="flex justify-content-center">
         <Button
-          label="Create torrent request"
+          :label="t('torrent_request.new_request')"
           type="submit"
           icon="pi pi-check"
           size="small"

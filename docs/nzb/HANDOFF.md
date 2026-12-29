@@ -4,9 +4,9 @@
 - **Agent:** Antigravity (Execution Mode)
 - **Repository:** `https://github.com/JoaoForce/Arcadia` (fork of `Arcadia-Solutions/Arcadia`)
 - **Branch:** `feature/usenet-nzb` (base `main` @ `aa581e686bca3e3d5a92419846b78a8334c9067b`)
-- **Current Phase:** Wave 3 complete — **5-Print Arcadia NZB UI Redesign, `TitleGroup -> EditionGroup` NZB Catalog Integration, Live NAS Preview Deploy & `/browser` Visual QA PASS**
+- **Current Phase:** Wave 4 complete — **Community, Wiki, Profile (Zero Torrent Jargon), Real-Indexer Newznab Integrations & Staff Dashboard Redesign + Seeded Preview & Live `/browser` QA PASS**
 - **Issues / PRs:** `has_issues: false` on fork. Draft PR #1 (`feature/usenet-nzb` -> `main`, no auto-merge): `https://github.com/JoaoForce/Arcadia/pull/1`
-- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers on TrueNAS `192.168.3.33`: `arcadia-nzb-verify-{db,backend,frontend}-1` under `/mnt/Curitiba/.arcadia-nzb-ci-tmp`, deployed with latest Wave 3 UI + 12 curated anime `TitleGroups`, 24 `EditionGroups`, 11 studio `Artists`, genre tags, AniList/MyAnimeList links, multi-version Frieren packs & episodes, and `SABnzbd` push target)
+- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers on TrueNAS `192.168.3.33`: `arcadia-nzb-verify-{db,backend,frontend}-1` under `/mnt/Curitiba/.arcadia-nzb-ci-tmp`, deployed with Wave 4 UI + 12 curated anime `TitleGroups`, 24 `EditionGroups`, 5 PT-BR NZB Requests, 2 Forum Categories / 4 Subcategories / 5 Threads / 10 Posts, 3 Curated Collages / 12 Entries, PT-BR Wiki `#1` & `#2`, 4 Usenet User Classes, and 4 active Push Integrations)
 
 ## Delivered & Verified
 
@@ -91,6 +91,22 @@
    - Deployed `ee2bfa72` + Wave 3 polish to isolated `arcadia-nzb-verify-{backend,frontend}-1` (`healthy`, `0` production containers affected, backups saved in `/mnt/Curitiba/.arcadia-nzb-ci-tmp/recovery-ee2/`).
    - Seeded & linked the 12 curated anime `TitleGroups` (`Frieren`, `Solo Leveling`, `Dandadan`, `One Piece`, `Demon Slayer`, `Spy x Family`, `Apothecary Diaries`, `Vinland Saga`, `Attack on Titan`, `Jujutsu Kaisen`, `Haikyu!!`, `Chainsaw Man`), 24 `Blu-ray`/`WEB-DL` `EditionGroups`, 11 studio `Artists`, 9 genre tags (`44` applied tags), `AniList` + `MyAnimeList` external links, 4 distinct `Frieren` episode scene stills, `Meus alertas` watchlist entries, and `SABnzbd` push target (`http://172.16.19.1:9099`).
    - Verified all 5 screens interactively via `/browser` (`0` console errors, `HTTP 200` on all pages & AniList/Crunchyroll artwork, `.nzb` dropzone validation pill `✓ Arquivo validado`, genre filtering, and `Enviar ao SABnzbd` push).
+
+## Wave 4 — Community, Profile, Wiki, Real-Indexer Newznab Integrations & Staff Dashboard Redesign (2026-12-29)
+
+1. **Full PT-BR Localization & Zero-BitTorrent User Profiles (`frontend/src/i18n/pt-BR.json`, `UserView.vue`, `UserSidebar.vue`, `UserSettingsView.vue`, `ParanoiaSettingsTable.vue`):**
+   - Expanded `pt-BR.json` (~714 lines) covering community, forum, requests, collages, wiki, stats, settings, notifications, and staff administration modules.
+   - Removed remaining BitTorrent terminology (`Ratio`, `Seeding`, `Leeching`, `Snatched`, `Hit and runs`, `Freeleech tokens`, `Passkey`, `Clients and IP-Addresses`, empty torrent tables) from member profiles and settings; added `PERFIL DO MEMBRO` hero, NZB KPI strip, `Acesso Externo & API Newznab` endpoint/key card, `Últimos NZBs enviados`, and Usenet-adapted `Resumo da Conta` + `Atividade na Comunidade` sidebar (`0` occurrences of 9 legacy BitTorrent terms verified live across `/user/5`, `/user/3`, own profile, and `/user-settings`).
+2. **Requests, Forum, Collages & Wiki PT-BR Redesign (`TorrentRequest*`, `Forum*`, `Collage*`, `WikiView.vue`, `Caddyfile`):**
+   - **Pedidos (`/torrent-requests`, `/torrent-request/:id`, `/new-torrent-request`):** Arcadia NZB header, status filter pills, `+ Novo pedido` mint CTA, `/nzb/upload` action routing, PT-BR submit label, and 5 seeded anime NZB requests with `BP` bounties.
+   - **Fórum (`/forum`, `/forum/sub-category/:id`, `/forum/thread/:id`):** Charcoal-obsidian + mint redesign, BBCode-clean latest post previews, and seeded PT-BR categories, subcategories, threads, and replies.
+   - **Collages (`/collages`, `/collage/:id`):** `Coleções Curadas` 3-column visual cover cards grid + table, non-overlapping detail header, PT-BR sidebar charts, and 3 seeded anime collections (12 entries).
+   - **Wiki (`/wiki/article/2`, `/wiki/article/1`):** 2-column `Wiki & Documentação` layout with quick navigation pills, graceful not-found handling, and PT-BR Quick Guide (`#2`) + Quality Rules (`#1`).
+   - **Caddy Unauth Fallback (`frontend/Caddyfile`):** Served valid empty JS/CSS fallbacks on `/custom_unauth.js` and `/custom_unauth.css` when optional custom files are absent (`0` console `SyntaxError` on `/login` & `/register`).
+3. **Real-Indexer Newznab Integrations Hub & Staff Dashboard (`NzbIntegrationsView.vue`, `StaffDashboardView.vue`):**
+   - **`/nzb/integrations`:** Accessible to all members with copyable Server URL, API Path `/api/newznab`, Full Endpoint, Anime RSS feed (`cat=5070`), Capabilities XML link, 1-click `+ Gerar chave Newznab` API key generator/manager, Prowlarr/Sonarr/Radarr/SABnzbd/NZBGet/AIOStreams/Nuvio setup cards, Newznab categories map (`2000`–`8000`), and permission-gated Admin Push Clients & Webhooks (`Online` status + live `Testar conexão` health check).
+   - **`/staff-dashboard`:** Redesigned `Painel da Administração` with quick links, 4 NZB KPI cards, 2-column vertical PT-BR navigation sidebar, built-in `Moderação NZB` (`Fila de Moderação de Releases NZB`) first tab, and all 15 Arcadia staff modules (`staffDashboard.test.ts` 8/8 PASS, Vitest 14/14 files / 367/367 tests PASS).
+   - **Live `/browser` End-to-End QA (`http://192.168.3.33:15173`):** All 8 user-requested areas verified PASS at `1440x900` with `0` console errors and `0` HTTP `>= 400` responses.
 
 ## Remaining Pending Items / Next Steps
 

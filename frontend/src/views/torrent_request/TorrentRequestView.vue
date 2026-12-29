@@ -187,7 +187,7 @@ const uploadTorrent = () => {
         titleGroupStore.original_release_date_only_year_known = titleGroupLite.original_release_date_only_year_known
         titleGroupStore.edition_groups = titleGroupLite.edition_groups
       }
-      router.push({ path: '/upload' })
+      router.push({ path: '/nzb/upload' })
     })
   }
 }

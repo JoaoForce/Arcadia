@@ -209,22 +209,24 @@ watch(
 <style scoped>
 .top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
-  position: relative;
-  z-index: 1;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
   margin-bottom: 1rem;
 }
 .title {
-  transform: translateY(14px);
+  color: var(--color-primary);
+  font-size: 1.45rem;
+  font-weight: 700;
 }
 .actions {
   display: flex;
   align-items: center;
-  transform: translateY(3px);
-  margin-right: 1rem;
-  i {
-    margin-left: 0.5rem;
-  }
+  gap: 0.5rem;
 }
 </style>

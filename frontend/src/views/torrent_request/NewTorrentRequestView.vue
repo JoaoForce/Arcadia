@@ -18,7 +18,7 @@
     </Accordion>
     <Accordion :value="torrentAccordionValue">
       <AccordionPanel value="0">
-        <AccordionHeader>{{ t('torrent.torrent') }}</AccordionHeader>
+        <AccordionHeader>{{ t('torrent_request.requirement', 2) }}</AccordionHeader>
         <AccordionContent>
           <CreateOrEditTorrentRequest @done="torrentRequestDone" />
         </AccordionContent>

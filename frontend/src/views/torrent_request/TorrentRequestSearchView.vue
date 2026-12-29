@@ -1,48 +1,68 @@
 <template>
-  <div v-if="initialForm">
-    <div class="actions">
-      <RouterLink v-if="userStore.permissions.includes('create_torrent_request')" to="/new-torrent-request">
-        <i class="pi pi-plus" v-tooltip.top="t('torrent_request.new_request')" />
-      </RouterLink>
-      <i class="pi pi-user" v-tooltip.top="t('torrent_request.my_requests')" />
-      <i class="pi pi-heart" v-tooltip.top="t('torrent_request.voted_requests')" />
-      <i class="pi pi-bookmark" v-tooltip.top="t('torrent_request.bookmarked_requests')" />
-    </div>
+  <div v-if="initialForm" class="requests-page flex flex-column gap-3">
+    <header class="requests-hero-bar">
+      <div>
+        <h1 class="requests-mint-heading">{{ pt ? 'Pedidos de Releases NZB' : 'NZB Release Requests' }}</h1>
+        <p class="requests-subtitle">
+          {{
+            pt
+              ? 'Solicite animes, temporadas completas ou remuxes específicos e apoie pedidos com pontos de bônus.'
+              : 'Request anime seasons, movies, or specific editions and vote with bonus points.'
+          }}
+        </p>
+      </div>
+
+      <div class="requests-actions">
+        <button type="button" class="req-filter-btn" :class="{ 'is-active': !initialForm.include_filled }" @click="toggleFilledFilter(false)">
+          {{ pt ? 'Em aberto' : 'Open' }}
+        </button>
+        <button type="button" class="req-filter-btn" :class="{ 'is-active': Boolean(initialForm.include_filled) }" @click="toggleFilledFilter(true)">
+          {{ pt ? 'Todos (incl. atendidos)' : 'All (incl. filled)' }}
+        </button>
+        <RouterLink v-if="userStore.permissions.includes('create_torrent_request')" to="/new-torrent-request" class="req-mint-btn">
+          <i class="pi pi-plus" aria-hidden="true" />
+          <span>{{ pt ? 'Novo pedido' : t('torrent_request.new_request') }}</span>
+        </RouterLink>
+      </div>
+    </header>
+
     <TorrentRequestSearchInputs ref="searchInputsRef" class="torrent-request-search-inputs" :loading :initialForm />
-    <PaginatedResults
-      v-if="initialForm"
-      :totalPages
-      :initialPage="initialForm.page ?? 1"
-      :totalItems="totalResults"
-      :pageSize
-      @changePage="searchInputsRef.changePage($event.page)"
-    >
-      <TorrentRequestsTable
-        :torrentRequests="searchResults"
-        displayTitleGroup
-        :skeletonCount="loading ? pageSize : 0"
-        :displayFilled="initialForm.include_filled"
-        sortable
-        :sortField="initialForm.order_by"
-        :sortOrder
-        @sort="onSort"
-      />
-    </PaginatedResults>
+
+    <section class="requests-table-card">
+      <PaginatedResults
+        v-if="initialForm"
+        :totalPages
+        :initialPage="initialForm.page ?? 1"
+        :totalItems="totalResults"
+        :pageSize
+        @changePage="searchInputsRef.changePage($event.page)"
+      >
+        <TorrentRequestsTable
+          :torrentRequests="searchResults"
+          displayTitleGroup
+          :skeletonCount="loading ? pageSize : 0"
+          :displayFilled="initialForm.include_filled"
+          sortable
+          :sortField="initialForm.order_by"
+          :sortOrder
+          @sort="onSort"
+        />
+      </PaginatedResults>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, nextTick } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, type VNodeRef } from 'vue'
 import PaginatedResults from '@/components/PaginatedResults.vue'
 import TorrentRequestsTable from '@/components/torrent_request/TorrentRequestsTable.vue'
 import TorrentRequestSearchInputs from '@/components/torrent_request/TorrentRequestSearchInputs.vue'
-import { useRoute } from 'vue-router'
-import type { VNodeRef } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
+  OrderByDirection,
   searchTorrentRequests,
   TorrentRequestSearchOrderBy,
-  OrderByDirection,
   type SearchTorrentRequestsRequest,
   type TorrentRequestWithTitleGroupLite,
 } from '@/services/api-schema'
@@ -50,12 +70,13 @@ import { useUserStore } from '@/stores/user'
 import type { DataTableSortEvent } from 'primevue/datatable'
 import { routeValue } from '@/services/helpers'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const pt = computed(() => locale.value === 'pt-BR')
 const route = useRoute()
+const router = useRouter()
 const userStore = useUserStore()
 
 const searchInputsRef = ref<VNodeRef | null>(null)
-
 const searchResults = ref<TorrentRequestWithTitleGroupLite[]>([])
 const loading = ref(false)
 const initialForm = ref<SearchTorrentRequestsRequest | null>(null)
@@ -74,6 +95,16 @@ const isOrderByDirection = (value: unknown): value is OrderByDirection => typeof
 const onSort = (event: DataTableSortEvent) => {
   const direction = event.sortOrder === 1 ? OrderByDirection.Asc : OrderByDirection.Desc
   if (isOrderBy(event.sortField)) searchInputsRef.value?.setSort(event.sortField, direction)
+}
+
+function toggleFilledFilter(includeFilled: boolean) {
+  const nextQuery = { ...route.query }
+  if (includeFilled) {
+    nextQuery.include_filled = 'true'
+  } else {
+    delete nextQuery.include_filled
+  }
+  router.push({ query: nextQuery })
 }
 
 const search = (form: SearchTorrentRequestsRequest) => {
@@ -122,14 +153,68 @@ watch(
 </script>
 
 <style scoped>
-.torrent-request-search-inputs {
-  margin-bottom: 1.5rem;
+.requests-hero-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
 }
-.actions {
-  text-align: center;
-  i {
-    margin: 1rem 0.5rem;
-    color: var(--p-text-color);
-  }
+
+.requests-mint-heading {
+  margin: 0;
+  color: var(--color-primary);
+  font-size: 1.85rem;
+  font-weight: 700;
+}
+
+.requests-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--p-text-muted-color);
+  font-size: 0.95rem;
+}
+
+.requests-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.req-filter-btn {
+  padding: 0.48rem 0.9rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
+  color: var(--p-text-muted-color);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.req-filter-btn.is-active {
+  border-color: var(--color-secondary);
+  color: var(--p-text-color);
+  background-color: color-mix(in srgb, var(--color-secondary) 18%, var(--p-surface-900));
+}
+
+.req-mint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.55rem;
+  background-color: var(--color-primary);
+  color: var(--p-surface-950);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.requests-table-card {
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
 }
 </style>

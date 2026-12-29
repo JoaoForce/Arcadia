@@ -23,7 +23,7 @@
               <ForumThreadName :threadId="slotProps.data.thread_id" :threadName="slotProps.data.thread_name" :postId="slotProps.data.post_id" />
             </div>
             <div class="bottom text-overflow-ellipsis white-space-nowrap overflow-hidden" style="font-size: 0.8em">
-              {{ slotProps.data.post }}
+              {{ slotProps.data.post.replace(/\[\/?[a-z]+(?:=[^\]]*)?\]/gi, '') }}
             </div>
             <div class="md:hidden muted">
               <RouterLink :to="`/forum/sub-category/${slotProps.data.sub_category_id}`">{{ slotProps.data.sub_category_name }}</RouterLink>
