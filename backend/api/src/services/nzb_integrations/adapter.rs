@@ -159,8 +159,11 @@ fn check_client_json_ok(kind: &str, body: &str) -> Result<(), String> {
         if let Some(err) = val.get("error").filter(|v| !v.is_null()) {
             return Err(format!("nzbget RPC error: {err}"));
         }
-        if val.get("result").is_none_or(serde_json::Value::is_null) {
+        let Some(result) = val.get("result").filter(|v| !v.is_null()) else {
             return Err("nzbget RPC response missing result".to_owned());
+        };
+        if result.as_bool() == Some(false) || result.as_f64().is_some_and(|n| n <= 0.0) {
+            return Err(format!("nzbget RPC rejected request: result={result}"));
         }
     } else if matches!(kind, "sabnzbd" | "infinidysk") {
         if val.get("status") == Some(&serde_json::Value::Bool(false)) {
@@ -322,7 +325,13 @@ pub async fn push_nzb_to_sabnzbd(
     }
     let (mut url, pinned) = validate_outbound_url(target.base_url, target.allow_private_lan)
         .await
-        .inspect_err(|_| breaker.record_failure(target.integration_id))?;
+        .inspect_err(|reason| {
+            breaker.record_failure(target.integration_id);
+            if !reason.starts_with("DNS resolution failed") {
+                arcadia_common::metrics::record_nzb_security_rejection("ssrf");
+            }
+            arcadia_common::metrics::record_nzb_integration_call("sabnzbd", "error");
+        })?;
     append_subpath(&mut url, "/api");
     let api_key = read_integration_secret(target.secret_env_key);
 
@@ -348,9 +357,13 @@ pub async fn push_nzb_to_sabnzbd(
         .send()
         .await
         .map_err(|e| format!("request failed: {}", e.without_url()))
-        .inspect_err(|_| breaker.record_failure(target.integration_id))?;
+        .inspect_err(|_| {
+            breaker.record_failure(target.integration_id);
+            arcadia_common::metrics::record_nzb_integration_call("sabnzbd", "error");
+        })?;
     if !resp.status().is_success() {
         breaker.record_failure(target.integration_id);
+        arcadia_common::metrics::record_nzb_integration_call("sabnzbd", "http_error");
         return Err(format!("upstream returned HTTP {}", resp.status().as_u16()));
     }
     let body_text = resp
@@ -508,5 +521,40 @@ mod tests {
         assert!(!is_valid_secret_env_key("ARCADIA_API__JWT_SECRET"));
         assert!(!is_valid_secret_env_key("ARCADIA_NZB_INTEGRATION_lower"));
         assert!(!is_valid_secret_env_key("ARCADIA_NZB_INTEGRATION_BAD-KEY"));
+    }
+
+    #[test]
+    fn validates_client_json_responses_and_rejects_failures() {
+        assert!(check_client_json_ok("sabnzbd", r#"{"status":true,"nzo_ids":["1"]}"#).is_ok());
+        assert!(check_client_json_ok("infinidysk", r#"{"version":"4.3.0"}"#).is_ok());
+        assert!(check_client_json_ok("nzbget", r#"{"version":"1.1","result":"21.1"}"#).is_ok());
+        assert!(check_client_json_ok("nzbget", r#"{"version":"1.1","result":42}"#).is_ok());
+
+        assert!(check_client_json_ok("sabnzbd", "<html>login</html>").is_err());
+        assert!(check_client_json_ok("sabnzbd", "[]").is_err());
+        assert!(check_client_json_ok("sabnzbd", r#"{"status":false,"error":"bad key"}"#).is_err());
+        assert!(check_client_json_ok("sabnzbd", r#"{"ok":true}"#).is_err());
+        assert!(check_client_json_ok("nzbget", r#"{"error":{"message":"denied"}}"#).is_err());
+        assert!(check_client_json_ok("nzbget", r#"{"result":null}"#).is_err());
+        assert!(check_client_json_ok("nzbget", r#"{"result":0}"#).is_err());
+        assert!(check_client_json_ok("nzbget", r#"{"result":-1}"#).is_err());
+        assert!(check_client_json_ok("nzbget", r#"{"result":false}"#).is_err());
+    }
+
+    #[test]
+    fn appends_subpath_without_wiping_proxy_prefix() {
+        let Ok(mut u) = reqwest::Url::parse("https://homelab.example/sabnzbd") else {
+            panic!("valid url");
+        };
+        append_subpath(&mut u, "/api");
+        assert_eq!(u.path(), "/sabnzbd/api");
+        append_subpath(&mut u, "/api");
+        assert_eq!(u.path(), "/sabnzbd/api");
+
+        let Ok(mut u2) = reqwest::Url::parse("https://homelab.example/") else {
+            panic!("valid url");
+        };
+        append_subpath(&mut u2, "/jsonrpc");
+        assert_eq!(u2.path(), "/jsonrpc");
     }
 }

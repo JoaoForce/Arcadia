@@ -106,6 +106,7 @@
 
       <Dialog v-model:visible="editDialogVisible" modal :header="t('nzb.edit_metadata')" :style="{ width: '32rem' }">
         <form class="flex flex-column gap-3" @submit.prevent="saveMetadata">
+          <Message v-if="editErrorMsg" severity="error">{{ editErrorMsg }}</Message>
           <div>
             <label for="edit-clean-title" class="block text-sm mb-1">{{ t('nzb.clean_title') }}</label>
             <InputText id="edit-clean-title" v-model="editForm.clean_title" class="w-full" />
@@ -191,6 +192,7 @@ const selectedPushTargetId = ref<number | null>(null)
 const pushing = ref(false)
 const pushFeedback = ref('')
 const editDialogVisible = ref(false)
+const editErrorMsg = ref('')
 const savingMeta = ref(false)
 
 const editForm = reactive({
@@ -269,6 +271,7 @@ function handlePush() {
 
 function openEditDialog() {
   if (!detail.value) return
+  editErrorMsg.value = ''
   const r = detail.value.release
   editForm.clean_title = r.clean_title ?? ''
   editForm.newznab_category_id = r.newznab_category_id
@@ -284,7 +287,7 @@ function openEditDialog() {
 
 function saveMetadata() {
   if (!detail.value) return
-  errorMsg.value = ''
+  editErrorMsg.value = ''
   const clearFields: string[] = []
   const optText = (field: string, raw: string): string | null => {
     const trimmed = raw.trim()
@@ -303,7 +306,11 @@ function saveMetadata() {
     if (!/^\d+$/.test(trimmed)) {
       throw new Error(`Invalid integer for ${field}: ${trimmed}`)
     }
-    return parseOptInt(trimmed)
+    const parsed = parseOptInt(trimmed)
+    if (parsed === null || parsed > 32767) {
+      throw new Error(`Value out of range (0-32767) for ${field}: ${trimmed}`)
+    }
+    return parsed
   }
   let season: number | null
   let episode: number | null
@@ -313,7 +320,7 @@ function saveMetadata() {
     episode = parseFieldInt('episode', editForm.episode)
     absoluteEpisode = parseFieldInt('absolute_episode', editForm.absolute_episode)
   } catch (err) {
-    errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    editErrorMsg.value = err instanceof Error ? err.message : t('general.error')
     return
   }
   savingMeta.value = true
@@ -334,7 +341,7 @@ function saveMetadata() {
       load()
     })
     .catch((err) => {
-      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+      editErrorMsg.value = err instanceof Error ? err.message : t('general.error')
     })
     .finally(() => {
       savingMeta.value = false

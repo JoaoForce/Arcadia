@@ -1492,6 +1492,21 @@ impl ConnectionPool {
         Ok(affected > 0)
     }
 
+    /// Refunds one daily download quota slot when an already-reserved outbound push fails.
+    pub async fn refund_api_key_download_quota(&self, api_key_id: i64) -> Result<()> {
+        sqlx::query!(
+            r#"
+            UPDATE nzb_api_key_usage
+            SET download_count = GREATEST(download_count - 1, 0)
+            WHERE api_key_id = $1 AND usage_date = CURRENT_DATE
+            "#,
+            api_key_id
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub async fn list_enabled_webhooks(&self) -> Result<Vec<NzbIntegrationRow>> {
         let rows = sqlx::query_as!(
             NzbIntegrationRow,

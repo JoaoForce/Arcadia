@@ -189,5 +189,25 @@ mod tests {
             "fe80::1".parse::<IpAddr>(),
             Ok(ip) if !is_ip_allowed(ip, true)
         ));
+        for blocked in [
+            "192.0.0.1",
+            "198.18.0.1",
+            "240.0.0.1",
+            "2001:db8::1",
+            "2001::1",
+            "64:ff9b::1.2.3.4",
+            "64:ff9b:1::1",
+            "2002:c000:0201::1",
+            "::192.0.2.1",
+        ] {
+            let Ok(ip) = blocked.parse::<IpAddr>() else {
+                panic!("valid ip literal: {blocked}");
+            };
+            assert!(!is_ip_allowed(ip, true), "expected {blocked} to be blocked");
+            assert!(
+                !is_ip_allowed(ip, false),
+                "expected {blocked} to be blocked"
+            );
+        }
     }
 }

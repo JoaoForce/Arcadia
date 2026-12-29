@@ -1177,6 +1177,20 @@ pub async fn push_release_to_integration(
         .map_err(|e| Error::NzbInvalid(e.to_string()))?;
     let filename = sanitize_download_filename(&payload.release_name, "release", "nzb");
 
+    // Reserve quota atomically before outbound push to prevent concurrent bypasses;
+    // refund if the push fails so offline clients never burn daily quota.
+    if let Some(api_key_id) = user.api_key_id
+        && !arc
+            .pool
+            .check_and_increment_api_key_quota(api_key_id, true)
+            .await?
+    {
+        record_nzb_security_rejection("daily_download_quota");
+        return Err(Error::RateLimitExceeded {
+            retry_after_seconds: 3600,
+        });
+    }
+
     let started = std::time::Instant::now();
     let target = PushNzbTarget {
         integration_id: cfg.id,
@@ -1194,12 +1208,6 @@ pub async fn push_release_to_integration(
     let duration_ms = i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX);
     match push_res {
         Ok(upstream_response) => {
-            if let Some(api_key_id) = user.api_key_id {
-                let _ = arc
-                    .pool
-                    .check_and_increment_api_key_quota(api_key_id, true)
-                    .await;
-            }
             let _ = arc
                 .pool
                 .record_nzb_download(id, user.sub, user.api_key_id, &cfg.kind)
@@ -1214,6 +1222,9 @@ pub async fn push_release_to_integration(
             }))
         }
         Err(err) => {
+            if let Some(api_key_id) = user.api_key_id {
+                let _ = arc.pool.refund_api_key_download_quota(api_key_id).await;
+            }
             let _ = arc
                 .pool
                 .record_nzb_integration_event(cfg.id, "push", false, duration_ms, Some(&err))
