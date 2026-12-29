@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT status AS \"status: NzbReleaseStatus\"\n            FROM nzb_releases\n            WHERE id = $1 AND deleted_at IS NULL\n            FOR UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status: NzbReleaseStatus",
+        "type_info": {
+          "Custom": {
+            "name": "nzb_release_status_enum",
+            "kind": {
+              "Enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "flagged_duplicate"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f0cd44cb4d6ba2f822509195f4b42aee87dc41fb010bf623519e1cbebc2af763"
+}

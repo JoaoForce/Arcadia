@@ -787,4 +787,33 @@ mod tests {
         assert!(rss.contains(r#"name="tvdbid" value="67890""#));
         assert!(rss.contains(r#"name="language" value="pt-BR""#));
     }
+
+    #[test]
+    fn parses_synthetic_500_files_5000_segments_within_budget() {
+        let mut xml = String::with_capacity(600_000);
+        xml.push_str(r#"<?xml version="1.0" encoding="UTF-8"?><nzb>"#);
+        for f in 0..500u32 {
+            xml.push_str(&format!(
+                r#"<file poster="sulmar@example.invalid" date="1735400000" subject='[ARC] Show - {f:03} "file_{f:03}.rar"'><groups><group>alt.binaries.multimedia.anime</group></groups><segments>"#
+            ));
+            for s in 1..=10u32 {
+                xml.push_str(&format!(
+                    r#"<segment bytes="768000" number="{s}">f{f}-s{s}@example.invalid</segment>"#
+                ));
+            }
+            xml.push_str("</segments></file>");
+        }
+        xml.push_str("</nzb>");
+
+        let start = std::time::Instant::now();
+        let parsed = parse_nzb(xml.as_bytes(), &NzbLimits::default());
+        let elapsed = start.elapsed();
+        assert!(parsed.is_ok(), "synthetic parse failed: {parsed:?}");
+        if let Ok(nzb) = parsed {
+            assert_eq!(nzb.files.len(), 500);
+            assert_eq!(nzb.segment_count, 5_000);
+            assert_eq!(nzb.total_bytes, 500 * 10 * 768_000);
+        }
+        assert!(elapsed.as_secs() < 5, "parse too slow: {elapsed:?}");
+    }
 }

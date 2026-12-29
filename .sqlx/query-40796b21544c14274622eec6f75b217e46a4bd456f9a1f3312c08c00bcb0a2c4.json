@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO nzb_newsgroups (name)\n                VALUES ($1)\n                ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name\n                RETURNING id\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_newsgroups",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "40796b21544c14274622eec6f75b217e46a4bd456f9a1f3312c08c00bcb0a2c4"
+}

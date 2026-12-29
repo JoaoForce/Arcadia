@@ -18,6 +18,7 @@ pub mod invitation;
 pub mod ip_check;
 pub mod master_group;
 pub mod notification;
+pub mod nzb;
 pub mod peer;
 pub mod reaction;
 pub mod series;

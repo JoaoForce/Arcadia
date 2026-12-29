@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO nzb_moderation_events (\n                nzb_release_id, actor_id, action, previous_status, reason\n            )\n            VALUES ($1, $2, 'soft_delete', $3, $4)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        {
+          "Custom": {
+            "name": "nzb_release_status_enum",
+            "kind": {
+              "Enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "flagged_duplicate"
+              ]
+            }
+          }
+        },
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a31ab31ebdc58354ce5a64f2cd13be93dd844625f7da4ec465e5d4f8702fc496"
+}

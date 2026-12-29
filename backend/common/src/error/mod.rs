@@ -989,6 +989,24 @@ pub enum Error {
 
     #[error("too many requests, retry in {retry_after_seconds} seconds")]
     RateLimitExceeded { retry_after_seconds: u64 },
+
+    #[error("invalid NZB file: {0}")]
+    NzbInvalid(String),
+
+    #[error("NZB payload exceeds allowed size limit: {0}")]
+    NzbTooLarge(String),
+
+    #[error("NZB release not found")]
+    NzbNotFound,
+
+    #[error("duplicate NZB binary already exists (id={0})")]
+    NzbDuplicateBinary(i64),
+
+    #[error("outbound URL rejected by SSRF policy: {0}")]
+    SsrfBlocked(String),
+
+    #[error("integration request failed: {0}")]
+    IntegrationFailed(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -1088,7 +1106,12 @@ impl actix_web::ResponseError for Error {
             | Error::InvalidMusicbrainzUrl
             | Error::InvalidComicVineUrl
             | Error::BookFormatRequired
+            | Error::NzbInvalid(_)
+            | Error::SsrfBlocked(_)
             | Error::NoPublicRatingProvider(_) => StatusCode::BAD_REQUEST,
+
+            // 413 Payload Too Large
+            Error::NzbTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
 
             // 401 Unauthorized
             Error::InvalidOrExpiredRefreshToken => StatusCode::UNAUTHORIZED,
@@ -1156,6 +1179,7 @@ impl actix_web::ResponseError for Error {
             | Error::ExternalResourceNotFound(_)
             | Error::EmojiNotFound
             | Error::TitleGroupRatingNotFound
+            | Error::NzbNotFound
             | Error::EmojiOrForumPostNotFound => StatusCode::NOT_FOUND,
 
             // 409 Conflict
@@ -1181,12 +1205,13 @@ impl actix_web::ResponseError for Error {
             | Error::AdventCalendarDoorAlreadyOpened
             | Error::ReseedNotEligible(_)
             | Error::TitleGroupRatingAlreadyExists
+            | Error::NzbDuplicateBinary(_)
             | Error::ReseedAlreadyRequested => StatusCode::CONFLICT,
 
             // 502 Bad Gateway
-            Error::ExternalSourcePluginError(_) | Error::ExternalSourcePluginMessage(_) => {
-                StatusCode::BAD_GATEWAY
-            }
+            Error::ExternalSourcePluginError(_)
+            | Error::ExternalSourcePluginMessage(_)
+            | Error::IntegrationFailed(_) => StatusCode::BAD_GATEWAY,
 
             // 503 Service Unavailable
             Error::IrcNotEnabled | Error::IpCheckFailed => StatusCode::SERVICE_UNAVAILABLE,

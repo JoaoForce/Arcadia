@@ -1,0 +1,862 @@
+use actix_multipart::form::{MultipartForm, bytes::Bytes, text::Text};
+use actix_web::{
+    HttpRequest, HttpResponse,
+    http::header::{Charset, ContentDisposition, DispositionParam, DispositionType, ExtendedValue},
+    web::{Data, Json, Path, Query, ServiceConfig, delete, get, post, put, resource},
+};
+use arcadia_common::{
+    error::{Error, Result},
+    nzb::{
+        CAT_OTHER, NzbLimits, compress_nzb_gzip, decompress_nzb_if_gzip, parse_nzb,
+        parse_release_name, sanitize_download_filename,
+    },
+};
+use arcadia_storage::models::{
+    nzb::{
+        ModerateNzbReleaseRequest, NewNzbRelease, NewNzbReleaseFile, NzbDownloadHistoryRow,
+        NzbImportJobRow, NzbImportJobStatus, NzbIntegrationRow, NzbReleaseDetail, NzbReleaseStatus,
+        NzbReleaseSummary, NzbSearchResponse, NzbStatsResponse, SearchNzbQuery,
+        UpdateNzbReleaseRequest, UpsertNzbIntegrationRequest,
+    },
+    user::UserPermission,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::{
+    Arcadia,
+    middlewares::auth_middleware::Authdata,
+    services::nzb_integrations::{
+        HealthCheckTarget, IntegrationCheckResult, PushNzbTarget, check_integration_health,
+        is_supported_integration_kind, push_nzb_to_sabnzbd, validate_outbound_url,
+    },
+};
+
+#[derive(MultipartForm, ToSchema)]
+pub struct UploadNzbForm {
+    #[multipart(limit = "16MB")]
+    #[schema(value_type = String, format = Binary)]
+    pub nzb_file: Bytes,
+    #[schema(value_type = Option<String>)]
+    pub release_name: Option<Text<String>>,
+    #[schema(value_type = Option<i32>)]
+    pub category_id: Option<Text<i32>>,
+    #[schema(value_type = Option<i32>)]
+    pub title_group_id: Option<Text<i32>>,
+    #[schema(value_type = Option<i32>)]
+    pub edition_group_id: Option<Text<i32>>,
+    #[schema(value_type = Option<String>)]
+    pub imdb_id: Option<Text<String>>,
+    #[schema(value_type = Option<String>)]
+    pub tmdb_id: Option<Text<String>>,
+    #[schema(value_type = Option<String>)]
+    pub tvdb_id: Option<Text<String>>,
+    #[schema(value_type = Option<String>)]
+    pub anilist_id: Option<Text<String>>,
+    #[schema(value_type = Option<String>)]
+    pub mal_id: Option<Text<String>>,
+    #[schema(value_type = Option<bool>)]
+    pub anonymous: Option<Text<bool>>,
+}
+
+#[derive(MultipartForm, ToSchema)]
+pub struct BatchImportNzbForm {
+    #[multipart(limit = "64MB")]
+    #[schema(value_type = Vec<String>)]
+    pub nzb_files: Vec<Bytes>,
+    #[schema(value_type = Option<i32>)]
+    pub category_id: Option<Text<i32>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct HistoryQuery {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NzbIntegrationHealthResponse {
+    pub integration_id: i64,
+    pub status: String,
+    pub http_status: Option<u16>,
+    pub duration_ms: u64,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PushNzbRequest {
+    pub integration_id: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PushNzbResponse {
+    pub integration_id: i64,
+    pub upstream_response: String,
+}
+
+pub fn config(cfg: &mut ServiceConfig) {
+    cfg.service(
+        resource("")
+            .route(get().to(search_nzb))
+            .route(post().to(upload_nzb)),
+    );
+    cfg.service(resource("/import").route(post().to(batch_import_nzb)));
+    cfg.service(resource("/import/{job_id}").route(get().to(get_import_job)));
+    cfg.service(resource("/history/uploads").route(get().to(upload_history)));
+    cfg.service(resource("/history/downloads").route(get().to(download_history)));
+    cfg.service(resource("/stats").route(get().to(stats)));
+    cfg.service(
+        resource("/integrations")
+            .route(get().to(list_integrations))
+            .route(post().to(upsert_integration)),
+    );
+    cfg.service(resource("/integrations/{id}").route(delete().to(delete_integration)));
+    cfg.service(
+        resource("/integrations/{id}/health").route(post().to(check_integration_health_handler)),
+    );
+    cfg.service(
+        resource("/{id}")
+            .route(get().to(get_detail))
+            .route(put().to(update_release))
+            .route(delete().to(delete_release)),
+    );
+    cfg.service(resource("/{id}/download").route(get().to(download_nzb)));
+    cfg.service(resource("/{id}/moderation").route(post().to(moderate_release)));
+    cfg.service(resource("/{id}/push").route(post().to(push_release_to_integration)));
+}
+
+struct UploadNzbOptions<'a> {
+    user_id: i32,
+    upload_method: &'a str,
+    override_name: Option<&'a str>,
+    category_id: Option<i32>,
+    title_group_id: Option<i32>,
+    edition_group_id: Option<i32>,
+    imdb_id: Option<String>,
+    tmdb_id: Option<String>,
+    tvdb_id: Option<String>,
+    anilist_id: Option<String>,
+    mal_id: Option<String>,
+    anonymous: bool,
+}
+
+fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions<'_>) -> Result<NewNzbRelease> {
+    let limits = NzbLimits::default();
+    let parsed = parse_nzb(raw_bytes, &limits).map_err(|err| {
+        if matches!(
+            err,
+            arcadia_common::nzb::NzbError::InputTooLarge { .. }
+                | arcadia_common::nzb::NzbError::UncompressedTooLarge { .. }
+        ) {
+            Error::NzbTooLarge(err.to_string())
+        } else {
+            Error::NzbInvalid(err.to_string())
+        }
+    })?;
+
+    let (xml_bytes, _) =
+        decompress_nzb_if_gzip(raw_bytes, &limits).map_err(|e| Error::NzbInvalid(e.to_string()))?;
+    let nzb_payload_gz =
+        compress_nzb_gzip(&xml_bytes).map_err(|e| Error::NzbInvalid(e.to_string()))?;
+
+    let release_name = opts
+        .override_name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .or_else(|| parsed.release_name.clone())
+        .unwrap_or_else(|| "Untitled NZB".to_owned())
+        .chars()
+        .take(512)
+        .collect::<String>();
+
+    let rel = parse_release_name(&release_name);
+    let total_size_bytes = i64::try_from(parsed.total_bytes)
+        .map_err(|_| Error::NzbTooLarge("byte overflow".into()))?;
+    let file_count = i32::try_from(parsed.files.len())
+        .map_err(|_| Error::NzbTooLarge("too many files".into()))?;
+    let segment_count = i32::try_from(parsed.segment_count)
+        .map_err(|_| Error::NzbTooLarge("too many segments".into()))?;
+
+    let earliest_posted_at = parsed
+        .earliest_posted_at_unix
+        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts, 0));
+    let latest_posted_at = parsed
+        .latest_posted_at_unix
+        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts, 0));
+
+    let files = parsed
+        .files
+        .iter()
+        .enumerate()
+        .map(|(idx, f)| NewNzbReleaseFile {
+            position: i32::try_from(idx).unwrap_or(i32::MAX),
+            poster: f.poster.clone(),
+            posted_at: DateTime::<Utc>::from_timestamp(f.posted_at_unix, 0)
+                .unwrap_or_else(Utc::now),
+            subject: f.subject.clone(),
+            filename: f.filename.clone(),
+            segment_count: i32::try_from(f.segments.len()).unwrap_or(i32::MAX),
+            total_size_bytes: i64::try_from(f.total_bytes).unwrap_or(i64::MAX),
+            groups: f.groups.clone(),
+        })
+        .collect();
+
+    let groups = parsed.all_groups();
+    let password_present = parsed.password().is_some();
+    // Never store cleartext NZB archive password inside public JSON meta dump.
+    let mut safe_meta = parsed.meta.clone();
+    safe_meta.remove("password");
+    let meta = serde_json::to_value(safe_meta).unwrap_or_else(|_| serde_json::json!({}));
+
+    let mut attributes = Vec::new();
+    if let Some(ref res) = rel.resolution {
+        attributes.push(("resolution".to_owned(), res.clone()));
+    }
+    if let Some(ref codec) = rel.video_codec {
+        attributes.push(("video_codec".to_owned(), codec.clone()));
+    }
+    if let Some(ref src) = rel.source {
+        attributes.push(("source".to_owned(), src.clone()));
+    }
+    if let Some(ref grp) = rel.release_group {
+        attributes.push(("release_group".to_owned(), grp.clone()));
+    }
+
+    let status = if rel.ambiguous && opts.category_id == Some(5070) {
+        NzbReleaseStatus::Pending
+    } else {
+        NzbReleaseStatus::Approved
+    };
+
+    Ok(NewNzbRelease {
+        title_group_id: opts.title_group_id,
+        edition_group_id: opts.edition_group_id,
+        uploaded_by_id: opts.user_id,
+        uploaded_as_anonymous: opts.anonymous,
+        upload_method: opts.upload_method.to_owned(),
+        status,
+        newznab_category_id: opts.category_id.unwrap_or(CAT_OTHER),
+        release_name,
+        clean_title: (!rel.clean_title.is_empty()).then_some(rel.clean_title),
+        release_group: rel.release_group,
+        poster: parsed.primary_poster,
+        primary_group: parsed.primary_group,
+        password_present,
+        binary_sha256: parsed.digest.binary_sha256,
+        semantic_sha256: parsed.digest.semantic_sha256,
+        nzb_payload_gz,
+        total_size_bytes,
+        file_count,
+        segment_count,
+        earliest_posted_at,
+        latest_posted_at,
+        year: rel.year.and_then(|v| i16::try_from(v).ok()),
+        resolution: rel.resolution,
+        video_codec: rel.video_codec,
+        bit_depth: rel.bit_depth,
+        source: rel.source,
+        dynamic_range: rel.dynamic_range,
+        audio_codecs: rel.audio_codecs,
+        dual_audio: rel.dual_audio,
+        multi_audio: rel.multi_audio,
+        languages: rel.languages,
+        subtitle_languages: rel.subtitle_languages,
+        season: rel.season.and_then(|v| i16::try_from(v).ok()),
+        episode: rel.episode.and_then(|v| i16::try_from(v).ok()),
+        episode_end: rel.episode_end.and_then(|v| i16::try_from(v).ok()),
+        absolute_episode: rel.absolute_episode.and_then(|v| i16::try_from(v).ok()),
+        special_kind: rel
+            .special_kind
+            .map(|k| format!("{k:?}").to_ascii_lowercase()),
+        is_batch: rel.is_batch,
+        revision: rel.revision.map(i16::from),
+        proper_or_repack: rel.proper_or_repack,
+        parse_ambiguous: rel.ambiguous,
+        imdb_id: opts.imdb_id.filter(|s| !s.trim().is_empty()),
+        tmdb_id: opts.tmdb_id.filter(|s| !s.trim().is_empty()),
+        tvdb_id: opts.tvdb_id.filter(|s| !s.trim().is_empty()),
+        anilist_id: opts.anilist_id.filter(|s| !s.trim().is_empty()),
+        mal_id: opts.mal_id.filter(|s| !s.trim().is_empty()),
+        kitsu_id: None,
+        meta,
+        files,
+        groups,
+        attributes,
+    })
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "Upload NZB",
+    tag = "NZB",
+    path = "/api/nzb",
+    request_body(content = UploadNzbForm, content_type = "multipart/form-data"),
+    security(("http" = ["Bearer"])),
+    responses((status = 201, description = "NZB uploaded and indexed", body = NzbReleaseSummary))
+)]
+pub async fn upload_nzb(
+    form: MultipartForm<UploadNzbForm>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::UploadNzb, req.path())
+        .await?;
+
+    let new_release = build_new_nzb_release(
+        &form.nzb_file.data,
+        UploadNzbOptions {
+            user_id: user.sub,
+            upload_method: "manual",
+            override_name: form.release_name.as_ref().map(|t| t.0.as_str()),
+            category_id: form.category_id.as_ref().map(|t| t.0),
+            title_group_id: form.title_group_id.as_ref().map(|t| t.0),
+            edition_group_id: form.edition_group_id.as_ref().map(|t| t.0),
+            imdb_id: form.imdb_id.as_ref().map(|t| t.0.clone()),
+            tmdb_id: form.tmdb_id.as_ref().map(|t| t.0.clone()),
+            tvdb_id: form.tvdb_id.as_ref().map(|t| t.0.clone()),
+            anilist_id: form.anilist_id.as_ref().map(|t| t.0.clone()),
+            mal_id: form.mal_id.as_ref().map(|t| t.0.clone()),
+            anonymous: form.anonymous.as_ref().is_some_and(|t| t.0),
+        },
+    )?;
+
+    let created = arc.pool.create_nzb_release(&new_release).await?;
+    Ok(HttpResponse::Created().json(created))
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "Batch import NZBs",
+    tag = "NZB",
+    path = "/api/nzb/import",
+    request_body(content = BatchImportNzbForm, content_type = "multipart/form-data"),
+    security(("http" = ["Bearer"])),
+    responses((status = 201, description = "Batch import job finished", body = NzbImportJobRow))
+)]
+pub async fn batch_import_nzb(
+    form: MultipartForm<BatchImportNzbForm>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::UploadNzb, req.path())
+        .await?;
+
+    let total = i32::try_from(form.nzb_files.len()).unwrap_or(i32::MAX);
+    let job = arc.pool.create_nzb_import_job(user.sub, total).await?;
+    let cat_id = form.category_id.as_ref().map(|t| t.0);
+
+    let mut succeeded = 0i32;
+    let mut duplicates = 0i32;
+    let mut failed = 0i32;
+    let mut errors = Vec::new();
+
+    for (idx, file) in form.nzb_files.iter().enumerate() {
+        match build_new_nzb_release(
+            &file.data,
+            UploadNzbOptions {
+                user_id: user.sub,
+                upload_method: "batch_import",
+                override_name: file.file_name.as_deref(),
+                category_id: cat_id,
+                title_group_id: None,
+                edition_group_id: None,
+                imdb_id: None,
+                tmdb_id: None,
+                tvdb_id: None,
+                anilist_id: None,
+                mal_id: None,
+                anonymous: false,
+            },
+        ) {
+            Ok(release) => match arc.pool.create_nzb_release(&release).await {
+                Ok(_) => succeeded = succeeded.saturating_add(1),
+                Err(Error::NzbDuplicateBinary(existing_id)) => {
+                    duplicates = duplicates.saturating_add(1);
+                    errors.push(serde_json::json!({
+                        "index": idx,
+                        "file": file.file_name,
+                        "status": "duplicate",
+                        "existing_id": existing_id
+                    }));
+                }
+                Err(err) => {
+                    failed = failed.saturating_add(1);
+                    errors.push(serde_json::json!({
+                        "index": idx,
+                        "file": file.file_name,
+                        "status": "failed",
+                        "error": err.to_string()
+                    }));
+                }
+            },
+            Err(err) => {
+                failed = failed.saturating_add(1);
+                errors.push(serde_json::json!({
+                    "index": idx,
+                    "file": file.file_name,
+                    "status": "invalid",
+                    "error": err.to_string()
+                }));
+            }
+        }
+    }
+
+    let status = if failed > 0 && succeeded == 0 && duplicates == 0 {
+        NzbImportJobStatus::Failed
+    } else {
+        NzbImportJobStatus::Completed
+    };
+
+    let finished = arc
+        .pool
+        .finish_nzb_import_job(
+            job.id,
+            status,
+            succeeded,
+            duplicates,
+            failed,
+            &serde_json::Value::Array(errors),
+        )
+        .await?;
+
+    Ok(HttpResponse::Created().json(finished))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "Get NZB import job",
+    tag = "NZB",
+    path = "/api/nzb/import/{job_id}",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Import job status", body = NzbImportJobRow))
+)]
+pub async fn get_import_job(
+    path: Path<i64>,
+    arc: Data<Arcadia>,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    let is_mod = arc
+        .pool
+        .require_permission(user.sub, &UserPermission::ModerateNzb, "/api/nzb/import")
+        .await
+        .is_ok();
+    let job = arc
+        .pool
+        .get_nzb_import_job(path.into_inner(), user.sub, is_mod)
+        .await?;
+    Ok(HttpResponse::Ok().json(job))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "Search NZB releases",
+    tag = "NZB",
+    path = "/api/nzb",
+    params(SearchNzbQuery),
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Paginated NZB search results", body = NzbSearchResponse))
+)]
+pub async fn search_nzb(query: Query<SearchNzbQuery>, arc: Data<Arcadia>) -> Result<HttpResponse> {
+    let max_limit = i64::from(arc.api.max_page_size.max(1));
+    let res = arc.pool.search_nzb_releases(&query, 25, max_limit).await?;
+    Ok(HttpResponse::Ok().json(res))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "Get NZB release detail",
+    tag = "NZB",
+    path = "/api/nzb/{id}",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "NZB release details", body = NzbReleaseDetail))
+)]
+pub async fn get_detail(path: Path<i64>, arc: Data<Arcadia>) -> Result<HttpResponse> {
+    let detail = arc.pool.get_nzb_release_detail(path.into_inner()).await?;
+    Ok(HttpResponse::Ok().json(detail))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "Download NZB file",
+    tag = "NZB",
+    path = "/api/nzb/{id}/download",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "NZB XML file", content_type = "application/x-nzb"))
+)]
+pub async fn download_nzb(
+    path: Path<i64>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::DownloadNzb, req.path())
+        .await?;
+
+    let payload = arc
+        .pool
+        .get_nzb_release_for_download(path.into_inner(), user.sub, None, "web", false)
+        .await?;
+    let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
+        .map_err(|e| Error::NzbInvalid(e.to_string()))?;
+
+    let safe_name = sanitize_download_filename(&payload.release_name, "release", "nzb");
+    let cd = ContentDisposition {
+        disposition: DispositionType::Attachment,
+        parameters: vec![
+            DispositionParam::Filename(safe_name.clone()),
+            DispositionParam::FilenameExt(ExtendedValue {
+                charset: Charset::Ext(String::from("UTF-8")),
+                language_tag: None,
+                value: safe_name.into_bytes(),
+            }),
+        ],
+    };
+
+    Ok(HttpResponse::Ok()
+        .insert_header(("Content-Type", "application/x-nzb"))
+        .insert_header(cd)
+        .body(xml_bytes))
+}
+
+#[utoipa::path(
+    put,
+    operation_id = "Update NZB release metadata",
+    tag = "NZB",
+    path = "/api/nzb/{id}",
+    request_body = UpdateNzbReleaseRequest,
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Updated NZB release", body = NzbReleaseSummary))
+)]
+pub async fn update_release(
+    path: Path<i64>,
+    body: Json<UpdateNzbReleaseRequest>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ModerateNzb, req.path())
+        .await?;
+    let updated = arc
+        .pool
+        .update_nzb_release_metadata(path.into_inner(), &body)
+        .await?;
+    Ok(HttpResponse::Ok().json(updated))
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "Moderate NZB release",
+    tag = "NZB",
+    path = "/api/nzb/{id}/moderation",
+    request_body = ModerateNzbReleaseRequest,
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Moderated NZB release", body = NzbReleaseSummary))
+)]
+pub async fn moderate_release(
+    path: Path<i64>,
+    body: Json<ModerateNzbReleaseRequest>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ModerateNzb, req.path())
+        .await?;
+    let updated = arc
+        .pool
+        .moderate_nzb_release(
+            path.into_inner(),
+            user.sub,
+            body.status,
+            body.reason.as_deref(),
+        )
+        .await?;
+    Ok(HttpResponse::Ok().json(updated))
+}
+
+#[utoipa::path(
+    delete,
+    operation_id = "Soft delete NZB release",
+    tag = "NZB",
+    path = "/api/nzb/{id}",
+    security(("http" = ["Bearer"])),
+    responses((status = 204, description = "NZB release soft-deleted"))
+)]
+pub async fn delete_release(
+    path: Path<i64>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ModerateNzb, req.path())
+        .await?;
+    arc.pool
+        .soft_delete_nzb_release(path.into_inner(), user.sub, None)
+        .await?;
+    Ok(HttpResponse::NoContent().finish())
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "List NZB upload history",
+    tag = "NZB",
+    path = "/api/nzb/history/uploads",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "User upload history", body = Vec<NzbReleaseSummary>))
+)]
+pub async fn upload_history(
+    query: Query<HistoryQuery>,
+    arc: Data<Arcadia>,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    let items = arc
+        .pool
+        .list_nzb_upload_history(
+            user.sub,
+            query.limit.unwrap_or(25),
+            query.offset.unwrap_or(0),
+        )
+        .await?;
+    Ok(HttpResponse::Ok().json(items))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "List NZB download history",
+    tag = "NZB",
+    path = "/api/nzb/history/downloads",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "User download history", body = Vec<NzbDownloadHistoryRow>))
+)]
+pub async fn download_history(
+    query: Query<HistoryQuery>,
+    arc: Data<Arcadia>,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    let items = arc
+        .pool
+        .list_nzb_download_history(
+            user.sub,
+            query.limit.unwrap_or(25),
+            query.offset.unwrap_or(0),
+        )
+        .await?;
+    Ok(HttpResponse::Ok().json(items))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "Get NZB indexer stats",
+    tag = "NZB",
+    path = "/api/nzb/stats",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Indexer aggregate metrics", body = NzbStatsResponse))
+)]
+pub async fn stats(arc: Data<Arcadia>) -> Result<HttpResponse> {
+    Ok(HttpResponse::Ok().json(arc.pool.get_nzb_stats().await?))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "List NZB integrations",
+    tag = "NZB",
+    path = "/api/nzb/integrations",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Configured integrations", body = Vec<NzbIntegrationRow>))
+)]
+pub async fn list_integrations(
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ManageNzbIntegrations, req.path())
+        .await?;
+    Ok(HttpResponse::Ok().json(arc.pool.list_nzb_integrations().await?))
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "Upsert NZB integration",
+    tag = "NZB",
+    path = "/api/nzb/integrations",
+    request_body = UpsertNzbIntegrationRequest,
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Saved integration", body = NzbIntegrationRow))
+)]
+pub async fn upsert_integration(
+    body: Json<UpsertNzbIntegrationRequest>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ManageNzbIntegrations, req.path())
+        .await?;
+
+    let kind = body.kind.trim().to_ascii_lowercase();
+    if !is_supported_integration_kind(&kind) {
+        return Err(Error::NzbInvalid(format!(
+            "unsupported integration kind '{kind}' (allowed: sabnzbd, infinidysk, ether, aiostreams, nuvio, webhook)"
+        )));
+    }
+    validate_outbound_url(&body.base_url, body.allow_private_lan)
+        .await
+        .map_err(Error::SsrfBlocked)?;
+
+    let saved = arc.pool.upsert_nzb_integration(&body, user.sub).await?;
+    Ok(HttpResponse::Ok().json(saved))
+}
+
+#[utoipa::path(
+    delete,
+    operation_id = "Delete NZB integration",
+    tag = "NZB",
+    path = "/api/nzb/integrations/{id}",
+    security(("http" = ["Bearer"])),
+    responses((status = 204, description = "Integration deleted"))
+)]
+pub async fn delete_integration(
+    path: Path<i64>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ManageNzbIntegrations, req.path())
+        .await?;
+    arc.pool.delete_nzb_integration(path.into_inner()).await?;
+    Ok(HttpResponse::NoContent().finish())
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "Check NZB integration health",
+    tag = "NZB",
+    path = "/api/nzb/integrations/{id}/health",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Health check result", body = NzbIntegrationHealthResponse))
+)]
+pub async fn check_integration_health_handler(
+    path: Path<i64>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ManageNzbIntegrations, req.path())
+        .await?;
+
+    let id = path.into_inner();
+    let cfg = arc.pool.get_nzb_integration(id).await?;
+    let target = HealthCheckTarget {
+        integration_id: cfg.id,
+        kind: &cfg.kind,
+        base_url: &cfg.base_url,
+        allow_private_lan: cfg.allow_private_lan,
+        timeout_seconds: u64::try_from(cfg.timeout_seconds).unwrap_or(15),
+        max_retries: u8::try_from(cfg.max_retries).unwrap_or(2),
+        secret_env_key: cfg.secret_env_key.as_deref(),
+    };
+    let result: IntegrationCheckResult =
+        check_integration_health(&target, &arc.integration_breakers).await;
+
+    let _ = arc
+        .pool
+        .record_nzb_integration_health(
+            cfg.id,
+            &result.status,
+            result.error.as_deref(),
+            result.http_status.and_then(|c| i16::try_from(c).ok()),
+            i32::try_from(result.duration_ms).unwrap_or(i32::MAX),
+        )
+        .await;
+
+    Ok(HttpResponse::Ok().json(NzbIntegrationHealthResponse {
+        integration_id: cfg.id,
+        status: result.status,
+        http_status: result.http_status,
+        duration_ms: result.duration_ms,
+        error: result.error,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "Push NZB to integration",
+    tag = "NZB",
+    path = "/api/nzb/{id}/push",
+    request_body = PushNzbRequest,
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "NZB forwarded to integration", body = PushNzbResponse))
+)]
+pub async fn push_release_to_integration(
+    path: Path<i64>,
+    body: Json<PushNzbRequest>,
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::DownloadNzb, req.path())
+        .await?;
+
+    let cfg = arc.pool.get_nzb_integration(body.integration_id).await?;
+    if !cfg.enabled || !matches!(cfg.kind.as_str(), "sabnzbd" | "infinidysk") {
+        return Err(Error::NzbInvalid(
+            "target integration is disabled or does not accept SABnzbd addfile push".to_owned(),
+        ));
+    }
+
+    let payload = arc
+        .pool
+        .get_nzb_release_for_download(path.into_inner(), user.sub, None, &cfg.kind, false)
+        .await?;
+    let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
+        .map_err(|e| Error::NzbInvalid(e.to_string()))?;
+    let filename = sanitize_download_filename(&payload.release_name, "release", "nzb");
+
+    let started = std::time::Instant::now();
+    let push_res = push_nzb_to_sabnzbd(
+        &PushNzbTarget {
+            integration_id: cfg.id,
+            base_url: &cfg.base_url,
+            allow_private_lan: cfg.allow_private_lan,
+            timeout_seconds: u64::try_from(cfg.timeout_seconds).unwrap_or(15),
+            secret_env_key: cfg.secret_env_key.as_deref(),
+            filename: &filename,
+        },
+        xml_bytes,
+        &arc.integration_breakers,
+    )
+    .await;
+    let duration_ms = i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX);
+    match push_res {
+        Ok(upstream_response) => {
+            let _ = arc
+                .pool
+                .record_nzb_integration_event(cfg.id, "push", true, duration_ms, None)
+                .await;
+            Ok(HttpResponse::Ok().json(PushNzbResponse {
+                integration_id: cfg.id,
+                upstream_response,
+            }))
+        }
+        Err(err) => {
+            let _ = arc
+                .pool
+                .record_nzb_integration_event(cfg.id, "push", false, duration_ms, Some(&err))
+                .await;
+            Err(Error::IntegrationFailed(err))
+        }
+    }
+}

@@ -1,3 +1,4 @@
+pub mod get_anilist_data;
 pub mod get_comic_vine_data;
 pub mod get_external_source_data;
 pub mod get_isbn_data;
@@ -33,6 +34,12 @@ const BUILT_IN_EXTERNAL_SOURCES: &[(&str, &str, &str, &[ContentType])] = &[
         "MusicBrainz url",
         "MusicBrainz",
         &[ContentType::Music],
+    ),
+    (
+        "anilist",
+        "AniList anime URL or ID",
+        "AniList",
+        &[ContentType::TVShow, ContentType::Movie],
     ),
 ];
 

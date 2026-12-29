@@ -1,0 +1,1188 @@
+use crate::{
+    connection_pool::ConnectionPool,
+    models::{
+        nzb::{
+            NewNzbRelease, NzbDownloadHistoryRow, NzbDownloadPayload, NzbImportJobRow,
+            NzbImportJobStatus, NzbIntegrationRow, NzbModerationEventRow, NzbReleaseAttributeRow,
+            NzbReleaseDetail, NzbReleaseFileRow, NzbReleaseStatus, NzbReleaseSummary,
+            NzbSearchResponse, NzbStatsResponse, SearchNzbQuery, UpdateNzbReleaseRequest,
+            UpsertNzbIntegrationRequest,
+        },
+        user::APIKeyScope,
+    },
+};
+use arcadia_common::error::{Error, Result};
+use chrono::Utc;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+fn hash_api_key(secret: &str) -> [u8; 32] {
+    Sha256::digest(secret.as_bytes()).into()
+}
+
+fn expand_newznab_category_range(cat_id: i32) -> (i32, i32) {
+    if cat_id % 1000 == 0 {
+        (cat_id, cat_id.saturating_add(999))
+    } else {
+        (cat_id, cat_id)
+    }
+}
+
+impl ConnectionPool {
+    /// Looks up a user + API key id + scopes for Newznab `apikey` query authentication.
+    pub async fn find_api_key_auth_for_newznab(
+        &self,
+        api_key: &str,
+    ) -> Result<(i32, i64, Vec<APIKeyScope>)> {
+        let value_hash = hash_api_key(api_key);
+        let row = sqlx::query!(
+            r#"
+            WITH usable_api_key AS (
+                SELECT api_keys.id, api_keys.user_id, api_keys.scopes, api_keys.last_used_at
+                FROM api_keys
+                JOIN users ON users.id = api_keys.user_id
+                WHERE api_keys.value_hash = $1 AND users.banned = FALSE
+            ), mark_as_used AS (
+                UPDATE api_keys SET last_used_at = NOW()
+                WHERE id = (
+                    SELECT id FROM usable_api_key
+                    WHERE last_used_at IS NULL OR last_used_at < NOW() - INTERVAL '1 minute'
+                )
+            )
+            SELECT
+                id AS "id!",
+                user_id AS "user_id!",
+                scopes AS "scopes!: Vec<APIKeyScope>"
+            FROM usable_api_key
+            "#,
+            &value_hash[..]
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(Error::InvalidAPIKeyOrBanned)?;
+
+        Ok((row.user_id, row.id, row.scopes))
+    }
+
+    /// Inserts an NZB release, its files, normalized newsgroups, and attributes atomically.
+    pub async fn create_nzb_release(&self, input: &NewNzbRelease) -> Result<NzbReleaseSummary> {
+        let mut tx = self.pool.begin().await?;
+
+        let binary_dup = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM nzb_releases
+            WHERE binary_sha256 = $1 AND deleted_at IS NULL
+            LIMIT 1
+            "#,
+            &input.binary_sha256[..]
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        if let Some(existing_id) = binary_dup {
+            return Err(Error::NzbDuplicateBinary(existing_id));
+        }
+
+        let is_semantic_duplicate = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS(
+                SELECT 1 FROM nzb_releases
+                WHERE semantic_sha256 = $1 AND deleted_at IS NULL
+            )
+            "#,
+            &input.semantic_sha256[..]
+        )
+        .fetch_one(&mut *tx)
+        .await?
+        .unwrap_or(false);
+
+        let inserted_id = sqlx::query_scalar!(
+            r#"
+            INSERT INTO nzb_releases (
+                title_group_id, edition_group_id, uploaded_by_id, uploaded_as_anonymous,
+                upload_method, status, newznab_category_id, release_name, clean_title,
+                release_group, poster, primary_group, password_present,
+                binary_sha256, semantic_sha256, is_semantic_duplicate, nzb_payload_gz,
+                total_size_bytes, file_count, segment_count,
+                earliest_posted_at, latest_posted_at,
+                year, resolution, video_codec, bit_depth, source,
+                dynamic_range, audio_codecs, dual_audio, multi_audio,
+                languages, subtitle_languages,
+                season, episode, episode_end, absolute_episode,
+                special_kind, is_batch, revision, proper_or_repack, parse_ambiguous,
+                imdb_id, tmdb_id, tvdb_id, anilist_id, mal_id, kitsu_id, meta
+            )
+            VALUES (
+                $1, $2, $3, $4,
+                $5, $6, $7, $8, $9,
+                $10, $11, $12, $13,
+                $14, $15, $16, $17,
+                $18, $19, $20,
+                $21, $22,
+                $23, $24, $25, $26, $27,
+                $28, $29, $30, $31,
+                $32, $33,
+                $34, $35, $36, $37,
+                $38, $39, $40, $41, $42,
+                $43, $44, $45, $46, $47, $48, $49
+            )
+            RETURNING id
+            "#,
+            input.title_group_id,
+            input.edition_group_id,
+            input.uploaded_by_id,
+            input.uploaded_as_anonymous,
+            input.upload_method,
+            input.status as NzbReleaseStatus,
+            input.newznab_category_id,
+            input.release_name,
+            input.clean_title,
+            input.release_group,
+            input.poster,
+            input.primary_group,
+            input.password_present,
+            &input.binary_sha256[..],
+            &input.semantic_sha256[..],
+            is_semantic_duplicate,
+            &input.nzb_payload_gz[..],
+            input.total_size_bytes,
+            input.file_count,
+            input.segment_count,
+            input.earliest_posted_at,
+            input.latest_posted_at,
+            input.year,
+            input.resolution,
+            input.video_codec,
+            input.bit_depth,
+            input.source,
+            &input.dynamic_range,
+            &input.audio_codecs,
+            input.dual_audio,
+            input.multi_audio,
+            &input.languages,
+            &input.subtitle_languages,
+            input.season,
+            input.episode,
+            input.episode_end,
+            input.absolute_episode,
+            input.special_kind,
+            input.is_batch,
+            input.revision,
+            input.proper_or_repack,
+            input.parse_ambiguous,
+            input.imdb_id,
+            input.tmdb_id,
+            input.tvdb_id,
+            input.anilist_id,
+            input.mal_id,
+            input.kitsu_id,
+            &input.meta,
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+
+        for file in &input.files {
+            sqlx::query!(
+                r#"
+                INSERT INTO nzb_release_files (
+                    nzb_release_id, position, poster, posted_at, subject,
+                    filename, segment_count, total_size_bytes, groups
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                "#,
+                inserted_id,
+                file.position,
+                file.poster,
+                file.posted_at,
+                file.subject,
+                file.filename,
+                file.segment_count,
+                file.total_size_bytes,
+                &file.groups,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        for group in &input.groups {
+            let group_id = sqlx::query_scalar!(
+                r#"
+                INSERT INTO nzb_newsgroups (name)
+                VALUES ($1)
+                ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+                RETURNING id
+                "#,
+                group
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+
+            sqlx::query!(
+                r#"
+                INSERT INTO nzb_release_newsgroups (nzb_release_id, newsgroup_id)
+                VALUES ($1, $2)
+                ON CONFLICT DO NOTHING
+                "#,
+                inserted_id,
+                group_id
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        for (attr_name, attr_value) in &input.attributes {
+            sqlx::query!(
+                r#"
+                INSERT INTO nzb_release_attributes (nzb_release_id, attr_name, attr_value)
+                VALUES ($1, $2, $3)
+                "#,
+                inserted_id,
+                attr_name,
+                attr_value
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        let summary = self
+            .fetch_nzb_summary_tx(&mut tx, inserted_id)
+            .await?
+            .ok_or(Error::NzbNotFound)?;
+
+        tx.commit().await?;
+        Ok(summary)
+    }
+
+    async fn fetch_nzb_summary_tx(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        id: i64,
+    ) -> Result<Option<NzbReleaseSummary>> {
+        let row = sqlx::query_as!(
+            NzbReleaseSummary,
+            r#"
+            SELECT
+                r.id,
+                r.guid::TEXT AS "guid!",
+                r.title_group_id,
+                r.edition_group_id,
+                r.uploaded_by_id,
+                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS "uploaded_by_username!",
+                r.uploaded_as_anonymous,
+                r.status AS "status: NzbReleaseStatus",
+                r.newznab_category_id,
+                r.release_name,
+                r.clean_title,
+                r.release_group,
+                r.poster,
+                r.primary_group,
+                r.password_present,
+                encode(r.binary_sha256, 'hex') AS "binary_sha256_hex!",
+                encode(r.semantic_sha256, 'hex') AS "semantic_sha256_hex!",
+                r.is_semantic_duplicate,
+                r.total_size_bytes,
+                r.file_count,
+                r.segment_count,
+                r.grab_count,
+                r.earliest_posted_at,
+                r.year,
+                r.resolution,
+                r.video_codec,
+                r.bit_depth,
+                r.source,
+                r.dynamic_range,
+                r.audio_codecs,
+                r.dual_audio,
+                r.multi_audio,
+                r.languages,
+                r.subtitle_languages,
+                r.season,
+                r.episode,
+                r.episode_end,
+                r.absolute_episode,
+                r.special_kind,
+                r.is_batch,
+                r.revision,
+                r.proper_or_repack,
+                r.parse_ambiguous,
+                r.imdb_id,
+                r.tmdb_id,
+                r.tvdb_id,
+                r.anilist_id,
+                r.mal_id,
+                r.kitsu_id,
+                r.created_at,
+                r.updated_at
+            FROM nzb_releases r
+            JOIN users u ON u.id = r.uploaded_by_id
+            WHERE r.id = $1 AND r.deleted_at IS NULL
+            "#,
+            id
+        )
+        .fetch_optional(conn)
+        .await?;
+
+        Ok(row)
+    }
+
+    pub async fn get_nzb_release_detail(&self, id: i64) -> Result<NzbReleaseDetail> {
+        let mut conn = self.pool.acquire().await?;
+        let release = self
+            .fetch_nzb_summary_tx(&mut conn, id)
+            .await?
+            .ok_or(Error::NzbNotFound)?;
+
+        let meta = sqlx::query_scalar!(
+            r#"SELECT meta FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL"#,
+            id
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+
+        let files = sqlx::query_as!(
+            NzbReleaseFileRow,
+            r#"
+            SELECT id, position, poster, posted_at, subject, filename,
+                   segment_count, total_size_bytes, groups
+            FROM nzb_release_files
+            WHERE nzb_release_id = $1
+            ORDER BY position ASC
+            "#,
+            id
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+
+        let attributes = sqlx::query_as!(
+            NzbReleaseAttributeRow,
+            r#"
+            SELECT id, attr_name, attr_value
+            FROM nzb_release_attributes
+            WHERE nzb_release_id = $1
+            ORDER BY attr_name ASC, id ASC
+            "#,
+            id
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+
+        let moderation_events = sqlx::query_as!(
+            NzbModerationEventRow,
+            r#"
+            SELECT
+                e.id, e.nzb_release_id, e.actor_id,
+                u.username AS actor_username,
+                e.action,
+                e.previous_status AS "previous_status: NzbReleaseStatus",
+                e.new_status AS "new_status: NzbReleaseStatus",
+                e.reason, e.created_at
+            FROM nzb_moderation_events e
+            JOIN users u ON u.id = e.actor_id
+            WHERE e.nzb_release_id = $1
+            ORDER BY e.created_at DESC
+            "#,
+            id
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+
+        Ok(NzbReleaseDetail {
+            release,
+            meta,
+            files,
+            attributes,
+            moderation_events,
+        })
+    }
+
+    /// Searches active NZB releases using PostgreSQL FTS + `pg_trgm` substring similarity.
+    pub async fn search_nzb_releases(
+        &self,
+        query: &SearchNzbQuery,
+        default_limit: i64,
+        max_limit: i64,
+    ) -> Result<NzbSearchResponse> {
+        let limit = query.limit.unwrap_or(default_limit).clamp(1, max_limit);
+        let offset = query.offset.unwrap_or(0).max(0);
+        let q = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let like_pattern = q.map(|text| format!("%{text}%"));
+        let (cat_min, cat_max) = query.category_id.map(expand_newznab_category_range).unzip();
+        let group = query
+            .group
+            .as_deref()
+            .map(|g| g.trim().to_ascii_lowercase())
+            .filter(|g| !g.is_empty());
+        let resolution = query
+            .resolution
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let video_codec = query
+            .video_codec
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let language = query
+            .language
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let imdb_id = query
+            .imdb_id
+            .as_deref()
+            .map(|s| s.trim().trim_start_matches("tt"))
+            .filter(|s| !s.is_empty());
+        let status = query.status;
+
+        let total = sqlx::query_scalar!(
+            r#"
+            SELECT COUNT(*)::BIGINT AS "total!"
+            FROM nzb_releases r
+            WHERE r.deleted_at IS NULL
+              AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)
+              AND ($2::TEXT IS NULL OR (
+                    r.search_vector @@ plainto_tsquery('simple', $2)
+                    OR r.release_name ILIKE $3
+                    OR COALESCE(r.clean_title, '') ILIKE $3
+              ))
+              AND ($4::INT IS NULL OR (r.newznab_category_id BETWEEN $4 AND $5))
+              AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)
+              AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))
+              AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))
+              AND ($9::BOOL IS NULL OR r.dual_audio = $9)
+              AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))
+              AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))
+              AND ($12::TEXT IS NULL OR r.tmdb_id = $12)
+              AND ($13::TEXT IS NULL OR r.tvdb_id = $13)
+              AND ($14::TEXT IS NULL OR r.anilist_id = $14)
+              AND ($15::TEXT IS NULL OR r.mal_id = $15)
+              AND ($16::SMALLINT IS NULL OR r.season = $16)
+              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17)
+              AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))
+              AND ($19::INT IS NULL OR r.title_group_id = $19)
+            "#,
+            status as Option<NzbReleaseStatus>,
+            q,
+            like_pattern,
+            cat_min,
+            cat_max,
+            group,
+            resolution,
+            video_codec,
+            query.dual_audio,
+            language,
+            imdb_id,
+            query.tmdb_id.as_deref(),
+            query.tvdb_id.as_deref(),
+            query.anilist_id.as_deref(),
+            query.mal_id.as_deref(),
+            query.season,
+            query.episode,
+            query.max_age_days,
+            query.title_group_id,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        let items = sqlx::query_as!(
+            NzbReleaseSummary,
+            r#"
+            SELECT
+                r.id,
+                r.guid::TEXT AS "guid!",
+                r.title_group_id,
+                r.edition_group_id,
+                r.uploaded_by_id,
+                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS "uploaded_by_username!",
+                r.uploaded_as_anonymous,
+                r.status AS "status: NzbReleaseStatus",
+                r.newznab_category_id,
+                r.release_name,
+                r.clean_title,
+                r.release_group,
+                r.poster,
+                r.primary_group,
+                r.password_present,
+                encode(r.binary_sha256, 'hex') AS "binary_sha256_hex!",
+                encode(r.semantic_sha256, 'hex') AS "semantic_sha256_hex!",
+                r.is_semantic_duplicate,
+                r.total_size_bytes,
+                r.file_count,
+                r.segment_count,
+                r.grab_count,
+                r.earliest_posted_at,
+                r.year,
+                r.resolution,
+                r.video_codec,
+                r.bit_depth,
+                r.source,
+                r.dynamic_range,
+                r.audio_codecs,
+                r.dual_audio,
+                r.multi_audio,
+                r.languages,
+                r.subtitle_languages,
+                r.season,
+                r.episode,
+                r.episode_end,
+                r.absolute_episode,
+                r.special_kind,
+                r.is_batch,
+                r.revision,
+                r.proper_or_repack,
+                r.parse_ambiguous,
+                r.imdb_id,
+                r.tmdb_id,
+                r.tvdb_id,
+                r.anilist_id,
+                r.mal_id,
+                r.kitsu_id,
+                r.created_at,
+                r.updated_at
+            FROM nzb_releases r
+            JOIN users u ON u.id = r.uploaded_by_id
+            WHERE r.deleted_at IS NULL
+              AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)
+              AND ($2::TEXT IS NULL OR (
+                    r.search_vector @@ plainto_tsquery('simple', $2)
+                    OR r.release_name ILIKE $3
+                    OR COALESCE(r.clean_title, '') ILIKE $3
+              ))
+              AND ($4::INT IS NULL OR (r.newznab_category_id BETWEEN $4 AND $5))
+              AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)
+              AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))
+              AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))
+              AND ($9::BOOL IS NULL OR r.dual_audio = $9)
+              AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))
+              AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))
+              AND ($12::TEXT IS NULL OR r.tmdb_id = $12)
+              AND ($13::TEXT IS NULL OR r.tvdb_id = $13)
+              AND ($14::TEXT IS NULL OR r.anilist_id = $14)
+              AND ($15::TEXT IS NULL OR r.mal_id = $15)
+              AND ($16::SMALLINT IS NULL OR r.season = $16)
+              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17)
+              AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))
+              AND ($19::INT IS NULL OR r.title_group_id = $19)
+            ORDER BY r.created_at DESC, r.id DESC
+            LIMIT $20 OFFSET $21
+            "#,
+            status as Option<NzbReleaseStatus>,
+            q,
+            like_pattern,
+            cat_min,
+            cat_max,
+            group,
+            resolution,
+            video_codec,
+            query.dual_audio,
+            language,
+            imdb_id,
+            query.tmdb_id.as_deref(),
+            query.tvdb_id.as_deref(),
+            query.anilist_id.as_deref(),
+            query.mal_id.as_deref(),
+            query.season,
+            query.episode,
+            query.max_age_days,
+            query.title_group_id,
+            limit,
+            offset,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(NzbSearchResponse {
+            total,
+            offset,
+            limit,
+            items,
+        })
+    }
+
+    /// Loads compressed NZB payload, increments `grab_count`, and records download history atomically.
+    pub async fn get_nzb_release_for_download(
+        &self,
+        id: i64,
+        user_id: i32,
+        api_key_id: Option<i64>,
+        source: &str,
+        require_approved: bool,
+    ) -> Result<NzbDownloadPayload> {
+        let mut tx = self.pool.begin().await?;
+        let payload = sqlx::query!(
+            r#"
+            UPDATE nzb_releases
+            SET grab_count = grab_count + 1, updated_at = NOW()
+            WHERE id = $1
+              AND deleted_at IS NULL
+              AND ($2::BOOL = FALSE OR status = 'approved')
+            RETURNING id, release_name, nzb_payload_gz
+            "#,
+            id,
+            require_approved,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::NzbNotFound)?;
+
+        sqlx::query!(
+            r#"
+            INSERT INTO nzb_download_history (nzb_release_id, user_id, api_key_id, source)
+            VALUES ($1, $2, $3, $4)
+            "#,
+            id,
+            user_id,
+            api_key_id,
+            source,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(NzbDownloadPayload {
+            id: payload.id,
+            release_name: payload.release_name,
+            nzb_payload_gz: payload.nzb_payload_gz,
+        })
+    }
+
+    pub async fn update_nzb_release_metadata(
+        &self,
+        id: i64,
+        req: &UpdateNzbReleaseRequest,
+    ) -> Result<NzbReleaseSummary> {
+        let mut tx = self.pool.begin().await?;
+        let updated = sqlx::query_scalar!(
+            r#"
+            UPDATE nzb_releases
+            SET clean_title = COALESCE($2, clean_title),
+                newznab_category_id = COALESCE($3, newznab_category_id),
+                title_group_id = COALESCE($4, title_group_id),
+                edition_group_id = COALESCE($5, edition_group_id),
+                season = COALESCE($6, season),
+                episode = COALESCE($7, episode),
+                absolute_episode = COALESCE($8, absolute_episode),
+                imdb_id = COALESCE($9, imdb_id),
+                tmdb_id = COALESCE($10, tmdb_id),
+                tvdb_id = COALESCE($11, tvdb_id),
+                anilist_id = COALESCE($12, anilist_id),
+                mal_id = COALESCE($13, mal_id),
+                kitsu_id = COALESCE($14, kitsu_id),
+                parse_ambiguous = COALESCE($15, parse_ambiguous),
+                updated_at = NOW()
+            WHERE id = $1 AND deleted_at IS NULL
+            RETURNING id
+            "#,
+            id,
+            req.clean_title,
+            req.newznab_category_id,
+            req.title_group_id,
+            req.edition_group_id,
+            req.season,
+            req.episode,
+            req.absolute_episode,
+            req.imdb_id,
+            req.tmdb_id,
+            req.tvdb_id,
+            req.anilist_id,
+            req.mal_id,
+            req.kitsu_id,
+            req.parse_ambiguous,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::NzbNotFound)?;
+
+        let summary = self
+            .fetch_nzb_summary_tx(&mut tx, updated)
+            .await?
+            .ok_or(Error::NzbNotFound)?;
+        tx.commit().await?;
+        Ok(summary)
+    }
+
+    pub async fn moderate_nzb_release(
+        &self,
+        id: i64,
+        actor_id: i32,
+        new_status: NzbReleaseStatus,
+        reason: Option<&str>,
+    ) -> Result<NzbReleaseSummary> {
+        let mut tx = self.pool.begin().await?;
+        let previous = sqlx::query_scalar!(
+            r#"
+            SELECT status AS "status: NzbReleaseStatus"
+            FROM nzb_releases
+            WHERE id = $1 AND deleted_at IS NULL
+            FOR UPDATE
+            "#,
+            id
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::NzbNotFound)?;
+
+        sqlx::query!(
+            r#"
+            UPDATE nzb_releases
+            SET status = $2, updated_at = NOW()
+            WHERE id = $1
+            "#,
+            id,
+            new_status as NzbReleaseStatus,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query!(
+            r#"
+            INSERT INTO nzb_moderation_events (
+                nzb_release_id, actor_id, action, previous_status, new_status, reason
+            )
+            VALUES ($1, $2, 'status_change', $3, $4, $5)
+            "#,
+            id,
+            actor_id,
+            previous as NzbReleaseStatus,
+            new_status as NzbReleaseStatus,
+            reason,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        let summary = self
+            .fetch_nzb_summary_tx(&mut tx, id)
+            .await?
+            .ok_or(Error::NzbNotFound)?;
+        tx.commit().await?;
+        Ok(summary)
+    }
+
+    pub async fn soft_delete_nzb_release(
+        &self,
+        id: i64,
+        actor_id: i32,
+        reason: Option<&str>,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        let previous = sqlx::query_scalar!(
+            r#"
+            UPDATE nzb_releases
+            SET deleted_at = NOW(), deleted_by_id = $2, updated_at = NOW()
+            WHERE id = $1 AND deleted_at IS NULL
+            RETURNING status AS "status: NzbReleaseStatus"
+            "#,
+            id,
+            actor_id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::NzbNotFound)?;
+
+        sqlx::query!(
+            r#"
+            INSERT INTO nzb_moderation_events (
+                nzb_release_id, actor_id, action, previous_status, reason
+            )
+            VALUES ($1, $2, 'soft_delete', $3, $4)
+            "#,
+            id,
+            actor_id,
+            previous as NzbReleaseStatus,
+            reason,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn list_nzb_upload_history(
+        &self,
+        user_id: i32,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<NzbReleaseSummary>> {
+        let items = sqlx::query_as!(
+            NzbReleaseSummary,
+            r#"
+            SELECT
+                r.id,
+                r.guid::TEXT AS "guid!",
+                r.title_group_id,
+                r.edition_group_id,
+                r.uploaded_by_id,
+                u.username AS "uploaded_by_username!",
+                r.uploaded_as_anonymous,
+                r.status AS "status: NzbReleaseStatus",
+                r.newznab_category_id,
+                r.release_name,
+                r.clean_title,
+                r.release_group,
+                r.poster,
+                r.primary_group,
+                r.password_present,
+                encode(r.binary_sha256, 'hex') AS "binary_sha256_hex!",
+                encode(r.semantic_sha256, 'hex') AS "semantic_sha256_hex!",
+                r.is_semantic_duplicate,
+                r.total_size_bytes,
+                r.file_count,
+                r.segment_count,
+                r.grab_count,
+                r.earliest_posted_at,
+                r.year,
+                r.resolution,
+                r.video_codec,
+                r.bit_depth,
+                r.source,
+                r.dynamic_range,
+                r.audio_codecs,
+                r.dual_audio,
+                r.multi_audio,
+                r.languages,
+                r.subtitle_languages,
+                r.season,
+                r.episode,
+                r.episode_end,
+                r.absolute_episode,
+                r.special_kind,
+                r.is_batch,
+                r.revision,
+                r.proper_or_repack,
+                r.parse_ambiguous,
+                r.imdb_id,
+                r.tmdb_id,
+                r.tvdb_id,
+                r.anilist_id,
+                r.mal_id,
+                r.kitsu_id,
+                r.created_at,
+                r.updated_at
+            FROM nzb_releases r
+            JOIN users u ON u.id = r.uploaded_by_id
+            WHERE r.uploaded_by_id = $1 AND r.deleted_at IS NULL
+            ORDER BY r.created_at DESC
+            LIMIT $2 OFFSET $3
+            "#,
+            user_id,
+            limit.clamp(1, 100),
+            offset.max(0),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(items)
+    }
+
+    pub async fn list_nzb_download_history(
+        &self,
+        user_id: i32,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<NzbDownloadHistoryRow>> {
+        let items = sqlx::query_as!(
+            NzbDownloadHistoryRow,
+            r#"
+            SELECT h.id, h.nzb_release_id, r.release_name, r.newznab_category_id,
+                   h.source, h.downloaded_at
+            FROM nzb_download_history h
+            JOIN nzb_releases r ON r.id = h.nzb_release_id
+            WHERE h.user_id = $1
+            ORDER BY h.downloaded_at DESC
+            LIMIT $2 OFFSET $3
+            "#,
+            user_id,
+            limit.clamp(1, 100),
+            offset.max(0),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(items)
+    }
+
+    pub async fn get_nzb_stats(&self) -> Result<NzbStatsResponse> {
+        let row = sqlx::query!(
+            r#"
+            SELECT
+                COUNT(*)::BIGINT AS "total_releases!",
+                COUNT(*) FILTER (WHERE status = 'approved')::BIGINT AS "approved_releases!",
+                COUNT(*) FILTER (WHERE status = 'pending')::BIGINT AS "pending_releases!",
+                COUNT(*) FILTER (WHERE newznab_category_id = 5070)::BIGINT AS "anime_releases!",
+                COALESCE(SUM(grab_count), 0)::BIGINT AS "total_grabs!",
+                COALESCE(SUM(total_size_bytes), 0)::BIGINT AS "total_indexed_bytes!",
+                COALESCE(SUM(file_count), 0)::BIGINT AS "total_files!",
+                COALESCE(SUM(segment_count), 0)::BIGINT AS "total_segments!"
+            FROM nzb_releases
+            WHERE deleted_at IS NULL
+            "#
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(NzbStatsResponse {
+            total_releases: row.total_releases,
+            approved_releases: row.approved_releases,
+            pending_releases: row.pending_releases,
+            anime_releases: row.anime_releases,
+            total_grabs: row.total_grabs,
+            total_indexed_bytes: row.total_indexed_bytes,
+            total_files: row.total_files,
+            total_segments: row.total_segments,
+        })
+    }
+
+    pub async fn create_nzb_import_job(
+        &self,
+        created_by_id: i32,
+        total_items: i32,
+    ) -> Result<NzbImportJobRow> {
+        let job = sqlx::query_as!(
+            NzbImportJobRow,
+            r#"
+            INSERT INTO nzb_import_jobs (created_by_id, status, total_items)
+            VALUES ($1, 'running', $2)
+            RETURNING id, created_by_id, status AS "status: NzbImportJobStatus",
+                      total_items, succeeded_items, duplicate_items, failed_items,
+                      errors AS "errors: sqlx::types::Json<Value>", created_at, finished_at
+            "#,
+            created_by_id,
+            total_items,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(job)
+    }
+
+    pub async fn finish_nzb_import_job(
+        &self,
+        job_id: i64,
+        status: NzbImportJobStatus,
+        succeeded_items: i32,
+        duplicate_items: i32,
+        failed_items: i32,
+        errors: &Value,
+    ) -> Result<NzbImportJobRow> {
+        let job = sqlx::query_as!(
+            NzbImportJobRow,
+            r#"
+            UPDATE nzb_import_jobs
+            SET status = $2,
+                succeeded_items = $3,
+                duplicate_items = $4,
+                failed_items = $5,
+                errors = $6,
+                finished_at = NOW()
+            WHERE id = $1
+            RETURNING id, created_by_id, status AS "status: NzbImportJobStatus",
+                      total_items, succeeded_items, duplicate_items, failed_items,
+                      errors AS "errors: sqlx::types::Json<Value>", created_at, finished_at
+            "#,
+            job_id,
+            status as NzbImportJobStatus,
+            succeeded_items,
+            duplicate_items,
+            failed_items,
+            errors,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(job)
+    }
+
+    pub async fn get_nzb_import_job(
+        &self,
+        job_id: i64,
+        user_id: i32,
+        is_moderator: bool,
+    ) -> Result<NzbImportJobRow> {
+        let job = sqlx::query_as!(
+            NzbImportJobRow,
+            r#"
+            SELECT id, created_by_id, status AS "status: NzbImportJobStatus",
+                   total_items, succeeded_items, duplicate_items, failed_items,
+                   errors AS "errors: sqlx::types::Json<Value>", created_at, finished_at
+            FROM nzb_import_jobs
+            WHERE id = $1 AND ($3::BOOL = TRUE OR created_by_id = $2)
+            "#,
+            job_id,
+            user_id,
+            is_moderator,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(Error::NzbNotFound)?;
+        Ok(job)
+    }
+
+    pub async fn list_nzb_integrations(&self) -> Result<Vec<NzbIntegrationRow>> {
+        let rows = sqlx::query_as!(
+            NzbIntegrationRow,
+            r#"
+            SELECT id, slug, display_name, kind, base_url, enabled, allow_private_lan,
+                   timeout_seconds, max_retries, secret_env_key,
+                   options AS "options: sqlx::types::Json<Value>",
+                   last_health_status, last_health_error, last_health_checked_at,
+                   created_at, updated_at
+            FROM nzb_integrations
+            ORDER BY slug ASC
+            "#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn get_nzb_integration(&self, id: i64) -> Result<NzbIntegrationRow> {
+        sqlx::query_as!(
+            NzbIntegrationRow,
+            r#"
+            SELECT id, slug, display_name, kind, base_url, enabled, allow_private_lan,
+                   timeout_seconds, max_retries, secret_env_key,
+                   options AS "options: sqlx::types::Json<Value>",
+                   last_health_status, last_health_error, last_health_checked_at,
+                   created_at, updated_at
+            FROM nzb_integrations
+            WHERE id = $1
+            "#,
+            id
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(Error::NzbNotFound)
+    }
+
+    pub async fn upsert_nzb_integration(
+        &self,
+        req: &UpsertNzbIntegrationRequest,
+        actor_id: i32,
+    ) -> Result<NzbIntegrationRow> {
+        let options = if req.options.is_null() {
+            serde_json::json!({})
+        } else {
+            req.options.clone()
+        };
+        let row = sqlx::query_as!(
+            NzbIntegrationRow,
+            r#"
+            INSERT INTO nzb_integrations (
+                slug, display_name, kind, base_url, enabled, allow_private_lan,
+                timeout_seconds, max_retries, secret_env_key, options, created_by_id
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            ON CONFLICT (slug) DO UPDATE SET
+                display_name = EXCLUDED.display_name,
+                kind = EXCLUDED.kind,
+                base_url = EXCLUDED.base_url,
+                enabled = EXCLUDED.enabled,
+                allow_private_lan = EXCLUDED.allow_private_lan,
+                timeout_seconds = EXCLUDED.timeout_seconds,
+                max_retries = EXCLUDED.max_retries,
+                secret_env_key = EXCLUDED.secret_env_key,
+                options = EXCLUDED.options,
+                updated_at = NOW()
+            RETURNING id, slug, display_name, kind, base_url, enabled, allow_private_lan,
+                      timeout_seconds, max_retries, secret_env_key,
+                      options AS "options: sqlx::types::Json<Value>",
+                      last_health_status, last_health_error, last_health_checked_at,
+                      created_at, updated_at
+            "#,
+            req.slug.trim(),
+            req.display_name.trim(),
+            req.kind.trim(),
+            req.base_url.trim(),
+            req.enabled,
+            req.allow_private_lan,
+            req.timeout_seconds.clamp(1, 120),
+            req.max_retries.clamp(0, 5),
+            req.secret_env_key.as_deref(),
+            &options,
+            actor_id,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row)
+    }
+
+    pub async fn delete_nzb_integration(&self, id: i64) -> Result<()> {
+        let affected = sqlx::query!(r#"DELETE FROM nzb_integrations WHERE id = $1"#, id)
+            .execute(&self.pool)
+            .await?
+            .rows_affected();
+        if affected == 0 {
+            return Err(Error::NzbNotFound);
+        }
+        Ok(())
+    }
+
+    pub async fn record_nzb_integration_health(
+        &self,
+        id: i64,
+        status: &str,
+        error_message: Option<&str>,
+        http_status: Option<i16>,
+        duration_ms: i32,
+    ) -> Result<()> {
+        let succeeded = status == "healthy";
+        let now = Utc::now();
+        sqlx::query!(
+            r#"
+            UPDATE nzb_integrations
+            SET last_health_status = $2,
+                last_health_error = $3,
+                last_health_checked_at = $4,
+                updated_at = NOW()
+            WHERE id = $1
+            "#,
+            id,
+            status,
+            error_message,
+            now,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query!(
+            r#"
+            INSERT INTO nzb_integration_events (
+                integration_id, event_type, succeeded, http_status, duration_ms, error_message
+            )
+            VALUES ($1, 'health_check', $2, $3, $4, $5)
+            "#,
+            id,
+            succeeded,
+            http_status,
+            duration_ms,
+            error_message,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn record_nzb_integration_event(
+        &self,
+        id: i64,
+        event_type: &str,
+        succeeded: bool,
+        duration_ms: i32,
+        error_message: Option<&str>,
+    ) -> Result<()> {
+        sqlx::query!(
+            r#"
+            INSERT INTO nzb_integration_events (
+                integration_id, event_type, succeeded, duration_ms, error_message
+            )
+            VALUES ($1, $2, $3, $4, $5)
+            "#,
+            id,
+            event_type,
+            succeeded,
+            duration_ms,
+            error_message,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+}

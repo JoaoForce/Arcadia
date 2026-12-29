@@ -113,6 +113,8 @@ const SCOPE_OF_PATH_PREFIX: &[(&str, APIKeyScope)] = &[
     // wiki
     ("/api/search/wiki", APIKeyScope::Wiki),
     ("/api/wiki", APIKeyScope::Wiki),
+    // nzb
+    ("/api/nzb", APIKeyScope::Nzb),
 ];
 
 /// Individual endpoints that every API key can reach, whatever its scopes are. Both the
@@ -273,6 +275,7 @@ mod tests {
         APIKeyScope::Requests,
         APIKeyScope::Forum,
         APIKeyScope::Wiki,
+        APIKeyScope::Nzb,
     ];
 
     #[test]

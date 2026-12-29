@@ -55,6 +55,7 @@ mod test_mass_conversation;
 mod test_mentions;
 mod test_migrations;
 mod test_notifications;
+mod test_nzb;
 mod test_oauth_flow;
 mod test_page_size_cap;
 mod test_paranoia_settings;

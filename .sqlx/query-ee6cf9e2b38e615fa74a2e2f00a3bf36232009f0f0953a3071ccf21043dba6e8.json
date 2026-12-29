@@ -138,7 +138,11 @@
                       "manage_unfilled_requests",
                       "rate_title_groups",
                       "delete_title_group_rating",
-                      "view_foreign_hit_and_runs"
+                      "view_foreign_hit_and_runs",
+                      "upload_nzb",
+                      "download_nzb",
+                      "moderate_nzb",
+                      "manage_nzb_integrations"
                     ]
                   }
                 }

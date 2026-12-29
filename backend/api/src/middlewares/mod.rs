@@ -6,6 +6,7 @@ pub mod api_key_scopes;
 pub mod auth_middleware;
 pub mod page_size_cap;
 pub mod rate_limit;
+pub mod redact_span;
 pub mod side_effects;
 
 /// The methods the settings and the rate limiting rules can name. Any other method (HEAD,

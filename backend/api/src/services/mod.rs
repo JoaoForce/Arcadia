@@ -9,5 +9,6 @@ pub mod image_host_service;
 pub mod image_service;
 pub mod ip_check;
 pub mod irc_service;
+pub mod nzb_integrations;
 pub mod oauth;
 pub mod public_rating_service;

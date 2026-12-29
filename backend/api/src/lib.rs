@@ -15,6 +15,7 @@ use crate::{
         home_cache_service::HomePageCache,
         image_host_service::{ImageHost, configured_image_host},
         image_service::validate_image_url,
+        nzb_integrations::CircuitBreakerRegistry,
         oauth::{AuthorizationCode, ExpiringTokens},
     },
 };
@@ -56,6 +57,8 @@ pub struct Arcadia {
     pub config: Config,
     /// Rate limiting policy compiled from the configuration. `None` disables rate limiting.
     pub rate_limit_policy: Option<Arc<RateLimitPolicy>>,
+    /// Shared circuit breaker state across requests for outbound NZB integrations.
+    pub integration_breakers: CircuitBreakerRegistry,
 }
 
 impl Deref for Arcadia {
@@ -133,6 +136,7 @@ impl Arcadia {
             image_host: configured_image_host(&config),
             config,
             rate_limit_policy,
+            integration_breakers: CircuitBreakerRegistry::default(),
         })
     }
 

@@ -1,0 +1,150 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, created_by_id, status AS \"status: NzbImportJobStatus\",\n                   total_items, succeeded_items, duplicate_items, failed_items,\n                   errors AS \"errors: sqlx::types::Json<Value>\", created_at, finished_at\n            FROM nzb_import_jobs\n            WHERE id = $1 AND ($3::BOOL = TRUE OR created_by_id = $2)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_by_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "created_by_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "status: NzbImportJobStatus",
+        "type_info": {
+          "Custom": {
+            "name": "nzb_import_job_status_enum",
+            "kind": {
+              "Enum": [
+                "queued",
+                "running",
+                "completed",
+                "failed"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "total_items",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "total_items"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "succeeded_items",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "succeeded_items"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "duplicate_items",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "duplicate_items"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "failed_items",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "failed_items"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "errors: sqlx::types::Json<Value>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "errors"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "finished_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_import_jobs",
+            "name": "finished_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "1ca3be201d99e5aa5028432b90680418535045b2be990a2454bf629719e50751"
+}

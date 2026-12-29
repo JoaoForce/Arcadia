@@ -187,6 +187,10 @@ pub enum UserPermission {
     ManageUnfilledRequests,
     RateTitleGroups,
     DeleteTitleGroupRating,
+    UploadNzb,
+    DownloadNzb,
+    ModerateNzb,
+    ManageNzbIntegrations,
 }
 
 impl From<UserPermission> for arcadia_common::error::Error {
@@ -546,6 +550,7 @@ pub enum APIKeyScope {
     Requests,
     Forum,
     Wiki,
+    Nzb,
 }
 
 #[derive(Debug, Serialize, Deserialize, FromRow, ToSchema)]

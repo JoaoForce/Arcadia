@@ -1,0 +1,343 @@
+use crate::common::{
+    TestUser, auth_header, call_and_read_body_json, call_and_read_body_json_with_status,
+    create_test_app_and_login,
+};
+use actix_http::Request;
+use actix_multipart_rfc7578::client::multipart;
+use actix_web::{
+    Error,
+    body::to_bytes,
+    dev::{Service, ServiceResponse},
+    http::{StatusCode, header},
+    test,
+};
+use arcadia_common::nzb::compress_nzb_gzip;
+use arcadia_storage::{
+    connection_pool::ConnectionPool,
+    models::{
+        nzb::{
+            ModerateNzbReleaseRequest, NzbReleaseDetail, NzbReleaseStatus, NzbReleaseSummary,
+            NzbSearchResponse, UpsertNzbIntegrationRequest,
+        },
+        user::{APIKeyScope, CreatedAPIKey, UserCreatedAPIKey, UserPermission},
+    },
+};
+use sqlx::PgPool;
+use std::io::Cursor;
+use std::sync::Arc;
+
+const SAMPLE_NZB: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">
+<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+  <head>
+    <meta type="title">[SubsPlease] Sousou no Frieren - 12 (1080p) [DEADBEEF]</meta>
+    <meta type="category">TV &gt; Anime</meta>
+  </head>
+  <file poster="sulmar@example.invalid" date="1735400000" subject='[SubsPlease] Sousou no Frieren - 12 "frieren_12.mkv" yEnc (1/2)'>
+    <groups>
+      <group>alt.binaries.multimedia.anime</group>
+    </groups>
+    <segments>
+      <segment bytes="1024000" number="1">sulmar-001@example.invalid</segment>
+      <segment bytes="512000" number="2">sulmar-002@example.invalid</segment>
+    </segments>
+  </file>
+</nzb>"#;
+
+async fn grant_nzb_permissions_by_token(pool: &PgPool) {
+    sqlx::query!(
+        r#"
+        UPDATE users
+        SET permissions = array_cat(
+            permissions,
+            ARRAY['upload_nzb', 'download_nzb', 'moderate_nzb', 'manage_nzb_integrations']::user_permissions_enum[]
+        )
+        "#
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn upload_nzb_request<S>(
+    service: &S,
+    token: &str,
+    filename: &str,
+    bytes: Vec<u8>,
+    category_id: &str,
+) -> ServiceResponse
+where
+    S: Service<Request, Response = ServiceResponse, Error = Error>,
+{
+    let mut form = multipart::Form::default();
+    form.add_reader_file("nzb_file", Cursor::new(bytes), filename);
+    form.add_text("category_id", category_id);
+    form.add_text("tmdb_id", "209867");
+    let req = test::TestRequest::post()
+        .uri("/api/nzb")
+        .insert_header(auth_header(token))
+        .insert_header((header::CONTENT_TYPE, form.content_type()))
+        .set_payload(to_bytes(multipart::Body::from(form)).await.unwrap())
+        .to_request();
+    test::call_service(service, req).await
+}
+
+#[sqlx::test(fixtures("with_test_users"))]
+async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
+    let raw_pool = pool.clone();
+    let pool = Arc::new(ConnectionPool::with_pg_pool(pool));
+    let (service, user) = create_test_app_and_login(pool, TestUser::Standard).await;
+    grant_nzb_permissions_by_token(&raw_pool).await;
+
+    // 1. Upload plain NZB -> 201 Created
+    let res = upload_nzb_request(
+        &service,
+        &user.token,
+        "frieren_12.nzb",
+        SAMPLE_NZB.as_bytes().to_vec(),
+        "5070",
+    )
+    .await;
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let body = to_bytes(res.into_body()).await.unwrap();
+    let env: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let created: NzbReleaseSummary = serde_json::from_value(env["data"].clone()).unwrap();
+    assert_eq!(created.newznab_category_id, 5070);
+    assert_eq!(created.file_count, 1);
+    assert_eq!(created.segment_count, 2);
+    assert!(!created.is_semantic_duplicate);
+
+    // 2. Duplicate binary NZB -> 409 Conflict
+    let dup_res = upload_nzb_request(
+        &service,
+        &user.token,
+        "frieren_12_dup.nzb",
+        SAMPLE_NZB.as_bytes().to_vec(),
+        "5070",
+    )
+    .await;
+    assert_eq!(dup_res.status(), StatusCode::CONFLICT);
+
+    // 3. Semantic duplicate (reordered segments + gzipped) -> 201 with is_semantic_duplicate == true
+    let reordered = SAMPLE_NZB
+        .replace("12 (1080p)", "12 REPACK (1080p)")
+        .replace(
+            "<segment bytes=\"1024000\" number=\"1\">sulmar-001@example.invalid</segment>\n      <segment bytes=\"512000\" number=\"2\">sulmar-002@example.invalid</segment>",
+            "<segment bytes=\"512000\" number=\"2\">sulmar-002@example.invalid</segment>\n      <segment bytes=\"1024000\" number=\"1\">sulmar-001@example.invalid</segment>",
+        );
+    let gz = compress_nzb_gzip(reordered.as_bytes()).unwrap();
+    let sem_res = upload_nzb_request(&service, &user.token, "frieren_12.nzb.gz", gz, "5070").await;
+    assert_eq!(sem_res.status(), StatusCode::CREATED);
+    let sem_body = to_bytes(sem_res.into_body()).await.unwrap();
+    let sem_env: serde_json::Value = serde_json::from_slice(&sem_body).unwrap();
+    let sem_created: NzbReleaseSummary = serde_json::from_value(sem_env["data"].clone()).unwrap();
+    assert!(sem_created.is_semantic_duplicate);
+
+    // 4. FTS + pg_trgm search filtered by anime category 5070
+    let search_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb?q=Frieren&category_id=5070")
+        .to_request();
+    let search_res: NzbSearchResponse = call_and_read_body_json(&service, search_req).await;
+    assert_eq!(search_res.total, 2);
+
+    // 5. Detail & Download increments grab_count and records download history
+    let detail_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}", created.id))
+        .to_request();
+    let detail: NzbReleaseDetail = call_and_read_body_json(&service, detail_req).await;
+    assert_eq!(detail.files.len(), 1);
+
+    let dl_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}/download", created.id))
+        .to_request();
+    let dl_res = test::call_service(&service, dl_req).await;
+    assert_eq!(dl_res.status(), StatusCode::OK);
+    assert_eq!(
+        dl_res
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .unwrap()
+            .to_str()
+            .unwrap(),
+        "application/x-nzb"
+    );
+    let dl_bytes = to_bytes(dl_res.into_body()).await.unwrap();
+    assert!(
+        std::str::from_utf8(&dl_bytes)
+            .unwrap()
+            .contains("sulmar-001@example.invalid")
+    );
+
+    let history_count: i64 = sqlx::query_scalar!(
+        "SELECT COUNT(*)::BIGINT AS \"cnt!\" FROM nzb_download_history WHERE nzb_release_id = $1",
+        created.id
+    )
+    .fetch_one(&raw_pool)
+    .await
+    .unwrap();
+    assert_eq!(history_count, 1);
+
+    // 6. Newznab API tests
+    let caps_req = test::TestRequest::get()
+        .uri("/api/newznab?t=caps")
+        .to_request();
+    let caps_res = test::call_service(&service, caps_req).await;
+    assert_eq!(caps_res.status(), StatusCode::OK);
+    let caps_xml =
+        String::from_utf8(to_bytes(caps_res.into_body()).await.unwrap().to_vec()).unwrap();
+    assert!(caps_xml.contains(r#"id="5070" name="Anime""#));
+
+    let bad_key_req = test::TestRequest::get()
+        .uri("/api/newznab?t=search&apikey=invalid_key")
+        .to_request();
+    let bad_key_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, bad_key_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(bad_key_xml.contains(r#"code="100""#));
+
+    let key_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/users/api-keys")
+        .set_json(UserCreatedAPIKey {
+            name: "sulmar_newznab".into(),
+            scopes: vec![APIKeyScope::Nzb],
+        })
+        .to_request();
+    let api_key: CreatedAPIKey =
+        call_and_read_body_json_with_status(&service, key_req, StatusCode::CREATED).await;
+
+    let tv_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=tvsearch&apikey={}&tmdbid=209867",
+            api_key.value
+        ))
+        .to_request();
+    let tv_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, tv_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(tv_xml.contains("<rss version=\"2.0\""));
+    assert!(tv_xml.contains("Frieren"));
+    assert!(tv_xml.contains(r#"name="category" value="5070""#));
+
+    let get_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=get&id={}&apikey={}",
+            created.id, api_key.value
+        ))
+        .to_request();
+    let get_res = test::call_service(&service, get_req).await;
+    assert_eq!(get_res.status(), StatusCode::OK);
+
+    let unknown_fn_req = test::TestRequest::get()
+        .uri(&format!("/api/newznab?t=bogus&apikey={}", api_key.value))
+        .to_request();
+    let unknown_fn_xml = String::from_utf8(
+        to_bytes(
+            test::call_service(&service, unknown_fn_req)
+                .await
+                .into_body(),
+        )
+        .await
+        .unwrap()
+        .to_vec(),
+    )
+    .unwrap();
+    assert!(unknown_fn_xml.contains(r#"code="202""#));
+
+    let missing_item_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=get&id=999999&apikey={}",
+            api_key.value
+        ))
+        .to_request();
+    let missing_item_xml = String::from_utf8(
+        to_bytes(
+            test::call_service(&service, missing_item_req)
+                .await
+                .into_body(),
+        )
+        .await
+        .unwrap()
+        .to_vec(),
+    )
+    .unwrap();
+    assert!(missing_item_xml.contains(r#"code="300""#));
+
+    // 7. Moderation & soft delete
+    let mod_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}/moderation", created.id))
+        .set_json(ModerateNzbReleaseRequest {
+            status: NzbReleaseStatus::FlaggedDuplicate,
+            reason: Some("reviewed by Sulmar".into()),
+        })
+        .to_request();
+    let moderated: NzbReleaseSummary = call_and_read_body_json(&service, mod_req).await;
+    assert_eq!(moderated.status, NzbReleaseStatus::FlaggedDuplicate);
+
+    let del_req = test::TestRequest::delete()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}", created.id))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, del_req).await.status(),
+        StatusCode::NO_CONTENT
+    );
+
+    // 8. Integration SSRF & excluded kind rejection
+    let ssrf_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/integrations")
+        .set_json(UpsertNzbIntegrationRequest {
+            slug: "bad-meta".into(),
+            display_name: "Meta".into(),
+            kind: "webhook".into(),
+            base_url: "http://169.254.169.254/latest/meta-data/".into(),
+            enabled: true,
+            allow_private_lan: true,
+            timeout_seconds: 5,
+            max_retries: 0,
+            secret_env_key: None,
+            options: serde_json::json!({}),
+        })
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, ssrf_req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    let excluded_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/integrations")
+        .set_json(UpsertNzbIntegrationRequest {
+            slug: "nope-tg".into(),
+            display_name: "Nope".into(),
+            kind: "telegram".into(),
+            base_url: "https://example.invalid".into(),
+            enabled: false,
+            allow_private_lan: false,
+            timeout_seconds: 5,
+            max_retries: 0,
+            secret_env_key: None,
+            options: serde_json::json!({}),
+        })
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, excluded_req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // ensure compiler keeps UserPermission referenced
+    let _ = UserPermission::UploadNzb;
+}

@@ -1,0 +1,289 @@
+use std::{
+    collections::HashMap,
+    net::SocketAddr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use parking_lot::Mutex;
+use reqwest::redirect::Policy;
+use serde::Serialize;
+
+use super::ssrf::validate_outbound_url;
+
+/// Result of calling an external integration health check or push endpoint.
+#[derive(Debug, Clone, Serialize)]
+pub struct IntegrationCheckResult {
+    pub status: String,
+    pub http_status: Option<u16>,
+    pub duration_ms: u64,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct CircuitState {
+    consecutive_failures: u32,
+    open_until: Option<Instant>,
+}
+
+/// Lightweight per-integration circuit breaker to isolate failing external services.
+#[derive(Clone, Default)]
+pub struct CircuitBreakerRegistry {
+    states: Arc<Mutex<HashMap<i64, CircuitState>>>,
+}
+
+const FAILURE_THRESHOLD: u32 = 3;
+const COOLDOWN: Duration = Duration::from_secs(60);
+
+impl CircuitBreakerRegistry {
+    pub fn is_open(&self, integration_id: i64) -> bool {
+        let guard = self.states.lock();
+        guard
+            .get(&integration_id)
+            .and_then(|s| s.open_until)
+            .is_some_and(|until| until > Instant::now())
+    }
+
+    pub fn record_success(&self, integration_id: i64) {
+        self.states.lock().remove(&integration_id);
+    }
+
+    pub fn record_failure(&self, integration_id: i64) {
+        let mut guard = self.states.lock();
+        let entry = guard.entry(integration_id).or_insert(CircuitState {
+            consecutive_failures: 0,
+            open_until: None,
+        });
+        entry.consecutive_failures = entry.consecutive_failures.saturating_add(1);
+        if entry.consecutive_failures >= FAILURE_THRESHOLD {
+            entry.open_until = Some(Instant::now() + COOLDOWN);
+        }
+    }
+}
+
+/// Supported integration kinds (hard-excludes Telegram, Discord, and n8n).
+pub fn is_supported_integration_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "sabnzbd" | "infinidysk" | "ether" | "aiostreams" | "nuvio" | "webhook"
+    )
+}
+
+pub struct HealthCheckTarget<'a> {
+    pub integration_id: i64,
+    pub kind: &'a str,
+    pub base_url: &'a str,
+    pub allow_private_lan: bool,
+    pub timeout_seconds: u64,
+    pub max_retries: u8,
+    pub secret_env_key: Option<&'a str>,
+}
+
+pub struct PushNzbTarget<'a> {
+    pub integration_id: i64,
+    pub base_url: &'a str,
+    pub allow_private_lan: bool,
+    pub timeout_seconds: u64,
+    pub secret_env_key: Option<&'a str>,
+    pub filename: &'a str,
+}
+
+pub fn build_ssrf_safe_client(
+    timeout_seconds: u64,
+    pinned_resolve: Option<(&str, SocketAddr)>,
+) -> Result<reqwest::Client, reqwest::Error> {
+    let mut builder = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(timeout_seconds.clamp(1, 120)))
+        .connect_timeout(Duration::from_secs(5));
+    if let Some((host, addr)) = pinned_resolve {
+        builder = builder.resolve(host, addr);
+    }
+    builder.build()
+}
+
+/// Performs an SSRF-guarded health check with DNS pinning, bounded retries, and exponential backoff.
+///
+/// - For `sabnzbd` / `infinidysk`: probes `/api?mode=version&output=json` (adding `apikey` if env var exists).
+/// - For `ether` / `aiostreams` / `nuvio` / `webhook`: probes the configured base URL via HTTP GET.
+pub async fn check_integration_health(
+    target: &HealthCheckTarget<'_>,
+    breaker: &CircuitBreakerRegistry,
+) -> IntegrationCheckResult {
+    if breaker.is_open(target.integration_id) {
+        return IntegrationCheckResult {
+            status: "circuit_open".to_owned(),
+            http_status: None,
+            duration_ms: 0,
+            error: Some("circuit breaker is open after consecutive failures".to_owned()),
+        };
+    }
+
+    let (mut url, pinned) =
+        match validate_outbound_url(target.base_url, target.allow_private_lan).await {
+            Ok(res) => res,
+            Err(reason) => {
+                breaker.record_failure(target.integration_id);
+                return IntegrationCheckResult {
+                    status: "blocked_ssrf".to_owned(),
+                    http_status: None,
+                    duration_ms: 0,
+                    error: Some(reason),
+                };
+            }
+        };
+
+    if matches!(target.kind, "sabnzbd" | "infinidysk") {
+        url.set_path("/api");
+        let mut pairs = url.query_pairs_mut();
+        pairs.append_pair("mode", "version");
+        pairs.append_pair("output", "json");
+        if let Some(env_key) = target.secret_env_key
+            && let Ok(secret) = std::env::var(env_key)
+            && !secret.trim().is_empty()
+        {
+            pairs.append_pair("apikey", secret.trim());
+        }
+    }
+
+    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
+    let client = match build_ssrf_safe_client(target.timeout_seconds, pinned_ref) {
+        Ok(c) => c,
+        Err(err) => {
+            return IntegrationCheckResult {
+                status: "error".to_owned(),
+                http_status: None,
+                duration_ms: 0,
+                error: Some(format!("failed to build HTTP client: {err}")),
+            };
+        }
+    };
+
+    let start = Instant::now();
+    let attempts = usize::from(target.max_retries.min(5)).saturating_add(1);
+    let mut last_error: Option<String> = None;
+    let mut last_status: Option<u16> = None;
+
+    for attempt in 0..attempts {
+        match client.get(url.clone()).send().await {
+            Ok(resp) => {
+                let code = resp.status().as_u16();
+                last_status = Some(code);
+                if resp.status().is_success() {
+                    breaker.record_success(target.integration_id);
+                    return IntegrationCheckResult {
+                        status: "healthy".to_owned(),
+                        http_status: Some(code),
+                        duration_ms: start.elapsed().as_millis() as u64,
+                        error: None,
+                    };
+                }
+                last_error = Some(format!("HTTP {code}"));
+                // Do not retry 4xx client errors (except 429).
+                if resp.status().is_client_error() && code != 429 {
+                    break;
+                }
+            }
+            Err(err) => {
+                // Never leak query string secrets in reqwest error text.
+                last_error = Some(err.without_url().to_string());
+            }
+        }
+        if attempt + 1 < attempts {
+            let backoff_ms = 200u64.saturating_mul(1u64 << attempt.min(4));
+            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+        }
+    }
+
+    breaker.record_failure(target.integration_id);
+    IntegrationCheckResult {
+        status: "unhealthy".to_owned(),
+        http_status: last_status,
+        duration_ms: start.elapsed().as_millis() as u64,
+        error: last_error,
+    }
+}
+
+/// Sends an `.nzb` payload to a SABnzbd-compatible client (SABnzbd or InfiniDysk) with DNS pinning.
+pub async fn push_nzb_to_sabnzbd(
+    target: &PushNzbTarget<'_>,
+    nzb_xml: Vec<u8>,
+    breaker: &CircuitBreakerRegistry,
+) -> Result<String, String> {
+    if breaker.is_open(target.integration_id) {
+        return Err("circuit breaker is open after consecutive failures".to_owned());
+    }
+    let (mut url, pinned) = validate_outbound_url(target.base_url, target.allow_private_lan)
+        .await
+        .inspect_err(|_| breaker.record_failure(target.integration_id))?;
+    url.set_path("/api");
+    let api_key = target
+        .secret_env_key
+        .and_then(|k| std::env::var(k).ok())
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+
+    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
+    let client = build_ssrf_safe_client(target.timeout_seconds, pinned_ref)
+        .map_err(|e| format!("client error: {e}"))?;
+
+    let part = reqwest::multipart::Part::bytes(nzb_xml)
+        .file_name(target.filename.to_owned())
+        .mime_str("application/x-nzb")
+        .map_err(|e| format!("mime error: {e}"))?;
+    let mut form = reqwest::multipart::Form::new()
+        .text("mode", "addfile")
+        .text("output", "json")
+        .part("name", part);
+    if let Some(key) = api_key {
+        form = form.text("apikey", key);
+    }
+
+    let resp = client
+        .post(url)
+        .multipart(form)
+        .send()
+        .await
+        .map_err(|e| format!("request failed: {}", e.without_url()))
+        .inspect_err(|_| breaker.record_failure(target.integration_id))?;
+    if !resp.status().is_success() {
+        breaker.record_failure(target.integration_id);
+        return Err(format!("upstream returned HTTP {}", resp.status().as_u16()));
+    }
+    breaker.record_success(target.integration_id);
+    resp.text()
+        .await
+        .map_err(|e| format!("failed to read response: {}", e.without_url()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn circuit_breaker_opens_after_three_failures_and_resets() {
+        let registry = CircuitBreakerRegistry::default();
+        assert!(!registry.is_open(42));
+        registry.record_failure(42);
+        registry.record_failure(42);
+        assert!(!registry.is_open(42));
+        registry.record_failure(42);
+        assert!(registry.is_open(42));
+        registry.record_success(42);
+        assert!(!registry.is_open(42));
+    }
+
+    #[test]
+    fn rejects_excluded_integration_kinds() {
+        assert!(is_supported_integration_kind("sabnzbd"));
+        assert!(is_supported_integration_kind("infinidysk"));
+        assert!(is_supported_integration_kind("ether"));
+        assert!(is_supported_integration_kind("aiostreams"));
+        assert!(is_supported_integration_kind("nuvio"));
+        assert!(is_supported_integration_kind("webhook"));
+        assert!(!is_supported_integration_kind("telegram"));
+        assert!(!is_supported_integration_kind("discord"));
+        assert!(!is_supported_integration_kind("n8n"));
+    }
+}

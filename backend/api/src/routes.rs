@@ -17,6 +17,12 @@ pub fn init(cfg: &mut web::ServiceConfig) {
             .wrap(actix_web::middleware::from_fn(rate_limit_middleware))
             .configure(oauth::config),
     );
+    // registered before /api so Newznab clients authenticate with ?apikey=... and receive raw XML
+    cfg.service(
+        scope("/api/newznab")
+            .wrap(actix_web::middleware::from_fn(rate_limit_middleware))
+            .configure(newznab::config),
+    );
     cfg.service(
         web::scope("/api")
             .wrap(actix_web::middleware::from_fn(rate_limit_middleware))
@@ -36,6 +42,7 @@ pub fn init(cfg: &mut web::ServiceConfig) {
             .service(scope("/edition-groups").configure(edition_groups::config))
             .service(scope("/emojis").configure(emojis::config))
             .service(scope("/search").configure(search::config))
+            .service(scope("/nzb").configure(nzb::config))
             .service(scope("/torrents").configure(torrents::config))
             .service(scope("/torrent-requests").configure(torrent_requests::config))
             .service(scope("/unauthorized-access").configure(unauthorized_access::config))

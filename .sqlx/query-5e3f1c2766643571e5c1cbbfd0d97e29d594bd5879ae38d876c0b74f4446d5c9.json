@@ -74,7 +74,8 @@
                       "torrents",
                       "requests",
                       "forum",
-                      "wiki"
+                      "wiki",
+                      "nzb"
                     ]
                   }
                 }
@@ -108,7 +109,8 @@
                       "torrents",
                       "requests",
                       "forum",
-                      "wiki"
+                      "wiki",
+                      "nzb"
                     ]
                   }
                 }
