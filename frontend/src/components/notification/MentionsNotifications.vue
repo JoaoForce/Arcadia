@@ -11,7 +11,7 @@
           <RouterLink :to="mentionLink(slotProps.data)">{{ slotProps.data.parent_name }}</RouterLink>
         </div>
         <div class="md:hidden muted">
-          <UsernameEnriched :user="slotProps.data.mentioned_by" /> Â·
+          <UsernameEnriched :user="slotProps.data.mentioned_by" /> ·
           <time :datetime="slotProps.data.created_at" :title="formatDate(slotProps.data.created_at)">{{ relativeTime(slotProps.data.created_at) }}</time>
         </div>
       </template>
