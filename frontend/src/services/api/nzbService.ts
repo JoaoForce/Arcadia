@@ -7,6 +7,8 @@ export interface NzbReleaseSummary {
   guid: string
   title_group_id: number | null
   edition_group_id: number | null
+  title_group_name?: string | null
+  cover_url?: string | null
   uploaded_by_id: number
   uploaded_by_username: string
   uploaded_as_anonymous: boolean
@@ -98,6 +100,8 @@ export interface NzbReleaseDetail {
 export interface UpdateNzbReleaseRequest {
   clean_title?: string | null
   newznab_category_id?: number | null
+  title_group_id?: number | null
+  edition_group_id?: number | null
   season?: number | null
   episode?: number | null
   absolute_episode?: number | null
@@ -177,6 +181,8 @@ export interface NzbSearchQuery {
   episode?: number
   status?: NzbReleaseStatus
   max_age_days?: number
+  title_group_id?: number
+  title_group_ids?: string
   offset?: number
   limit?: number
 }

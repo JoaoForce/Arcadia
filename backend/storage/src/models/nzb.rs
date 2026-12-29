@@ -30,6 +30,8 @@ pub struct NzbReleaseSummary {
     pub guid: String,
     pub title_group_id: Option<i32>,
     pub edition_group_id: Option<i32>,
+    pub title_group_name: Option<String>,
+    pub cover_url: Option<String>,
     pub uploaded_by_id: i32,
     pub uploaded_by_username: String,
     pub uploaded_as_anonymous: bool,
@@ -215,6 +217,8 @@ pub struct SearchNzbQuery {
     pub status: Option<NzbReleaseStatus>,
     pub max_age_days: Option<i32>,
     pub title_group_id: Option<i32>,
+    /// Optional comma-separated list of TitleGroup IDs (e.g. `1,2,3`).
+    pub title_group_ids: Option<String>,
     pub offset: Option<i64>,
     pub limit: Option<i64>,
 }

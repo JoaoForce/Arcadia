@@ -2,6 +2,7 @@
   "nav": {
     "nzb": "NZB",
     "anime": "Animes",
+    "catalog": "Catálogo",
     "nzb_upload": "Publicar NZB",
     "nzb_history": "Histórico NZB",
     "nzb_integrations": "Integrações",
@@ -86,7 +87,16 @@
     "preset_books": "Livros",
     "anime_watchlist_tab": "Minha Lista",
     "watchlist_total": "Total Eps",
-    "watchlist_matches": "Releases NZB"
+    "watchlist_matches": "Releases NZB",
+    "latest_uploads": "Últimos Títulos Publicados",
+    "latest_releases": "Últimas Releases NZB",
+    "view_cards": "Capas",
+    "view_table": "Lista",
+    "view_title_page": "Página do Título",
+    "catalog_link_optional": "Título e Edição no Catálogo (opcional — AniList, TMDB, TVDB, MusicBrainz, OpenLibrary)",
+    "clear_catalog_link": "Desvincular título",
+    "title_group_id": "ID do Título",
+    "edition_group_id": "ID da Edição"
   },
   "general": {
     "loading": "Carregando...",

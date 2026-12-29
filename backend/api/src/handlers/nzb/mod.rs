@@ -468,6 +468,7 @@ pub async fn upload_nzb(
             )
             .await;
         spawn_nzb_webhooks(arc.clone(), "nzb.uploaded", &created);
+        arc.home_page_cache.latest_uploads.invalidate();
     }
     Ok(HttpResponse::Created().json(created))
 }
@@ -786,6 +787,7 @@ pub async fn update_release(
         .pool
         .update_nzb_release_metadata(path.into_inner(), &body)
         .await?;
+    arc.home_page_cache.latest_uploads.invalidate();
     Ok(HttpResponse::Ok().json(updated))
 }
 
@@ -832,6 +834,7 @@ pub async fn moderate_release(
             .await;
     }
     spawn_nzb_webhooks(arc.clone(), "nzb.moderated", &updated);
+    arc.home_page_cache.latest_uploads.invalidate();
     Ok(HttpResponse::Ok().json(updated))
 }
 
@@ -855,6 +858,7 @@ pub async fn delete_release(
     arc.pool
         .soft_delete_nzb_release(path.into_inner(), user.sub, None)
         .await?;
+    arc.home_page_cache.latest_uploads.invalidate();
     Ok(HttpResponse::NoContent().finish())
 }
 

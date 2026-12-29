@@ -92,7 +92,7 @@ where
     test::call_service(service, req).await
 }
 
-#[sqlx::test(fixtures("with_test_users"))]
+#[sqlx::test(fixtures("with_test_users", "with_test_title_group", "with_test_edition_group"))]
 async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     let raw_pool = pool.clone();
     let pool = Arc::new(ConnectionPool::with_pg_pool(pool));
@@ -812,4 +812,163 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
 
     // ensure compiler keeps UserPermission referenced
     let _ = UserPermission::UploadNzb;
+
+    // 8. TitleGroup + EditionGroup linking, anonymous masking, Home & Catalog integration, and failed-push quota refund
+    let anon_xml = SAMPLE_NZB.replace("sulmar-001", "anon-tg-001");
+    let mut tg_form = multipart::Form::default();
+    tg_form.add_reader_file(
+        "nzb_file",
+        Cursor::new(anon_xml.into_bytes()),
+        "beatles_nzb.nzb",
+    );
+    tg_form.add_text("category_id", "3040");
+    tg_form.add_text("edition_group_id", "1");
+    tg_form.add_text("anonymous", "true");
+    let tg_upload_req = test::TestRequest::post()
+        .uri("/api/nzb")
+        .insert_header(auth_header(&user.token))
+        .insert_header((header::CONTENT_TYPE, tg_form.content_type()))
+        .set_payload(to_bytes(multipart::Body::from(tg_form)).await.unwrap())
+        .to_request();
+    let tg_created: NzbReleaseSummary =
+        call_and_read_body_json_with_status(&service, tg_upload_req, StatusCode::CREATED).await;
+    assert_eq!(tg_created.title_group_id, Some(1));
+    assert_eq!(tg_created.edition_group_id, Some(1));
+    assert_eq!(
+        tg_created.title_group_name.as_deref(),
+        Some("Love Me Do / P.S. I Love You")
+    );
+    assert!(
+        tg_created
+            .cover_url
+            .as_deref()
+            .is_some_and(|c| c.starts_with("https://"))
+    );
+    assert!(tg_created.uploaded_as_anonymous);
+    assert_eq!(tg_created.uploaded_by_id, 0);
+    assert_eq!(tg_created.uploaded_by_username, "anonymous");
+
+    // Mismatched (title_group_id=1, edition_group_id=2) must fail with 400 Bad Request
+    let mismatch_req = test::TestRequest::put()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}", tg_created.id))
+        .set_json(serde_json::json!({
+            "title_group_id": 1,
+            "edition_group_id": 2
+        }))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, mismatch_req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // Batch filter title_group_ids: invalid -> empty, valid -> finds release
+    let bad_tg_ids_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb?title_group_ids=abc")
+        .to_request();
+    let bad_tg_ids_res: NzbSearchResponse = call_and_read_body_json(&service, bad_tg_ids_req).await;
+    assert_eq!(bad_tg_ids_res.total, 0);
+
+    let ok_tg_ids_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb?title_group_ids=1,2")
+        .to_request();
+    let ok_tg_ids_res: NzbSearchResponse = call_and_read_body_json(&service, ok_tg_ids_req).await;
+    assert_eq!(ok_tg_ids_res.total, 1);
+
+    // Structured Catalog (/api/search/torrents/lite) & Home (/api/home) include NZB-backed TitleGroup 1
+    let catalog_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/search/torrents/lite?page=1&page_size=10&order_by_column=torrent_created_at&order_by_direction=desc&title_group_include_empty_groups=false")
+        .to_request();
+    let catalog_res: serde_json::Value = call_and_read_body_json(&service, catalog_req).await;
+    assert!(
+        catalog_res["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tg| tg["id"].as_i64() == Some(1))
+    );
+
+    let home_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/home")
+        .to_request();
+    let home_json: serde_json::Value =
+        call_and_read_body_json_with_status(&service, home_req, StatusCode::CREATED).await;
+    assert!(
+        home_json["latest_uploads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tg| tg["id"].as_i64() == Some(1))
+    );
+    assert!(home_json["stats"]["titles"].as_i64().unwrap_or(0) >= 1);
+
+    // Failed outbound push refunds daily download quota slot
+    let refund_target_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/integrations")
+        .set_json(UpsertNzbIntegrationRequest {
+            slug: "nzbget-unreachable-local".into(),
+            display_name: "NZBGet Unreachable".into(),
+            kind: "nzbget".into(),
+            base_url: "http://192.168.254.254:1".into(),
+            enabled: true,
+            allow_private_lan: true,
+            timeout_seconds: 1,
+            max_retries: 0,
+            secret_env_key: None,
+            options: Some(serde_json::json!({})),
+        })
+        .to_request();
+    let refund_target: serde_json::Value =
+        call_and_read_body_json(&service, refund_target_req).await;
+    let refund_int_id = refund_target["id"].as_i64().unwrap();
+
+    let dl_quota_key_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/users/api-keys")
+        .set_json(UserCreatedAPIKey {
+            name: "push-refund-key".into(),
+            scopes: vec![APIKeyScope::Nzb],
+            daily_download_limit: Some(1),
+            daily_search_limit: None,
+        })
+        .to_request();
+    let dl_quota_key: CreatedAPIKey =
+        call_and_read_body_json_with_status(&service, dl_quota_key_req, StatusCode::CREATED).await;
+
+    let fail_push_req = test::TestRequest::post()
+        .insert_header(("api-key", dl_quota_key.value.as_str()))
+        .uri(&format!("/api/nzb/{}/push", tg_created.id))
+        .set_json(serde_json::json!({ "integration_id": refund_int_id }))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, fail_push_req).await.status(),
+        StatusCode::BAD_GATEWAY
+    );
+
+    // Since the push failed, the single daily download quota slot was refunded and direct download still succeeds
+    let ok_dl_req = test::TestRequest::get()
+        .insert_header(("api-key", dl_quota_key.value.as_str()))
+        .uri(&format!("/api/nzb/{}/download", tg_created.id))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, ok_dl_req).await.status(),
+        StatusCode::OK
+    );
+
+    // Now the 1/day quota is genuinely consumed, so the next download returns 429
+    let exhausted_dl_req = test::TestRequest::get()
+        .insert_header(("api-key", dl_quota_key.value.as_str()))
+        .uri(&format!("/api/nzb/{}/download", tg_created.id))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, exhausted_dl_req)
+            .await
+            .status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
 }

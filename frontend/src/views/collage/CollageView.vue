@@ -32,6 +32,7 @@
       <PaginatedResults :totalPages :initialPage="initialForm.page" :totalItems :pageSize @changePage="searchInputsRef?.changePage($event.page)">
         <TitleGroupList
           :titleGroups
+          :nzbByTitleGroup
           :skeletonCount="loading ? pageSize : 0"
           :showDeleteBtn="userStore.permissions.includes('delete_collage_entry')"
           :deleteBtnTooltip="t('collage.remove_entry')"
@@ -121,7 +122,7 @@ const collage = ref<CollageWithSubscription>()
 const titleGroupStats = ref<TitleGroupStatsResponse>()
 const togglingSubscription = ref(false)
 const PAGE_SIZE = 50
-const { titleGroups, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(PAGE_SIZE)
+const { titleGroups, nzbByTitleGroup, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(PAGE_SIZE)
 const searchInputsRef = ref<InstanceType<typeof TorrentSearchInputs>>()
 const initialForm = computed(() => torrentSearchFromQuery(route.query, { page_size: PAGE_SIZE, order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt }))
 

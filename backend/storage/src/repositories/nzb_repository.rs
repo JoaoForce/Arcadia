@@ -123,6 +123,13 @@ impl ConnectionPool {
         .await?
         .unwrap_or(false);
 
+        let (resolved_tg_id, resolved_eg_id) = Self::resolve_title_and_edition_tx(
+            &mut tx,
+            input.title_group_id,
+            input.edition_group_id,
+        )
+        .await?;
+
         let inserted_id = sqlx::query_scalar!(
             r#"
             INSERT INTO nzb_releases (
@@ -155,8 +162,8 @@ impl ConnectionPool {
             )
             RETURNING id
             "#,
-            input.title_group_id,
-            input.edition_group_id,
+            resolved_tg_id,
+            resolved_eg_id,
             input.uploaded_by_id,
             input.uploaded_as_anonymous,
             input.upload_method,
@@ -347,6 +354,8 @@ impl ConnectionPool {
                 r.guid::TEXT AS "guid!",
                 r.title_group_id,
                 r.edition_group_id,
+                tg.name AS "title_group_name?",
+                NULLIF(tg.covers[1], '') AS "cover_url?",
                 CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS "uploaded_by_id!",
                 CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS "uploaded_by_username!",
                 r.uploaded_as_anonymous,
@@ -396,6 +405,7 @@ impl ConnectionPool {
                 r.updated_at
             FROM nzb_releases r
             JOIN users u ON u.id = r.uploaded_by_id
+            LEFT JOIN title_groups tg ON tg.id = r.title_group_id
             WHERE r.id = $1 AND r.deleted_at IS NULL
             "#,
             id
@@ -556,6 +566,28 @@ impl ConnectionPool {
             });
         }
         let max_age_days = query.max_age_days.filter(|&d| d > 0).map(|d| d.min(36_500));
+        let raw_tg_ids = query
+            .title_group_ids
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let title_group_ids: Option<Vec<i32>> = raw_tg_ids
+            .map(|raw| {
+                raw.split(',')
+                    .filter_map(|part| part.trim().parse::<i32>().ok())
+                    .filter(|&id| id > 0)
+                    .take(100)
+                    .collect::<Vec<i32>>()
+            })
+            .filter(|v| !v.is_empty());
+        if raw_tg_ids.is_some() && title_group_ids.is_none() {
+            return Ok(NzbSearchResponse {
+                total: 0,
+                offset,
+                limit,
+                items: Vec::new(),
+            });
+        }
         let status = query.status;
 
         let total = sqlx::query_scalar!(
@@ -584,6 +616,7 @@ impl ConnectionPool {
               AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))
               AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))
               AND ($19::INT IS NULL OR r.title_group_id = $19)
+              AND ($20::INT[] IS NULL OR r.title_group_id = ANY($20))
             "#,
             status as Option<NzbReleaseStatus>,
             q,
@@ -604,6 +637,7 @@ impl ConnectionPool {
             query.episode,
             max_age_days,
             query.title_group_id,
+            title_group_ids.as_deref(),
         )
         .fetch_one(&self.pool)
         .await?;
@@ -616,6 +650,8 @@ impl ConnectionPool {
                 r.guid::TEXT AS "guid!",
                 r.title_group_id,
                 r.edition_group_id,
+                tg.name AS "title_group_name?",
+                NULLIF(tg.covers[1], '') AS "cover_url?",
                 CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS "uploaded_by_id!",
                 CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS "uploaded_by_username!",
                 r.uploaded_as_anonymous,
@@ -665,6 +701,7 @@ impl ConnectionPool {
                 r.updated_at
             FROM nzb_releases r
             JOIN users u ON u.id = r.uploaded_by_id
+            LEFT JOIN title_groups tg ON tg.id = r.title_group_id
             WHERE r.deleted_at IS NULL
               AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)
               AND ($2::TEXT IS NULL OR (
@@ -687,8 +724,9 @@ impl ConnectionPool {
               AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))
               AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))
               AND ($19::INT IS NULL OR r.title_group_id = $19)
+              AND ($20::INT[] IS NULL OR r.title_group_id = ANY($20))
             ORDER BY r.created_at DESC, r.id DESC
-            LIMIT $20 OFFSET $21
+            LIMIT $21 OFFSET $22
             "#,
             status as Option<NzbReleaseStatus>,
             q,
@@ -709,6 +747,7 @@ impl ConnectionPool {
             query.episode,
             max_age_days,
             query.title_group_id,
+            title_group_ids.as_deref(),
             limit,
             offset,
         )
@@ -879,24 +918,77 @@ impl ConnectionPool {
         Ok(())
     }
 
+    async fn resolve_title_and_edition_tx(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        title_group_id: Option<i32>,
+        edition_group_id: Option<i32>,
+    ) -> Result<(Option<i32>, Option<i32>)> {
+        if let Some(eg_id) = edition_group_id {
+            let eg_tg_id = sqlx::query_scalar!(
+                "SELECT title_group_id FROM edition_groups WHERE id = $1",
+                eg_id
+            )
+            .fetch_optional(&mut **tx)
+            .await?
+            .ok_or_else(|| Error::NzbInvalid(format!("edition_group_id {eg_id} not found")))?;
+            if let Some(tg_id) = title_group_id
+                && tg_id != eg_tg_id
+            {
+                return Err(Error::NzbInvalid(
+                    "edition_group_id does not belong to title_group_id".to_owned(),
+                ));
+            }
+            return Ok((Some(eg_tg_id), Some(eg_id)));
+        }
+        if let Some(tg_id) = title_group_id {
+            let exists = sqlx::query_scalar!(
+                "SELECT EXISTS(SELECT 1 FROM title_groups WHERE id = $1)",
+                tg_id
+            )
+            .fetch_one(&mut **tx)
+            .await?
+            .unwrap_or(false);
+            if !exists {
+                return Err(Error::NzbInvalid(format!(
+                    "title_group_id {tg_id} not found"
+                )));
+            }
+        }
+        Ok((title_group_id, None))
+    }
+
     pub async fn update_nzb_release_metadata(
         &self,
         id: i64,
         req: &UpdateNzbReleaseRequest,
     ) -> Result<NzbReleaseSummary> {
         let mut tx = self.pool.begin().await?;
-        let clear_fields: Vec<String> = req
+        let mut clear_fields: Vec<String> = req
             .clear_fields
             .iter()
             .map(|f| f.trim().to_ascii_lowercase())
             .collect();
+        if clear_fields.iter().any(|f| f == "title_group_id")
+            && req.edition_group_id.is_none()
+            && !clear_fields.iter().any(|f| f == "edition_group_id")
+        {
+            clear_fields.push("edition_group_id".to_owned());
+        }
+        let (validated_tg, validated_eg) =
+            Self::resolve_title_and_edition_tx(&mut tx, req.title_group_id, req.edition_group_id)
+                .await?;
         let updated = sqlx::query_scalar!(
             r#"
             UPDATE nzb_releases
             SET clean_title = CASE WHEN $16::TEXT[] @> ARRAY['clean_title'] THEN NULL ELSE COALESCE($2, clean_title) END,
                 newznab_category_id = COALESCE($3, newznab_category_id),
                 title_group_id = CASE WHEN $16::TEXT[] @> ARRAY['title_group_id'] THEN NULL ELSE COALESCE($4, title_group_id) END,
-                edition_group_id = CASE WHEN $16::TEXT[] @> ARRAY['edition_group_id'] THEN NULL ELSE COALESCE($5, edition_group_id) END,
+                edition_group_id = CASE
+                    WHEN $16::TEXT[] @> ARRAY['edition_group_id'] THEN NULL
+                    WHEN $5::INT IS NOT NULL THEN $5::INT
+                    WHEN $4::INT IS NOT NULL AND $4::INT IS DISTINCT FROM title_group_id THEN NULL
+                    ELSE edition_group_id
+                END,
                 season = CASE WHEN $16::TEXT[] @> ARRAY['season'] THEN NULL ELSE COALESCE($6, season) END,
                 episode = CASE WHEN $16::TEXT[] @> ARRAY['episode'] THEN NULL ELSE COALESCE($7, episode) END,
                 absolute_episode = CASE WHEN $16::TEXT[] @> ARRAY['absolute_episode'] THEN NULL ELSE COALESCE($8, absolute_episode) END,
@@ -914,8 +1006,8 @@ impl ConnectionPool {
             id,
             req.clean_title,
             req.newznab_category_id,
-            req.title_group_id,
-            req.edition_group_id,
+            validated_tg,
+            validated_eg,
             req.season,
             req.episode,
             req.absolute_episode,
@@ -1051,6 +1143,8 @@ impl ConnectionPool {
                 r.guid::TEXT AS "guid!",
                 r.title_group_id,
                 r.edition_group_id,
+                tg.name AS "title_group_name?",
+                NULLIF(tg.covers[1], '') AS "cover_url?",
                 CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS "uploaded_by_id!",
                 CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS "uploaded_by_username!",
                 r.uploaded_as_anonymous,
@@ -1100,6 +1194,7 @@ impl ConnectionPool {
                 r.updated_at
             FROM nzb_releases r
             JOIN users u ON u.id = r.uploaded_by_id
+            LEFT JOIN title_groups tg ON tg.id = r.title_group_id
             WHERE r.uploaded_by_id = $1 AND r.deleted_at IS NULL
             ORDER BY r.created_at DESC
             LIMIT $2 OFFSET $3

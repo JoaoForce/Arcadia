@@ -1,160 +1,160 @@
 <template>
-  <div id="top-bar">
-    <div class="left">
-      <div class="text-center logo-wrapper flex flex-column">
-        <RouterLink to="/">
-          <img src="@/assets/logo" alt="Site Logo" class="logo" />
+  <header id="top-bar">
+    <div class="top-bar-inner">
+      <div class="brand-and-nav">
+        <RouterLink to="/" class="brand-link" aria-label="Arcadia NZB Home">
+          <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <path d="M16 3L2 28h7.2L16 15.4 22.8 28H30L16 3Z" fill="currentColor" />
+            <path d="M12.6 22.5h6.8L16 16.2l-3.4 6.3Z" fill="currentColor" opacity="0.45" />
+          </svg>
+          <span class="brand-word">Arcadia</span>
+          <span class="brand-suffix">NZB</span>
         </RouterLink>
-        <span id="logo-subtitle" v-if="publicArcadiaSettings.logo_subtitle">{{ publicArcadiaSettings.logo_subtitle }}</span>
+
+        <span class="brand-divider hidden md:inline-block" aria-hidden="true" />
+
+        <MenuBar class="hidden md:flex" />
+      </div>
+
+      <div class="right-controls">
+        <form class="top-search hidden md:flex" @submit.prevent="submitSearch">
+          <i class="pi pi-search top-search-icon" aria-hidden="true" />
+          <input
+            v-model="searchQuery"
+            type="search"
+            class="top-search-input"
+            :placeholder="locale === 'pt-BR' ? 'Buscar anime...' : 'Search anime...'"
+            :aria-label="locale === 'pt-BR' ? 'Buscar anime' : 'Search anime'"
+          />
+        </form>
+
+        <NavMenu />
       </div>
     </div>
-    <div v-scroll-shadows class="user-stats-container">
-      <div class="user-stats-scroller">
-        <div class="user-stats">
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('uploaded')" class="stat" v-tooltip.bottom="t('general.uploaded')">
-            <i class="pi pi-upload" />
-            {{ bytesToReadable(user.uploaded) }}
-          </span>
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('downloaded')" class="stat" v-tooltip.bottom="t('general.downloaded')">
-            <i class="pi pi-download" />{{ bytesToReadable(user.downloaded) }}
-          </span>
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('torrents')" class="stat" v-tooltip.bottom="t('user.torrents', 2)">
-            <i class="pi pi-file-arrow-up" />{{ formatNumber(user.torrents) }}
-          </span>
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('forum_posts')" class="stat" v-tooltip.bottom="t('community.forum_posts')">
-            <i class="pi pi-comments" />{{ formatNumber(user.forum_posts) }}
-          </span>
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('seeding')" class="stat" v-tooltip.bottom="t('torrent.seeding')">
-            <i class="pi pi-arrow-up" />{{ formatNumber(user.seeding) }}
-          </span>
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('leeching')" class="stat" v-tooltip.bottom="t('torrent.leeching')">
-            <i class="pi pi-arrow-down" />{{ formatNumber(user.leeching) }}
-          </span>
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('seeding_size')" class="stat" v-tooltip.bottom="t('user.seeding_size')">
-            <i class="pi pi-database" />{{ bytesToReadable(user.seeding_size) }}
-          </span>
-          <span
-            v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('average_seeding_time')"
-            class="stat"
-            v-tooltip.bottom="t('user.average_seeding_time')"
-          >
-            <i class="pi pi-clock" />{{ secondsToReadable(user.average_seeding_time) }}
-          </span>
-          <RouterLink
-            v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('bonus_points')"
-            to="/shop?tab=activities"
-            v-tooltip.bottom="publicArcadiaSettings.bonus_points_alias"
-            class="stat clickable-stat"
-          >
-            <i class="pi pi-wallet" />{{ formatBp(user.bonus_points, publicArcadiaSettings.bonus_points_decimal_places) }}
-          </RouterLink>
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('freeleech_tokens')" class="stat" v-tooltip.bottom="t('user.freeleech_tokens')">
-            <i class="pi pi-ticket" />{{ formatNumber(user.freeleech_tokens) }}
-          </span>
-          <span v-if="publicArcadiaSettings.displayed_top_bar_stats.includes('current_streak')" class="stat" v-tooltip.bottom="t('user.current_streak')">
-            <i class="pi pi-bolt" />{{ formatNumber(user.current_streak) }}
-          </span>
-        </div>
-      </div>
-    </div>
-    <div class="right">
-      <Button :icon="isDark ? 'pi pi-sun' : 'pi pi-moon'" size="small" severity="secondary" text :aria-label="t('nav.toggle_dark_mode')" @click="toggleTheme" />
-      <Button :label="locale === 'pt-BR' ? 'PT-BR' : 'EN'" size="small" severity="secondary" text :aria-label="'Switch language'" @click="toggleLocale" />
-      <RouterLink v-if="publicArcadiaSettings.running_advent_calendar_button_text" id="advent-calendar-button" to="/advent-calendar">
-        <Button :label="publicArcadiaSettings.running_advent_calendar_button_text" icon="pi pi-gift" size="small" />
-      </RouterLink>
-      <NavMenu />
-    </div>
-  </div>
+  </header>
 </template>
 
 <script setup lang="ts">
-import { useUserStore } from '@/stores/user'
-import { bytesToReadable, formatBp, formatNumber, secondsToReadable } from '@/services/helpers'
-import NavMenu from './nav_menu/NavMenu.vue'
-import { usePublicArcadiaSettingsStore } from '@/stores/publicArcadiaSettings'
-import { RouterLink } from 'vue-router'
-import { useI18n } from 'vue-i18n'
 import { ref } from 'vue'
-import { Button } from 'primevue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import MenuBar from './MenuBar.vue'
+import NavMenu from './nav_menu/NavMenu.vue'
 
-const { t, locale } = useI18n()
-const user = useUserStore()
-const publicArcadiaSettings = usePublicArcadiaSettingsStore()
-const isDark = ref(document.documentElement.classList.contains('dark-theme'))
+const { locale } = useI18n()
+const router = useRouter()
+const route = useRoute()
+const searchQuery = ref('')
 
-function toggleTheme() {
-  isDark.value = !isDark.value
-  document.documentElement.classList.toggle('dark-theme', isDark.value)
-  localStorage.setItem('arcadia_theme', isDark.value ? 'dark' : 'light')
-}
-
-function toggleLocale() {
-  const next = locale.value === 'pt-BR' ? 'en' : 'pt-BR'
-  locale.value = next
-  localStorage.setItem('arcadia_locale', next)
+function submitSearch() {
+  const q = searchQuery.value.trim()
+  const targetPath = route.path === '/nzb' ? '/nzb' : '/anime'
+  router.push({ path: targetPath, query: q ? { q } : {} })
 }
 </script>
 
 <style scoped>
 #top-bar {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: space-between;
-  align-items: center;
-  background-color: var(--color-background-secondary);
-  height: 45px;
-  padding: 0 7px;
   width: 100%;
+  background-color: var(--p-surface-950);
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 1.5rem;
 }
-.right {
+
+.top-bar-inner {
+  width: 95%;
+  max-width: 1480px;
+  margin: 0 auto;
+  min-height: 4rem;
+  padding: 0.5rem 0;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: 1rem;
 }
-.left .logo {
-  width: 40px;
-  height: 40px;
-  vertical-align: middle;
+
+@media (width >= 1200px) {
+  .top-bar-inner {
+    width: 90%;
+  }
 }
-#logo-subtitle {
-  font-size: 0.85em;
-  margin-top: -0.25rem;
-  margin-bottom: -0.25rem;
-  font-weight: bold;
-}
-/* the stats scroll sideways when they don't fit */
-.user-stats-container {
-  flex: 1;
+
+.brand-and-nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
   min-width: 0;
 }
-.user-stats-scroller {
-  overflow-x: auto;
-  scrollbar-width: none;
+
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  flex-shrink: 0;
 }
-.user-stats {
-  font-size: 0.85em;
+
+.brand-mark {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--color-primary);
+}
+
+.brand-word {
+  color: var(--p-text-color);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.brand-suffix {
+  color: var(--color-secondary);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.brand-divider {
+  width: 1px;
+  height: 1.35rem;
+  background-color: var(--color-border);
+}
+
+.right-controls {
   display: flex;
   align-items: center;
-  width: max-content;
-  margin: 0 auto;
-  .stat {
-    margin: 0 0.5rem;
-    display: flex;
-    align-items: center;
-  }
-  i {
-    margin-right: 0.5rem;
-  }
-  .clickable-stat {
-    cursor: pointer;
-    text-decoration: none;
-    color: inherit;
-    transition: color 0.2s;
+  gap: 1rem;
+}
 
-    &:hover {
-      color: var(--color-primary);
-    }
-  }
+.top-search {
+  align-items: center;
+  gap: 0.5rem;
+  background-color: var(--color-background-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 0.6rem;
+  padding: 0.42rem 0.85rem;
+  width: 16rem;
+}
+
+.top-search:focus-within {
+  border-color: var(--color-primary);
+}
+
+.top-search-icon {
+  color: var(--p-text-muted-color);
+  font-size: 0.875rem;
+}
+
+.top-search-input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--p-text-color);
+  font-size: 0.875rem;
+}
+
+.top-search-input::placeholder {
+  color: var(--p-text-muted-color);
 }
 </style>

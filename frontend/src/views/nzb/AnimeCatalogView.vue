@@ -1,136 +1,127 @@
 <template>
-  <ContentContainer>
-    <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <h1 class="m-0">{{ t('nzb.anime_title') }}</h1>
-      <RouterLink to="/nzb/upload">
-        <Button :label="t('nzb.upload')" icon="pi pi-upload" />
+  <div class="anime-catalog-page">
+    <div class="catalog-header flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+      <div>
+        <h1 class="catalog-heading">{{ pt ? 'Catálogo de animes' : 'Anime Catalog' }}</h1>
+        <p class="catalog-subtitle">
+          {{
+            pt
+              ? 'Explore, busque e baixe animes em NZB com qualidade e curadoria da Arcadia NZB.'
+              : 'Explore, search, and download curated anime NZBs on Arcadia NZB.'
+          }}
+        </p>
+      </div>
+      <RouterLink to="/nzb" class="all-nzbs-link text-sm">
+        {{ pt ? 'Busca geral NZB (Filmes, Séries, Áudio, Livros) →' : 'All NZB categories →' }}
       </RouterLink>
+    </div>
+
+    <div class="filter-bar mb-3">
+      <div class="filter-selects">
+        <Select v-model="selectedGenre" :options="genreOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+        <Select v-model="selectedYear" :options="yearOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+        <Select v-model="selectedFormat" :options="formatOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+        <Select v-model="selectedAudio" :options="audioOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+        <Select v-model="selectedSubs" :options="subsOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+        <Select v-model="selectedRes" :options="resOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+      </div>
+
+      <div class="view-switcher">
+        <span class="filter-divider" aria-hidden="true" />
+        <button type="button" class="view-btn" :class="{ 'is-active': viewMode === 'cards' }" :aria-label="t('nzb.view_cards')" @click="viewMode = 'cards'">
+          <i class="pi pi-th-large" />
+        </button>
+        <button type="button" class="view-btn" :class="{ 'is-active': viewMode === 'table' }" :aria-label="t('nzb.view_table')" @click="viewMode = 'table'">
+          <i class="pi pi-list" />
+        </button>
+      </div>
     </div>
 
     <Message v-if="errorMsg" severity="error" class="mb-3">{{ errorMsg }}</Message>
 
-    <Tabs value="catalog">
-      <TabList>
-        <Tab value="catalog">{{ t('nzb.anime_catalog_tab') }}</Tab>
-        <Tab value="calendar">{{ t('nzb.anime_calendar_tab') }}</Tab>
-        <Tab value="watchlist">{{ t('nzb.anime_watchlist_tab') }}</Tab>
-      </TabList>
-      <TabPanels>
-        <TabPanel value="catalog">
-          <form class="flex flex-wrap gap-2 mb-3" @submit.prevent="loadAnime">
-            <InputText v-model="query" :placeholder="t('nzb.search_placeholder')" class="flex-1" />
-            <Select v-model="resolution" :options="['2160p', '1080p', '720p', '480p']" show-clear :placeholder="t('nzb.resolution')" />
-            <Button type="submit" :label="t('nzb.search')" icon="pi pi-search" />
-          </form>
+    <div v-if="loading" class="poster-grid">
+      <Skeleton v-for="idx in 12" :key="idx" height="21rem" borderRadius="14px" />
+    </div>
 
-          <DataTable :value="items" :loading="loading" striped-rows tableStyle="table-layout: fixed">
-            <template #empty>{{ t('nzb.empty') }}</template>
-            <Column :header="t('nzb.release_name')">
-              <template #body="{ data }">
-                <div class="flex flex-column gap-1">
-                  <RouterLink :to="`/nzb/${data.id}`" class="font-semibold">{{ data.clean_title ?? data.release_name }}</RouterLink>
-                  <div class="text-xs opacity-70">{{ data.release_name }}</div>
-                  <div class="flex flex-wrap gap-1">
-                    <Tag v-if="data.release_group" :value="data.release_group" severity="contrast" />
-                    <Tag v-if="data.resolution" :value="data.resolution" severity="info" />
-                    <Tag v-if="data.video_codec" :value="data.video_codec" severity="secondary" />
-                    <Tag v-if="data.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
-                    <Tag v-if="data.episode !== null" :value="`Ep ${data.episode}`" />
-                    <Tag v-else-if="data.absolute_episode !== null" :value="`Ep #${data.absolute_episode}`" />
-                    <Tag v-if="data.is_batch" value="BATCH" severity="warn" />
-                    <Tag v-if="data.parse_ambiguous" :value="t('nzb.ambiguous_badge')" severity="warn" />
-                  </div>
-                </div>
-              </template>
-            </Column>
-            <Column :header="t('nzb.size')" style="width: 110px">
-              <template #body="{ data }">{{ bytesToReadable(data.total_size_bytes) }}</template>
-            </Column>
-            <Column header="" style="width: 80px">
-              <template #body="{ data }">
-                <Button icon="pi pi-download" size="small" rounded :aria-label="t('nzb.download')" @click="handleDownload(data.id, data.release_name)" />
-              </template>
-            </Column>
-          </DataTable>
-        </TabPanel>
+    <p v-else-if="filteredEntries.length === 0" class="empty-msg">{{ t('nzb.empty') }}</p>
 
-        <TabPanel value="calendar">
-          <div class="grid">
-            <div v-for="group in calendarGroups" :key="group.day" class="col-12 md:col-6">
-              <div class="surface-card p-3 border-round h-full">
-                <h3 class="mt-0 mb-2">{{ group.day }}</h3>
-                <ul class="list-none p-0 m-0 flex flex-column gap-2">
-                  <li v-for="entry in group.entries" :key="entry.id" class="flex justify-content-between align-items-center gap-2">
-                    <RouterLink :to="`/nzb/${entry.id}`" class="text-sm font-medium">{{ entry.release_name }}</RouterLink>
-                    <Tag v-if="entry.resolution" :value="entry.resolution" severity="info" />
-                  </li>
-                </ul>
-              </div>
+    <div v-else-if="viewMode === 'cards'" class="poster-grid">
+      <article v-for="entry in filteredEntries" :key="entry.key" class="catalog-card">
+        <img :src="entry.cover || defaultCover" :alt="entry.title" class="catalog-poster" loading="lazy" @error="onCoverError" />
+        <button
+          type="button"
+          class="bookmark-btn"
+          :class="{ 'is-saved': isSaved(entry.title) }"
+          :aria-label="pt ? `Salvar ${entry.title}` : `Bookmark ${entry.title}`"
+          @click.stop="toggleWatchlist(entry)"
+        >
+          <i :class="isSaved(entry.title) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'" />
+        </button>
+        <div class="catalog-card-footer">
+          <h3 class="catalog-card-title">
+            <RouterLink :to="entry.href" class="card-link">{{ entry.title }}</RouterLink>
+          </h3>
+          <div class="catalog-card-meta">
+            <span class="catalog-year">{{ entry.year ?? '—' }}</span>
+            <span class="catalog-count">{{ formatNumber(entry.nzbCount) }} NZBs</span>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <DataTable v-else :value="filteredEntries" striped-rows tableStyle="table-layout: fixed">
+      <Column :header="pt ? 'Anime' : 'Anime'">
+        <template #body="{ data }">
+          <div class="flex align-items-center gap-2">
+            <img :src="data.cover || defaultCover" :alt="data.title" class="list-thumb" loading="lazy" @error="onCoverError" />
+            <div>
+              <RouterLink :to="data.href" class="font-semibold">{{ data.title }}</RouterLink>
+              <div class="text-xs opacity-70">{{ data.tags.join(', ') }}</div>
             </div>
           </div>
-          <p v-if="calendarGroups.length === 0" class="opacity-70">{{ t('nzb.empty') }}</p>
-        </TabPanel>
-
-        <TabPanel value="watchlist">
-          <form class="surface-card p-3 border-round mb-3 flex flex-wrap gap-2 align-items-end" @submit.prevent="addWatchlistEntry">
-            <div class="flex-1" style="min-width: 14rem">
-              <label for="wl-title" class="block text-sm mb-1">{{ t('nzb.clean_title') }}</label>
-              <InputText id="wl-title" v-model="wlForm.title" required placeholder="Frieren" class="w-full" />
-            </div>
-            <div style="width: 9rem">
-              <label for="wl-anilist" class="block text-sm mb-1">AniList ID</label>
-              <InputText id="wl-anilist" v-model="wlForm.anilist_id" placeholder="154587" class="w-full" />
-            </div>
-            <div style="width: 8rem">
-              <label for="wl-total" class="block text-sm mb-1">{{ t('nzb.watchlist_total') }}</label>
-              <InputText id="wl-total" v-model="wlForm.total_episodes" placeholder="28" class="w-full" />
-            </div>
-            <Button type="submit" :label="t('nzb.save')" icon="pi pi-plus" :loading="wlSaving" />
-          </form>
-
-          <DataTable :value="watchlist" :loading="wlLoading" striped-rows tableStyle="table-layout: fixed">
-            <template #empty>{{ t('nzb.empty') }}</template>
-            <Column :header="t('nzb.clean_title')">
-              <template #body="{ data }">
-                <div class="flex align-items-center gap-2">
-                  <span class="font-semibold">{{ data.title }}</span>
-                  <Tag v-if="data.anilist_id" :value="`#${data.anilist_id}`" severity="secondary" />
-                </div>
-              </template>
-            </Column>
-            <Column :header="t('nzb.episode')" style="width: 140px">
-              <template #body="{ data }"> {{ data.watched_episodes }}{{ data.total_episodes ? ` / ${data.total_episodes}` : '' }} </template>
-            </Column>
-            <Column :header="t('nzb.watchlist_matches')" style="width: 130px">
-              <template #body="{ data }">
-                <Tag :value="String(data.matched_releases)" :severity="data.matched_releases > 0 ? 'success' : 'secondary'" />
-              </template>
-            </Column>
-            <Column header="" style="width: 150px">
-              <template #body="{ data }">
-                <div class="flex gap-2">
-                  <Button label="+1" size="small" @click="incrementWatchlistEpisode(data)" />
-                  <Button icon="pi pi-trash" size="small" severity="danger" outlined :aria-label="t('nzb.delete')" @click="removeWatchlistEntry(data.id)" />
-                </div>
-              </template>
-            </Column>
-          </DataTable>
-        </TabPanel>
-      </TabPanels>
-    </Tabs>
-  </ContentContainer>
+        </template>
+      </Column>
+      <Column :header="pt ? 'Ano' : 'Year'" style="width: 6.5rem">
+        <template #body="{ data }">{{ data.year ?? '—' }}</template>
+      </Column>
+      <Column :header="pt ? 'Formato' : 'Format'" style="width: 7.5rem">
+        <template #body="{ data }">{{ data.formatLabel }}</template>
+      </Column>
+      <Column header="NZBs" style="width: 8rem">
+        <template #body="{ data }">
+          <span class="catalog-count">{{ formatNumber(data.nzbCount) }} NZBs</span>
+        </template>
+      </Column>
+      <Column header="" style="width: 7rem">
+        <template #body="{ data }">
+          <div class="flex gap-1 justify-content-end">
+            <Button
+              :icon="isSaved(data.title) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'"
+              size="small"
+              severity="secondary"
+              text
+              @click="toggleWatchlist(data)"
+            />
+            <RouterLink :to="data.href">
+              <Button icon="pi pi-arrow-right" size="small" />
+            </RouterLink>
+          </div>
+        </template>
+      </Column>
+    </DataTable>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Column, DataTable, InputText, Message, Select, Tab, TabList, TabPanel, TabPanels, Tabs, Tag } from 'primevue'
-import ContentContainer from '@/components/ContentContainer.vue'
-import { bytesToReadable } from '@/services/helpers'
+import { Button, Column, DataTable, Message, Select, Skeleton } from 'primevue'
+import defaultCover from '@/assets/default_cover'
+import { formatNumber } from '@/services/helpers'
+import { OrderByDirection, TorrentSearchOrderByColumn, searchTorrents, type TitleGroupHierarchyLite } from '@/services/api-schema'
 import {
   deleteAnimeWatchlist,
-  downloadNzbFile,
   listAnimeWatchlist,
   searchNzbReleases,
   upsertAnimeWatchlist,
@@ -138,49 +129,284 @@ import {
   type NzbReleaseSummary,
 } from '@/services/api/nzbService'
 
-const { t } = useI18n()
-const loading = ref(false)
-const errorMsg = ref('')
-const query = ref('')
-const resolution = ref<string | undefined>(undefined)
-const items = ref<NzbReleaseSummary[]>([])
-const watchlist = ref<NzbAnimeWatchlistRow[]>([])
-const wlLoading = ref(false)
-const wlSaving = ref(false)
-const wlForm = reactive({ title: '', anilist_id: '', total_episodes: '' })
-
-const calendarGroups = computed(() => {
-  const map = new Map<string, NzbReleaseSummary[]>()
-  for (const item of items.value) {
-    const day = item.created_at.slice(0, 10)
-    const list = map.get(day) ?? []
-    list.push(item)
-    map.set(day, list)
-  }
-  return Array.from(map.entries())
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([day, entries]) => ({ day, entries }))
-})
-
-function handleDownload(id: number, releaseName: string) {
-  errorMsg.value = ''
-  downloadNzbFile(id, releaseName).catch((err) => {
-    errorMsg.value = err instanceof Error ? err.message : t('general.error')
-  })
+interface CatalogCardEntry {
+  key: string
+  titleGroupId: number | null
+  title: string
+  cover: string | null
+  year: number | null
+  nzbCount: number
+  href: string
+  tags: string[]
+  formatLabel: string
+  resolutions: string[]
+  hasDualAudio: boolean
+  hasPtBrAudio: boolean
+  hasPtBrSubs: boolean
+  hasEngSubs: boolean
+  anilistId: string | null
 }
 
-function loadAnime() {
+const { t, locale } = useI18n()
+const route = useRoute()
+const pt = computed(() => locale.value === 'pt-BR')
+
+const loading = ref(true)
+const errorMsg = ref('')
+const viewMode = ref<'cards' | 'table'>('cards')
+
+const titleGroups = ref<TitleGroupHierarchyLite[]>([])
+const nzbItems = ref<NzbReleaseSummary[]>([])
+const watchlist = ref<NzbAnimeWatchlistRow[]>([])
+
+const selectedGenre = ref('all')
+const selectedYear = ref('all')
+const selectedFormat = ref('all')
+const selectedAudio = ref('all')
+const selectedSubs = ref('all')
+const selectedRes = ref('all')
+
+function onCoverError(e: Event) {
+  if (e.target instanceof HTMLImageElement && e.target.src !== defaultCover) {
+    e.target.src = defaultCover
+  }
+}
+
+function cleanDisplayTitle(raw: string): string {
+  return raw.replace(/\s+[—–-]\s*(1ª|2ª|3ª|\d+ª|Season\s*\d+|Temporada\s*\d+).*/i, '').trim()
+}
+
+const catalogEntries = computed<CatalogCardEntry[]>(() => {
+  const byTg = new Map<number, NzbReleaseSummary[]>()
+  const unlinked: NzbReleaseSummary[] = []
+  for (const r of nzbItems.value) {
+    if (r.title_group_id !== null) {
+      const arr = byTg.get(r.title_group_id) ?? []
+      arr.push(r)
+      byTg.set(r.title_group_id, arr)
+    } else {
+      unlinked.push(r)
+    }
+  }
+
+  const entries: CatalogCardEntry[] = []
+  const animeTgs = titleGroups.value.filter(
+    (tg) =>
+      tg.tags.some((tag) => ['anime', 'shounen', 'seinen', 'fantasia', 'acao', 'aventura'].includes(tag.toLowerCase())) ||
+      byTg.has(tg.id) ||
+      tg.content_type === 'tv_show' ||
+      tg.content_type === 'movie',
+  )
+
+  for (const tg of animeTgs) {
+    const releases = byTg.get(tg.id) ?? []
+    const yearStr = tg.original_release_date?.slice(0, 4)
+    const year = yearStr && /^\d{4}$/.test(yearStr) ? Number.parseInt(yearStr, 10) : (releases[0]?.year ?? null)
+    const formatLabel = tg.content_type === 'movie' ? 'Filme' : releases.some((r) => r.special_kind === 'OVA') ? 'OVA' : 'TV'
+    const resolutions = Array.from(new Set(releases.map((r) => r.resolution).filter((x): x is string => Boolean(x))))
+    const hasDualAudio = releases.some((r) => r.dual_audio)
+    const hasPtBrAudio = releases.some((r) => r.dual_audio || r.languages.some((l) => l.toLowerCase().includes('pt')))
+    const hasPtBrSubs =
+      releases.length === 0 ||
+      releases.some((r) => r.languages.some((l) => l.toLowerCase().includes('pt')) || r.subtitle_languages.some((l) => l.toLowerCase().includes('pt')))
+    const hasEngSubs = releases.some(
+      (r) => r.languages.some((l) => l.toLowerCase().includes('en')) || r.subtitle_languages.some((l) => l.toLowerCase().includes('en')),
+    )
+    entries.push({
+      key: `tg-${tg.id}`,
+      titleGroupId: tg.id,
+      title: cleanDisplayTitle(tg.name),
+      cover: tg.covers[0] || null,
+      year,
+      nzbCount: releases.length,
+      href: `/title-group/${tg.id}`,
+      tags: tg.tags,
+      formatLabel,
+      resolutions,
+      hasDualAudio,
+      hasPtBrAudio,
+      hasPtBrSubs,
+      hasEngSubs,
+      anilistId: releases.find((r) => r.anilist_id)?.anilist_id ?? null,
+    })
+  }
+
+  const groupedUnlinked = new Map<string, NzbReleaseSummary[]>()
+  for (const r of unlinked) {
+    const label = (r.clean_title || r.release_name).trim()
+    const key = label.toLowerCase()
+    const arr = groupedUnlinked.get(key) ?? []
+    arr.push(r)
+    groupedUnlinked.set(key, arr)
+  }
+  for (const [, list] of groupedUnlinked) {
+    const first = list[0]
+    entries.push({
+      key: `nzb-${first.id}`,
+      titleGroupId: null,
+      title: first.clean_title || first.release_name,
+      cover: first.cover_url || null,
+      year: first.year,
+      nzbCount: list.length,
+      href: `/nzb/${first.id}`,
+      tags: ['anime'],
+      formatLabel: first.special_kind?.toUpperCase() || 'TV',
+      resolutions: Array.from(new Set(list.map((r) => r.resolution).filter((x): x is string => Boolean(x)))),
+      hasDualAudio: list.some((r) => r.dual_audio),
+      hasPtBrAudio: list.some((r) => r.dual_audio || r.languages.some((l) => l.toLowerCase().includes('pt'))),
+      hasPtBrSubs: list.some((r) => r.languages.some((l) => l.toLowerCase().includes('pt'))),
+      hasEngSubs: list.some((r) => r.languages.some((l) => l.toLowerCase().includes('en'))),
+      anilistId: first.anilist_id,
+    })
+  }
+
+  return entries
+})
+
+const genreOptions = computed(() => {
+  const prefix = pt.value ? 'Gênero' : 'Genre'
+  const allLabel = pt.value ? `${prefix}: Todos` : `${prefix}: All`
+  const set = new Set<string>(['aventura', 'fantasia', 'acao', 'comedia', 'drama', 'sobrenatural', 'esporte', 'misterio'])
+  for (const e of catalogEntries.value) {
+    for (const tag of e.tags) {
+      if (tag && tag.toLowerCase() !== 'anime') set.add(tag.toLowerCase())
+    }
+  }
+  const pretty: Record<string, string> = {
+    aventura: 'Aventura',
+    fantasia: 'Fantasia',
+    acao: 'Ação',
+    comedia: 'Comédia',
+    drama: 'Drama',
+    sobrenatural: 'Sobrenatural',
+    esporte: 'Esporte',
+    misterio: 'Mistério',
+  }
+  return [{ label: allLabel, value: 'all' }, ...Array.from(set).map((g) => ({ label: `${prefix}: ${pretty[g] ?? g}`, value: g }))]
+})
+
+const yearOptions = computed(() => {
+  const prefix = pt.value ? 'Ano' : 'Year'
+  const years = Array.from(new Set(catalogEntries.value.map((e) => e.year).filter((y): y is number => y !== null))).sort((a, b) => b - a)
+  return [{ label: pt.value ? `${prefix}: Todos` : `${prefix}: All`, value: 'all' }, ...years.map((y) => ({ label: `${prefix}: ${y}`, value: String(y) }))]
+})
+
+const formatOptions = computed(() => {
+  const prefix = pt.value ? 'Formato' : 'Format'
+  return [
+    { label: pt.value ? `${prefix}: Todos` : `${prefix}: All`, value: 'all' },
+    { label: `${prefix}: TV`, value: 'TV' },
+    { label: `${prefix}: Filme`, value: 'Filme' },
+    { label: `${prefix}: OVA`, value: 'OVA' },
+  ]
+})
+
+const audioOptions = computed(() => {
+  const prefix = pt.value ? 'Áudio' : 'Audio'
+  return [
+    { label: pt.value ? `${prefix}: Todos` : `${prefix}: All`, value: 'all' },
+    { label: `${prefix}: Dual`, value: 'dual' },
+    { label: `${prefix}: PT-BR`, value: 'pt-br' },
+    { label: `${prefix}: JPN`, value: 'jpn' },
+  ]
+})
+
+const subsOptions = computed(() => {
+  const prefix = pt.value ? 'Legendas' : 'Subtitles'
+  return [
+    { label: pt.value ? `${prefix}: Todos` : `${prefix}: All`, value: 'all' },
+    { label: `${prefix}: PT-BR`, value: 'pt-br' },
+    { label: `${prefix}: Inglês`, value: 'en' },
+  ]
+})
+
+const resOptions = computed(() => {
+  const prefix = pt.value ? 'Resolução' : 'Resolution'
+  return [
+    { label: pt.value ? `${prefix}: Todas` : `${prefix}: All`, value: 'all' },
+    { label: `${prefix}: 2160p`, value: '2160p' },
+    { label: `${prefix}: 1080p`, value: '1080p' },
+    { label: `${prefix}: 720p`, value: '720p' },
+  ]
+})
+
+const searchTerm = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim().toLowerCase() : ''))
+
+const filteredEntries = computed(() =>
+  catalogEntries.value.filter((e) => {
+    if (searchTerm.value && !e.title.toLowerCase().includes(searchTerm.value) && !e.tags.some((t) => t.toLowerCase().includes(searchTerm.value))) {
+      return false
+    }
+    if (selectedGenre.value !== 'all' && !e.tags.some((t) => t.toLowerCase() === selectedGenre.value)) {
+      return false
+    }
+    if (selectedYear.value !== 'all' && String(e.year) !== selectedYear.value) {
+      return false
+    }
+    if (selectedFormat.value !== 'all' && e.formatLabel !== selectedFormat.value) {
+      return false
+    }
+    if (selectedAudio.value === 'dual' && !e.hasDualAudio) return false
+    if (selectedAudio.value === 'pt-br' && !e.hasPtBrAudio) return false
+    if (selectedSubs.value === 'pt-br' && !e.hasPtBrSubs) return false
+    if (selectedSubs.value === 'en' && !e.hasEngSubs) return false
+    if (selectedRes.value !== 'all' && !e.resolutions.includes(selectedRes.value)) return false
+    return true
+  }),
+)
+
+function findWatchlistRow(title: string): NzbAnimeWatchlistRow | undefined {
+  const norm = title.toLowerCase()
+  return watchlist.value.find((w) => w.title.toLowerCase().includes(norm) || norm.includes(w.title.toLowerCase()))
+}
+
+function isSaved(title: string): boolean {
+  return Boolean(findWatchlistRow(title))
+}
+
+function toggleWatchlist(entry: CatalogCardEntry) {
+  const existing = findWatchlistRow(entry.title)
+  if (existing) {
+    deleteAnimeWatchlist(existing.id)
+      .then(() => loadWatchlist())
+      .catch(() => {})
+    return
+  }
+  upsertAnimeWatchlist({
+    title: entry.title,
+    anilist_id: entry.anilistId,
+    notify_new_releases: true,
+  })
+    .then(() => loadWatchlist())
+    .catch(() => {})
+}
+
+function loadWatchlist() {
+  listAnimeWatchlist()
+    .then((rows) => {
+      watchlist.value = rows
+    })
+    .catch(() => {})
+}
+
+function loadAll() {
   loading.value = true
   errorMsg.value = ''
-  searchNzbReleases({
-    category_id: 5070,
-    q: query.value.trim() || undefined,
-    resolution: resolution.value,
-    limit: 50,
-    offset: 0,
-  })
-    .then((res) => {
-      items.value = res.items
+  const emptyTgs: TitleGroupHierarchyLite[] = []
+  const emptyNzbs: NzbReleaseSummary[] = []
+  Promise.all([
+    searchTorrents({
+      page: 1,
+      page_size: 100,
+      title_group_include_empty_groups: true,
+      order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt,
+      order_by_direction: OrderByDirection.Desc,
+    }).catch(() => ({ results: emptyTgs, total_items: 0, page: 1, page_size: 100 })),
+    searchNzbReleases({ category_id: 5070, limit: 100, offset: 0 }).catch(() => ({ total: 0, offset: 0, limit: 100, items: emptyNzbs })),
+  ])
+    .then(([tgRes, nzbRes]) => {
+      titleGroups.value = tgRes.results
+      nzbItems.value = nzbRes.items
     })
     .catch((err) => {
       errorMsg.value = err instanceof Error ? err.message : t('general.error')
@@ -190,71 +416,220 @@ function loadAnime() {
     })
 }
 
-function loadWatchlist() {
-  wlLoading.value = true
-  listAnimeWatchlist()
-    .then((rows) => {
-      watchlist.value = rows
-    })
-    .catch((err) => {
-      errorMsg.value = err instanceof Error ? err.message : t('general.error')
-    })
-    .finally(() => {
-      wlLoading.value = false
-    })
-}
-
-function addWatchlistEntry() {
-  if (!wlForm.title.trim()) return
-  wlSaving.value = true
-  errorMsg.value = ''
-  const parsedTotal = Number.parseInt(wlForm.total_episodes.trim(), 10)
-  upsertAnimeWatchlist({
-    title: wlForm.title.trim(),
-    anilist_id: wlForm.anilist_id.trim() || null,
-    total_episodes: Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : null,
-  })
-    .then(() => {
-      wlForm.title = ''
-      wlForm.anilist_id = ''
-      wlForm.total_episodes = ''
-      loadWatchlist()
-    })
-    .catch((err) => {
-      errorMsg.value = err instanceof Error ? err.message : t('general.error')
-    })
-    .finally(() => {
-      wlSaving.value = false
-    })
-}
-
-function incrementWatchlistEpisode(entry: NzbAnimeWatchlistRow) {
-  errorMsg.value = ''
-  upsertAnimeWatchlist({
-    title: entry.title,
-    anilist_id: entry.anilist_id,
-    status: entry.status,
-    watched_episodes: entry.watched_episodes + 1,
-    total_episodes: entry.total_episodes,
-    notify_new_releases: entry.notify_new_releases,
-  })
-    .then(() => loadWatchlist())
-    .catch((err) => {
-      errorMsg.value = err instanceof Error ? err.message : t('general.error')
-    })
-}
-
-function removeWatchlistEntry(id: number) {
-  errorMsg.value = ''
-  deleteAnimeWatchlist(id)
-    .then(() => loadWatchlist())
-    .catch((err) => {
-      errorMsg.value = err instanceof Error ? err.message : t('general.error')
-    })
-}
+watch(
+  () => route.query.q,
+  () => {
+    // reactive filtering via searchTerm computed
+  },
+)
 
 onMounted(() => {
-  loadAnime()
+  loadAll()
   loadWatchlist()
 })
 </script>
+
+<style scoped>
+.catalog-heading {
+  margin: 0;
+  color: var(--color-primary);
+  font-size: 1.85rem;
+  font-weight: 700;
+}
+
+.catalog-subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--p-text-muted-color);
+  font-size: 0.95rem;
+}
+
+.all-nzbs-link {
+  color: var(--color-secondary);
+  font-weight: 500;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
+}
+
+.filter-selects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+}
+
+.filter-pill {
+  min-width: 9.2rem;
+}
+
+.view-switcher {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.filter-divider {
+  width: 1px;
+  height: 1.5rem;
+  background-color: var(--color-border);
+  margin-right: 0.25rem;
+}
+
+.view-btn {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--p-surface-800);
+  color: var(--p-text-muted-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.view-btn.is-active {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--p-surface-950);
+}
+
+.poster-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (width >= 576px) {
+  .poster-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 992px) {
+  .poster-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1200px) {
+  .poster-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.catalog-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0.85rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
+  transition:
+    transform 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.catalog-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-primary);
+}
+
+.catalog-poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  display: block;
+  background-color: var(--p-surface-800);
+}
+
+.bookmark-btn {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  z-index: 1;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--p-surface-0) 16%, transparent);
+  background-color: color-mix(in srgb, var(--p-surface-950) 76%, transparent);
+  color: var(--p-text-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.bookmark-btn.is-saved {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.catalog-card-footer {
+  padding: 0.65rem 0.75rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.catalog-card-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-link {
+  color: var(--p-text-color);
+  text-decoration: none;
+}
+
+.card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.catalog-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.catalog-year {
+  color: var(--p-text-muted-color);
+}
+
+.catalog-count {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.list-thumb {
+  width: 2.5rem;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 0.35rem;
+}
+
+.empty-msg {
+  color: var(--p-text-muted-color);
+  padding: 2rem 0;
+  text-align: center;
+}
+</style>

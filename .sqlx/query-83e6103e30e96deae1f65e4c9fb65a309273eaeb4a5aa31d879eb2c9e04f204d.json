@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS \"uploaded_by_id!\",\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            WHERE r.id = $1 AND r.deleted_at IS NULL\n            ",
+  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                tg.name AS \"title_group_name?\",\n                NULLIF(tg.covers[1], '') AS \"cover_url?\",\n                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS \"uploaded_by_id!\",\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            LEFT JOIN title_groups tg ON tg.id = r.title_group_id\n            WHERE r.id = $1 AND r.deleted_at IS NULL\n            ",
   "describe": {
     "columns": [
       {
@@ -44,18 +44,35 @@
       },
       {
         "ordinal": 4,
+        "name": "title_group_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "cover_url?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
         "name": "uploaded_by_id!",
         "type_info": "Int4",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "uploaded_by_username!",
         "type_info": "Varchar",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "uploaded_as_anonymous",
         "type_info": "Bool",
         "origin": {
@@ -66,7 +83,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "status: NzbReleaseStatus",
         "type_info": {
           "Custom": {
@@ -89,7 +106,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "newznab_category_id",
         "type_info": "Int4",
         "origin": {
@@ -100,7 +117,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "release_name",
         "type_info": "Text",
         "origin": {
@@ -111,7 +128,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "clean_title",
         "type_info": "Text",
         "origin": {
@@ -122,7 +139,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "release_group",
         "type_info": "Varchar",
         "origin": {
@@ -133,7 +150,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "poster",
         "type_info": "Text",
         "origin": {
@@ -144,7 +161,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "primary_group",
         "type_info": "Text",
         "origin": {
@@ -155,7 +172,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "password_present",
         "type_info": "Bool",
         "origin": {
@@ -166,19 +183,19 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "binary_sha256_hex!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "semantic_sha256_hex!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 19,
         "name": "is_semantic_duplicate",
         "type_info": "Bool",
         "origin": {
@@ -189,7 +206,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 20,
         "name": "total_size_bytes",
         "type_info": "Int8",
         "origin": {
@@ -200,7 +217,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 21,
         "name": "file_count",
         "type_info": "Int4",
         "origin": {
@@ -211,7 +228,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 22,
         "name": "segment_count",
         "type_info": "Int4",
         "origin": {
@@ -222,7 +239,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 23,
         "name": "grab_count",
         "type_info": "Int8",
         "origin": {
@@ -233,7 +250,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 24,
         "name": "earliest_posted_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -244,7 +261,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 25,
         "name": "year",
         "type_info": "Int2",
         "origin": {
@@ -255,7 +272,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 26,
         "name": "resolution",
         "type_info": "Varchar",
         "origin": {
@@ -266,7 +283,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 27,
         "name": "video_codec",
         "type_info": "Varchar",
         "origin": {
@@ -277,7 +294,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 28,
         "name": "bit_depth",
         "type_info": "Varchar",
         "origin": {
@@ -288,7 +305,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 29,
         "name": "source",
         "type_info": "Varchar",
         "origin": {
@@ -299,7 +316,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 30,
         "name": "dynamic_range",
         "type_info": "TextArray",
         "origin": {
@@ -310,7 +327,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 31,
         "name": "audio_codecs",
         "type_info": "TextArray",
         "origin": {
@@ -321,7 +338,7 @@
         }
       },
       {
-        "ordinal": 30,
+        "ordinal": 32,
         "name": "dual_audio",
         "type_info": "Bool",
         "origin": {
@@ -332,7 +349,7 @@
         }
       },
       {
-        "ordinal": 31,
+        "ordinal": 33,
         "name": "multi_audio",
         "type_info": "Bool",
         "origin": {
@@ -343,7 +360,7 @@
         }
       },
       {
-        "ordinal": 32,
+        "ordinal": 34,
         "name": "languages",
         "type_info": "TextArray",
         "origin": {
@@ -354,7 +371,7 @@
         }
       },
       {
-        "ordinal": 33,
+        "ordinal": 35,
         "name": "subtitle_languages",
         "type_info": "TextArray",
         "origin": {
@@ -365,7 +382,7 @@
         }
       },
       {
-        "ordinal": 34,
+        "ordinal": 36,
         "name": "season",
         "type_info": "Int2",
         "origin": {
@@ -376,7 +393,7 @@
         }
       },
       {
-        "ordinal": 35,
+        "ordinal": 37,
         "name": "episode",
         "type_info": "Int2",
         "origin": {
@@ -387,7 +404,7 @@
         }
       },
       {
-        "ordinal": 36,
+        "ordinal": 38,
         "name": "episode_end",
         "type_info": "Int2",
         "origin": {
@@ -398,7 +415,7 @@
         }
       },
       {
-        "ordinal": 37,
+        "ordinal": 39,
         "name": "absolute_episode",
         "type_info": "Int2",
         "origin": {
@@ -409,7 +426,7 @@
         }
       },
       {
-        "ordinal": 38,
+        "ordinal": 40,
         "name": "special_kind",
         "type_info": "Varchar",
         "origin": {
@@ -420,7 +437,7 @@
         }
       },
       {
-        "ordinal": 39,
+        "ordinal": 41,
         "name": "is_batch",
         "type_info": "Bool",
         "origin": {
@@ -431,7 +448,7 @@
         }
       },
       {
-        "ordinal": 40,
+        "ordinal": 42,
         "name": "revision",
         "type_info": "Int2",
         "origin": {
@@ -442,7 +459,7 @@
         }
       },
       {
-        "ordinal": 41,
+        "ordinal": 43,
         "name": "proper_or_repack",
         "type_info": "Bool",
         "origin": {
@@ -453,7 +470,7 @@
         }
       },
       {
-        "ordinal": 42,
+        "ordinal": 44,
         "name": "parse_ambiguous",
         "type_info": "Bool",
         "origin": {
@@ -464,7 +481,7 @@
         }
       },
       {
-        "ordinal": 43,
+        "ordinal": 45,
         "name": "imdb_id",
         "type_info": "Varchar",
         "origin": {
@@ -475,7 +492,7 @@
         }
       },
       {
-        "ordinal": 44,
+        "ordinal": 46,
         "name": "tmdb_id",
         "type_info": "Varchar",
         "origin": {
@@ -486,7 +503,7 @@
         }
       },
       {
-        "ordinal": 45,
+        "ordinal": 47,
         "name": "tvdb_id",
         "type_info": "Varchar",
         "origin": {
@@ -497,7 +514,7 @@
         }
       },
       {
-        "ordinal": 46,
+        "ordinal": 48,
         "name": "anilist_id",
         "type_info": "Varchar",
         "origin": {
@@ -508,7 +525,7 @@
         }
       },
       {
-        "ordinal": 47,
+        "ordinal": 49,
         "name": "mal_id",
         "type_info": "Varchar",
         "origin": {
@@ -519,7 +536,7 @@
         }
       },
       {
-        "ordinal": 48,
+        "ordinal": 50,
         "name": "kitsu_id",
         "type_info": "Varchar",
         "origin": {
@@ -530,7 +547,7 @@
         }
       },
       {
-        "ordinal": 49,
+        "ordinal": 51,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -541,7 +558,7 @@
         }
       },
       {
-        "ordinal": 50,
+        "ordinal": 52,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -562,6 +579,8 @@
       null,
       true,
       true,
+      true,
+      null,
       null,
       null,
       false,
@@ -611,5 +630,5 @@
       false
     ]
   },
-  "hash": "635963b5c5f5d22e25d367e431f81c4d6e08ef41b273bf175cd29aa872df630a"
+  "hash": "83e6103e30e96deae1f65e4c9fb65a309273eaeb4a5aa31d879eb2c9e04f204d"
 }

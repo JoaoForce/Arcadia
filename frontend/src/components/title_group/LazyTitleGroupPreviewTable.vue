@@ -1,7 +1,15 @@
 <template>
   <div ref="containerRef">
     <Skeleton v-if="!visible" :height="titleGroupPreviewSkeletonHeight" borderRadius="10px" aria-hidden="true" />
-    <TitleGroupPreviewTable v-else :title_group :hideSeriesName :showDeleteBtn :deleteBtnTooltip @delete="(titleGroupId) => emit('delete', titleGroupId)" />
+    <TitleGroupPreviewTable
+      v-else
+      :title_group
+      :nzbReleases
+      :hideSeriesName
+      :showDeleteBtn
+      :deleteBtnTooltip
+      @delete="(titleGroupId) => emit('delete', titleGroupId)"
+    />
   </div>
 </template>
 
@@ -15,9 +23,11 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Skeleton } from 'primevue'
 import TitleGroupPreviewTable from './TitleGroupPreviewTable.vue'
 import type { TitleGroupHierarchyLite } from '@/services/api-schema'
+import type { NzbReleaseSummary } from '@/services/api/nzbService'
 
 defineProps<{
   title_group: TitleGroupHierarchyLite
+  nzbReleases?: NzbReleaseSummary[]
   hideSeriesName?: boolean
   showDeleteBtn?: boolean
   deleteBtnTooltip?: string

@@ -47,16 +47,36 @@
       </div>
     </div>
 
-    <div class="flex flex-wrap gap-2 mb-3">
-      <Button
-        v-for="preset in mediaPresets"
-        :key="preset.key"
-        :label="t(preset.labelKey)"
-        size="small"
-        :severity="filters.category_id === preset.categoryId ? 'primary' : 'secondary'"
-        :outlined="filters.category_id !== preset.categoryId"
-        @click="applyPreset(preset.categoryId)"
-      />
+    <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div class="flex flex-wrap gap-2">
+        <Button
+          v-for="preset in mediaPresets"
+          :key="preset.key"
+          :label="t(preset.labelKey)"
+          size="small"
+          :severity="filters.category_id === preset.categoryId ? 'primary' : 'secondary'"
+          :outlined="filters.category_id !== preset.categoryId"
+          @click="applyPreset(preset.categoryId)"
+        />
+      </div>
+      <div class="flex gap-1">
+        <Button
+          icon="pi pi-th-large"
+          :label="t('nzb.view_cards')"
+          size="small"
+          :severity="viewMode === 'cards' ? 'primary' : 'secondary'"
+          :outlined="viewMode !== 'cards'"
+          @click="setViewMode('cards')"
+        />
+        <Button
+          icon="pi pi-list"
+          :label="t('nzb.view_table')"
+          size="small"
+          :severity="viewMode === 'table' ? 'primary' : 'secondary'"
+          :outlined="viewMode !== 'table'"
+          @click="setViewMode('table')"
+        />
+      </div>
     </div>
 
     <form class="surface-card p-3 border-round mb-3" @submit.prevent="runSearch(0)">
@@ -99,7 +119,65 @@
 
     <Message v-if="errorMsg" severity="error" class="mb-3">{{ errorMsg }}</Message>
 
+    <template v-if="viewMode === 'cards'">
+      <div v-if="loading" class="nzb-cards-grid mb-3">
+        <Skeleton v-for="idx in 8" :key="idx" height="20rem" borderRadius="10px" />
+      </div>
+      <p v-else-if="results.items.length === 0" class="opacity-75">{{ t('nzb.empty') }}</p>
+      <div v-else class="nzb-cards-grid mb-3">
+        <article v-for="item in results.items" :key="item.id" class="nzb-cover-card surface-card border-round overflow-hidden flex flex-column">
+          <RouterLink :to="item.title_group_id ? `/title-group/${item.title_group_id}?nzbId=${item.id}` : `/nzb/${item.id}`" class="nzb-card-poster-wrap">
+            <img
+              :src="item.cover_url || defaultCover"
+              :alt="item.title_group_name || item.release_name"
+              class="nzb-card-poster"
+              loading="lazy"
+              @error="onCoverError"
+            />
+            <div class="nzb-card-badges flex justify-content-between align-items-start gap-1">
+              <Tag :value="categoryLabel(item.newznab_category_id)" severity="secondary" />
+              <Tag v-if="item.resolution" :value="item.resolution" severity="info" />
+            </div>
+          </RouterLink>
+          <div class="p-2 flex flex-column gap-1 flex-1">
+            <RouterLink
+              :to="item.title_group_id ? `/title-group/${item.title_group_id}?nzbId=${item.id}` : `/nzb/${item.id}`"
+              class="font-semibold text-sm line-clamp-title"
+            >
+              {{ item.title_group_name || item.clean_title || item.release_name }}
+              <span v-if="item.year" class="opacity-70 font-normal">({{ item.year }})</span>
+            </RouterLink>
+            <div class="text-xs opacity-70 text-overflow-ellipsis overflow-hidden white-space-nowrap" :title="item.release_name">
+              {{ item.release_name }}
+            </div>
+            <div class="flex flex-wrap gap-1 mt-1">
+              <Tag
+                v-if="item.season !== null && item.episode !== null"
+                :value="`S${String(item.season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')}`"
+              />
+              <Tag v-else-if="item.absolute_episode !== null" :value="`Ep #${item.absolute_episode}`" />
+              <Tag v-if="item.is_batch" value="BATCH" severity="warn" />
+              <Tag v-if="item.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
+              <Tag v-if="item.languages.some((l) => l.toLowerCase() === 'pt-br')" value="PT-BR" severity="success" />
+              <Tag v-if="item.video_codec" :value="item.video_codec" severity="secondary" />
+            </div>
+            <div class="flex justify-content-between align-items-center mt-auto pt-2 text-xs">
+              <span>{{ bytesToReadable(item.total_size_bytes) }} · {{ item.grab_count }} grabs</span>
+              <div class="flex gap-1">
+                <RouterLink :to="`/nzb/${item.id}`">
+                  <Button icon="pi pi-info-circle" size="small" severity="secondary" rounded text :aria-label="t('nzb.details')" />
+                </RouterLink>
+                <Button icon="pi pi-download" size="small" rounded :aria-label="t('nzb.download')" @click="handleDownload(item.id, item.release_name)" />
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+      <Paginator v-if="results.total > pageSize" :rows="pageSize" :first="results.offset" :totalRecords="results.total" @page="(e) => runSearch(e.first)" />
+    </template>
+
     <DataTable
+      v-else
       :value="results.items"
       :loading="loading"
       lazy
@@ -114,15 +192,31 @@
       <template #empty>{{ t('nzb.empty') }}</template>
       <Column :header="t('nzb.release_name')">
         <template #body="{ data }">
-          <div class="flex flex-column gap-1">
-            <RouterLink :to="`/nzb/${data.id}`" class="font-semibold">{{ data.release_name }}</RouterLink>
-            <div class="flex flex-wrap gap-1">
-              <Tag v-if="data.resolution" :value="data.resolution" severity="info" />
-              <Tag v-if="data.video_codec" :value="data.video_codec" severity="secondary" />
-              <Tag v-if="data.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
-              <Tag v-if="data.is_semantic_duplicate" :value="t('nzb.semantic_dup_badge')" severity="warn" />
-              <Tag v-if="data.parse_ambiguous" :value="t('nzb.ambiguous_badge')" severity="warn" />
-              <Tag v-if="data.password_present" :value="t('nzb.password_badge')" severity="contrast" />
+          <div class="flex align-items-center gap-2">
+            <RouterLink :to="data.title_group_id ? `/title-group/${data.title_group_id}?nzbId=${data.id}` : `/nzb/${data.id}`" class="table-thumb-link">
+              <img
+                :src="data.cover_url || defaultCover"
+                :alt="data.title_group_name || data.release_name"
+                class="table-thumb"
+                loading="lazy"
+                @error="onCoverError"
+              />
+            </RouterLink>
+            <div class="flex flex-column gap-1 min-w-0">
+              <div class="flex align-items-center gap-2 flex-wrap">
+                <RouterLink :to="data.title_group_id ? `/title-group/${data.title_group_id}?nzbId=${data.id}` : `/nzb/${data.id}`" class="font-semibold">
+                  {{ data.title_group_name ? `${data.title_group_name} — ${data.release_name}` : data.release_name }}
+                </RouterLink>
+                <RouterLink v-if="data.title_group_id" :to="`/nzb/${data.id}`" class="text-xs opacity-75">[NZB #{{ data.id }}]</RouterLink>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <Tag v-if="data.resolution" :value="data.resolution" severity="info" />
+                <Tag v-if="data.video_codec" :value="data.video_codec" severity="secondary" />
+                <Tag v-if="data.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
+                <Tag v-if="data.is_semantic_duplicate" :value="t('nzb.semantic_dup_badge')" severity="warn" />
+                <Tag v-if="data.parse_ambiguous" :value="t('nzb.ambiguous_badge')" severity="warn" />
+                <Tag v-if="data.password_present" :value="t('nzb.password_badge')" severity="contrast" />
+              </div>
             </div>
           </div>
         </template>
@@ -150,11 +244,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Checkbox, Column, DataTable, InputText, Message, Select, Skeleton, Tag, type DataTablePageEvent } from 'primevue'
+import { Button, Checkbox, Column, DataTable, InputText, Message, Paginator, Select, Skeleton, Tag, type DataTablePageEvent } from 'primevue'
 import ContentContainer from '@/components/ContentContainer.vue'
+import defaultCover from '@/assets/default_cover'
 import { bytesToReadable, formatNumber } from '@/services/helpers'
 import {
   NEWZNAB_CATEGORIES,
@@ -168,7 +263,19 @@ import {
 } from '@/services/api/nzbService'
 
 const { t } = useI18n()
+const route = useRoute()
 const pageSize = 25
+const viewMode = ref<'cards' | 'table'>(localStorage.getItem('arcadia_nzb_view') === 'table' ? 'table' : 'cards')
+function setViewMode(mode: 'cards' | 'table') {
+  viewMode.value = mode
+  localStorage.setItem('arcadia_nzb_view', mode)
+}
+
+function onCoverError(e: Event) {
+  if (e.target instanceof HTMLImageElement && e.target.src !== defaultCover) {
+    e.target.src = defaultCover
+  }
+}
 const categoryOptions = [...NEWZNAB_CATEGORIES]
 const mediaPresets: Array<{ key: string; labelKey: string; categoryId: number | undefined }> = [
   { key: 'all', labelKey: 'nzb.preset_all', categoryId: undefined },
@@ -239,10 +346,71 @@ function onPage(event: DataTablePageEvent) {
 }
 
 onMounted(() => {
+  if (typeof route.query.q === 'string' && route.query.q.trim()) {
+    filters.q = route.query.q.trim()
+  }
   runSearch(0)
   getNzbStats()
     .then((s) => (stats.value = s))
     .catch(() => (stats.value = null))
     .finally(() => (statsLoading.value = false))
 })
+
+watch(
+  () => route.query.q,
+  (nextQ) => {
+    const qStr = typeof nextQ === 'string' ? nextQ.trim() : ''
+    if (qStr !== (filters.q ?? '')) {
+      filters.q = qStr
+      runSearch(0)
+    }
+  },
+)
 </script>
+
+<style scoped>
+.nzb-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 1rem;
+}
+.nzb-cover-card {
+  border: 1px solid var(--color-border);
+}
+.nzb-card-poster-wrap {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  background-color: var(--color-background-secondary);
+}
+.nzb-card-poster {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nzb-card-badges {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  right: 0.4rem;
+}
+.line-clamp-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.table-thumb-link {
+  flex-shrink: 0;
+  width: 2.4rem;
+  aspect-ratio: 2 / 3;
+  display: flex;
+  background-color: transparent;
+}
+.table-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+}
+</style>

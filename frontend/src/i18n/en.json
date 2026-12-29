@@ -166,11 +166,21 @@
     "preset_books": "Books",
     "anime_watchlist_tab": "Watchlist",
     "watchlist_total": "Total Eps",
-    "watchlist_matches": "NZB Matches"
+    "watchlist_matches": "NZB Matches",
+    "latest_uploads": "Latest Cataloged Releases",
+    "latest_releases": "Latest NZB Releases",
+    "view_cards": "Covers",
+    "view_table": "Table",
+    "view_title_page": "Title Page",
+    "catalog_link_optional": "Catalog Title & Edition (optional — AniList, TMDB, TVDB, MusicBrainz, OpenLibrary)",
+    "clear_catalog_link": "Unlink title",
+    "title_group_id": "Title Group ID",
+    "edition_group_id": "Edition Group ID"
   },
   "nav": {
     "nzb": "NZB",
     "anime": "Anime",
+    "catalog": "Catalog",
     "nzb_upload": "Upload NZB",
     "nzb_history": "NZB History",
     "nzb_integrations": "Integrations",

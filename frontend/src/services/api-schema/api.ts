@@ -3050,6 +3050,7 @@ export interface NzbReleaseSummary {
     'binary_sha256_hex': string;
     'bit_depth'?: string | null;
     'clean_title'?: string | null;
+    'cover_url'?: string | null;
     'created_at': string;
     'dual_audio': boolean;
     'dynamic_range': Array<string>;
@@ -3086,6 +3087,7 @@ export interface NzbReleaseSummary {
     'status': NzbReleaseStatus;
     'subtitle_languages': Array<string>;
     'title_group_id'?: number | null;
+    'title_group_name'?: string | null;
     'tmdb_id'?: string | null;
     'total_size_bytes': number;
     'tvdb_id'?: string | null;
@@ -4265,6 +4267,10 @@ export interface SearchNzbQuery {
     'season'?: number | null;
     'status'?: NzbReleaseStatus | null;
     'title_group_id'?: number | null;
+    /**
+     * Optional comma-separated list of TitleGroup IDs (e.g. `1,2,3`).
+     */
+    'title_group_ids'?: string | null;
     'tmdb_id'?: string | null;
     'tvdb_id'?: string | null;
     'video_codec'?: string | null;
@@ -5859,6 +5865,7 @@ export interface UpdateNzbReleaseRequest {
     'absolute_episode'?: number | null;
     'anilist_id'?: string | null;
     'clean_title'?: string | null;
+    'clear_fields'?: Array<string>;
     'edition_group_id'?: number | null;
     'episode'?: number | null;
     'imdb_id'?: string | null;
@@ -8649,6 +8656,7 @@ export interface SearchNZBReleasesRequest {
     'status'?: NzbReleaseStatus | null;
     'max_age_days'?: number | null;
     'title_group_id'?: number | null;
+    'title_group_ids'?: string | null;
     'offset'?: number | null;
     'limit'?: number | null;
 }
@@ -8659,7 +8667,7 @@ export const searchNZBReleases = async (request: SearchNZBReleasesRequest, optio
     const response = await globalAxios.request<SearchNZBReleases200Response>({
         url: `/api/nzb`,
         method: 'GET',
-        params: { 'q': request['q'], 'category_id': request['category_id'], 'categories': request['categories'], 'group': request['group'], 'resolution': request['resolution'], 'video_codec': request['video_codec'], 'dual_audio': request['dual_audio'], 'language': request['language'], 'imdb_id': request['imdb_id'], 'tmdb_id': request['tmdb_id'], 'tvdb_id': request['tvdb_id'], 'anilist_id': request['anilist_id'], 'mal_id': request['mal_id'], 'season': request['season'], 'episode': request['episode'], 'status': request['status'], 'max_age_days': request['max_age_days'], 'title_group_id': request['title_group_id'], 'offset': request['offset'], 'limit': request['limit'] },
+        params: { 'q': request['q'], 'category_id': request['category_id'], 'categories': request['categories'], 'group': request['group'], 'resolution': request['resolution'], 'video_codec': request['video_codec'], 'dual_audio': request['dual_audio'], 'language': request['language'], 'imdb_id': request['imdb_id'], 'tmdb_id': request['tmdb_id'], 'tvdb_id': request['tvdb_id'], 'anilist_id': request['anilist_id'], 'mal_id': request['mal_id'], 'season': request['season'], 'episode': request['episode'], 'status': request['status'], 'max_age_days': request['max_age_days'], 'title_group_id': request['title_group_id'], 'title_group_ids': request['title_group_ids'], 'offset': request['offset'], 'limit': request['limit'] },
         ...options
     });
     return response.data.data;

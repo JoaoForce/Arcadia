@@ -7,19 +7,41 @@
     </div>
     <Message v-else-if="errorMsg" severity="error">{{ errorMsg }}</Message>
     <template v-else-if="detail">
-      <div class="flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div>
-          <h1 class="m-0">{{ detail.release.release_name }}</h1>
-          <div class="flex flex-wrap gap-1 mt-2">
-            <Tag :value="categoryLabel(detail.release.newznab_category_id)" severity="info" />
-            <Tag :value="detail.release.status" :severity="detail.release.status === 'approved' ? 'success' : 'warn'" />
-            <Tag v-if="detail.release.resolution" :value="detail.release.resolution" />
-            <Tag v-if="detail.release.video_codec" :value="detail.release.video_codec" severity="secondary" />
-            <Tag v-if="detail.release.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
-            <Tag v-if="detail.release.is_semantic_duplicate" :value="t('nzb.semantic_dup_badge')" severity="warn" />
+      <div class="flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+        <div class="flex align-items-start gap-3 flex-1 min-w-0">
+          <RouterLink
+            v-if="detail.release.cover_url && detail.release.title_group_id"
+            :to="`/title-group/${detail.release.title_group_id}?nzbId=${detail.release.id}`"
+            class="detail-cover-link"
+          >
+            <img
+              :src="detail.release.cover_url"
+              :alt="detail.release.title_group_name ?? detail.release.release_name"
+              class="detail-cover"
+              @error="onCoverError"
+            />
+          </RouterLink>
+          <div class="min-w-0">
+            <h1 class="m-0">{{ detail.release.release_name }}</h1>
+            <div v-if="detail.release.title_group_id" class="mt-1 text-sm">
+              <RouterLink :to="`/title-group/${detail.release.title_group_id}?nzbId=${detail.release.id}`" class="font-semibold">
+                <i class="pi pi-book mr-1" />{{ detail.release.title_group_name ?? `${t('nzb.view_title_page')} #${detail.release.title_group_id}` }}
+              </RouterLink>
+            </div>
+            <div class="flex flex-wrap gap-1 mt-2">
+              <Tag :value="categoryLabel(detail.release.newznab_category_id)" severity="info" />
+              <Tag :value="detail.release.status" :severity="detail.release.status === 'approved' ? 'success' : 'warn'" />
+              <Tag v-if="detail.release.resolution" :value="detail.release.resolution" />
+              <Tag v-if="detail.release.video_codec" :value="detail.release.video_codec" severity="secondary" />
+              <Tag v-if="detail.release.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
+              <Tag v-if="detail.release.is_semantic_duplicate" :value="t('nzb.semantic_dup_badge')" severity="warn" />
+            </div>
           </div>
         </div>
         <div class="flex flex-wrap gap-2">
+          <RouterLink v-if="detail.release.title_group_id" :to="`/title-group/${detail.release.title_group_id}?nzbId=${detail.release.id}`">
+            <Button :label="t('nzb.view_title_page')" icon="pi pi-book" severity="secondary" />
+          </RouterLink>
           <Button :label="t('nzb.download')" icon="pi pi-download" @click="handleDownload" />
           <template v-if="pushTargets.length > 0">
             <Select v-model="selectedPushTargetId" :options="pushTargets" option-label="display_name" option-value="id" :placeholder="t('nzb.push_target')" />
@@ -116,6 +138,14 @@
             <Select id="edit-cat" v-model="editForm.newznab_category_id" :options="categoryOptions" option-label="label" option-value="id" class="w-full" />
           </div>
           <div class="grid">
+            <div class="col-6">
+              <label for="edit-tg" class="block text-sm mb-1">{{ t('nzb.title_group_id') }}</label>
+              <InputText id="edit-tg" v-model="editForm.title_group_id" class="w-full" />
+            </div>
+            <div class="col-6">
+              <label for="edit-eg" class="block text-sm mb-1">{{ t('nzb.edition_group_id') }}</label>
+              <InputText id="edit-eg" v-model="editForm.edition_group_id" class="w-full" />
+            </div>
             <div class="col-4">
               <label for="edit-season" class="block text-sm mb-1">{{ t('nzb.season') }}</label>
               <InputText id="edit-season" v-model="editForm.season" class="w-full" />
@@ -161,6 +191,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Button, Column, DataTable, Dialog, InputText, Message, Select, Skeleton, Tag } from 'primevue'
 import ContentContainer from '@/components/ContentContainer.vue'
+import defaultCover from '@/assets/default_cover'
 import { bytesToReadable } from '@/services/helpers'
 import { useUserStore } from '@/stores/user'
 import {
@@ -198,6 +229,8 @@ const savingMeta = ref(false)
 const editForm = reactive({
   clean_title: '',
   newznab_category_id: 5070,
+  title_group_id: '',
+  edition_group_id: '',
   season: '',
   episode: '',
   absolute_episode: '',
@@ -208,6 +241,12 @@ const editForm = reactive({
 })
 
 const canModerate = computed(() => userStore.permissions.includes('moderate_nzb'))
+
+function onCoverError(e: Event) {
+  if (e.target instanceof HTMLImageElement && e.target.src !== defaultCover) {
+    e.target.src = defaultCover
+  }
+}
 
 function parseOptInt(raw: string): number | null {
   const trimmed = raw.trim()
@@ -275,6 +314,8 @@ function openEditDialog() {
   const r = detail.value.release
   editForm.clean_title = r.clean_title ?? ''
   editForm.newznab_category_id = r.newznab_category_id
+  editForm.title_group_id = r.title_group_id !== null ? String(r.title_group_id) : ''
+  editForm.edition_group_id = r.edition_group_id !== null ? String(r.edition_group_id) : ''
   editForm.season = r.season !== null ? String(r.season) : ''
   editForm.episode = r.episode !== null ? String(r.episode) : ''
   editForm.absolute_episode = r.absolute_episode !== null ? String(r.absolute_episode) : ''
@@ -297,7 +338,7 @@ function saveMetadata() {
     }
     return trimmed
   }
-  const parseFieldInt = (field: string, raw: string): number | null => {
+  const parseFieldInt = (field: string, raw: string, maxVal = 32767, minVal = 0): number | null => {
     const trimmed = raw.trim()
     if (!trimmed) {
       clearFields.push(field)
@@ -307,15 +348,19 @@ function saveMetadata() {
       throw new Error(`Invalid integer for ${field}: ${trimmed}`)
     }
     const parsed = parseOptInt(trimmed)
-    if (parsed === null || parsed > 32767) {
-      throw new Error(`Value out of range (0-32767) for ${field}: ${trimmed}`)
+    if (parsed === null || parsed < minVal || parsed > maxVal) {
+      throw new Error(`Value out of range (${minVal}-${maxVal}) for ${field}: ${trimmed}`)
     }
     return parsed
   }
+  let titleGroupId: number | null
+  let editionGroupId: number | null
   let season: number | null
   let episode: number | null
   let absoluteEpisode: number | null
   try {
+    titleGroupId = parseFieldInt('title_group_id', editForm.title_group_id, 2147483647, 1)
+    editionGroupId = parseFieldInt('edition_group_id', editForm.edition_group_id, 2147483647, 1)
     season = parseFieldInt('season', editForm.season)
     episode = parseFieldInt('episode', editForm.episode)
     absoluteEpisode = parseFieldInt('absolute_episode', editForm.absolute_episode)
@@ -327,6 +372,8 @@ function saveMetadata() {
   updateNzbRelease(detail.value.release.id, {
     clean_title: optText('clean_title', editForm.clean_title),
     newznab_category_id: editForm.newznab_category_id,
+    title_group_id: titleGroupId,
+    edition_group_id: editionGroupId,
     season,
     episode,
     absolute_episode: absoluteEpisode,
@@ -378,3 +425,19 @@ onMounted(() => {
   }
 })
 </script>
+
+<style scoped>
+.detail-cover-link {
+  flex-shrink: 0;
+  width: 5.5rem;
+  aspect-ratio: 2 / 3;
+  display: flex;
+  background-color: transparent;
+}
+.detail-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+</style>

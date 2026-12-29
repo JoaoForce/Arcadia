@@ -1,6 +1,7 @@
 <template>
   <div class="search-bars">
-    <InputText type="text" :placeholder="t('torrent.torrent', 2)" v-model="searchForm.torrents" size="small" @keyup.enter="searchTorrents" />
+    <InputText type="text" :placeholder="t('nav.nzb')" v-model="searchForm.nzb" size="small" @keyup.enter="searchNzb" />
+    <InputText type="text" :placeholder="t('nav.catalog')" v-model="searchForm.torrents" size="small" @keyup.enter="searchTorrents" />
     <ArtistSearchBar
       :placeholder="t('artist.artist', 2)"
       clickableSeriesLink
@@ -27,6 +28,7 @@ const { t } = useI18n()
 const router = useRouter()
 
 const searchForm = ref({
+  nzb: '',
   torrents: '',
   artists: '',
   series: '',
@@ -34,6 +36,15 @@ const searchForm = ref({
   forums: '',
   users: '',
 })
+
+const searchNzb = () => {
+  const q = searchForm.value.nzb.trim()
+  router.push({
+    path: '/nzb',
+    query: q ? { q } : {},
+  })
+  searchForm.value.nzb = ''
+}
 
 const searchTorrents = () => {
   router.push({

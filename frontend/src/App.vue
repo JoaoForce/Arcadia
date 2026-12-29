@@ -8,9 +8,6 @@
     <Toast position="top-right" group="tr" :pt="toastPt" @mouse-enter="stopToastTimer" @mouse-leave="startToastTimer" />
     <div class="navbars-container" v-if="isRouteProtected(route.path) && !route.meta.hideNavigation">
       <TopBar />
-      <!-- on mobile, the menu and the search bars are in the drawer of MobileNavMenu.vue -->
-      <MenuBar class="hidden md:flex" />
-      <SearchBars class="hidden md:flex" />
     </div>
     <div id="view-container">
       <router-view></router-view>
@@ -24,9 +21,7 @@
 <script setup lang="ts">
 import { config } from '@/config'
 import { useRouter } from 'vue-router'
-import MenuBar from './components/MenuBar.vue'
 import TopBar from './components/TopBar.vue'
-import SearchBars from './components/SearchBars.vue'
 import NotificationToasts from './components/NotificationToasts.vue'
 import { Button, ConfirmDialog, Toast, type ToastPassThroughOptions } from 'primevue'
 import { useUserStore } from './stores/user'

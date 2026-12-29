@@ -4,9 +4,9 @@
 - **Agent:** Antigravity (Execution Mode)
 - **Repository:** `https://github.com/JoaoForce/Arcadia` (fork of `Arcadia-Solutions/Arcadia`)
 - **Branch:** `feature/usenet-nzb` (base `main` @ `aa581e686bca3e3d5a92419846b78a8334c9067b`)
-- **Current Phase:** Wave 2 + full Linux/PG 18 CI + 100k benchmark + live Docker/Prowlarr/backup-restore + live `/browser` + `/ponytail-task-to-pr` independent review Rounds 1–3 complete on Draft PR #1
+- **Current Phase:** Wave 2 + Rounds 1–3 PR reviews + **5-Print Arcadia NZB UI Redesign & `TitleGroup -> EditionGroup` NZB Catalog Integration** (code & local backend/frontend suites **100% PASS**; next step is rebuilding the NAS preview container on `192.168.3.33:15173` and seeding the 12 anime `TitleGroups`)
 - **Issues / PRs:** `has_issues: false` on fork. Draft PR #1 (`feature/usenet-nzb` -> `main`, no auto-merge): `https://github.com/JoaoForce/Arcadia/pull/1`
-- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers: `arcadia-nzb-verify-{db,backend,frontend}-1`; build is `ebd736bd` + `890c554e` hotfix, predates review-hardening commits `30c263f6..75284e3e`; awaiting user confirmation for teardown)
+- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers on TrueNAS `192.168.3.33`: `arcadia-nzb-verify-{db,backend,frontend}-1` under `/mnt/Curitiba/.arcadia-nzb-ci-tmp`; admin user `tucho` (`id=5`, 117 permissions) and synthetic user `Sulmar` (`id=3`) already exist in DB, **still serving older image `ebd736bd`+`890c554e` until rebuilt with latest commit**)
 
 ## Delivered & Verified
 
@@ -69,16 +69,31 @@
    - **Round 2 (`c93f2d5f`, review `6539564884`):** 10/10 findings fixed, replied, and resolved (+ `issuecomment-8173108246`).
    - **Round 3 (`75284e3e`, review `6539656750`):** 5/5 findings fixed, replied, and resolved (`editErrorMsg` + `0..=32767`, NZBGet `result <= 0`/`false`, atomic push quota reserve+refund, `push_nzb_to_sabnzbd` metrics, unit tests for `check_client_json_ok`, `append_subpath`, and 9 blocked SSRF CIDRs).
 
-## Remaining Pending Items / Blockers
+## Wave 3 — 5-Print Arcadia NZB Visual Redesign & `TitleGroup` Catalog Integration (2026-12-29)
 
-- Live tests against production/real Ether, AIOStreams, InfiniDysk, Nuvio, SABnzbd, NZBGet, Sonarr, Radarr, Lidarr, and NZBHydra2 instances (currently proven via mocks + real Prowlarr container).
-- Integration tests specifically asserting anonymous uploader ID masking and failed-push quota refund.
-- Rebuild the temporary LAN preview (`192.168.3.33:15173`) if testing commits `30c263f6..75284e3e` visually, or tear down `arcadia-nzb-verify-{db,backend,frontend}-1` and `/mnt/Curitiba/.arcadia-nzb-ci-tmp` once user approves.
-- Phase 12 follow-up: remove legacy `tracker/` + `bip_metainfo` / `serde_bencode 0.2.4` (`RUSTSEC-2026-0715`) only after production cutover validation.
-- Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI; `/actions/permissions` returned HTTP 403) to run CI remotely on PR #1.
+1. **Backend & OpenAPI (`backend/storage/`, `backend/api/`, `.sqlx/`, `frontend/src/services/api-schema/api.ts`):**
+   - `NzbReleaseSummary` now joins `title_groups` to expose `title_group_name` and `cover_url`.
+   - `SearchNzbQuery` supports batch `title_group_ids` (comma-separated, up to 100 IDs).
+   - `resolve_title_and_edition_tx` validates `(title_group_id, edition_group_id)` ownership on upload and metadata update, auto-infers `title_group_id` from `edition_group_id`, and clears stale `edition_group_id` when `title_group_id` changes or clears.
+   - `torrent_repository.rs` (`search_torrents` & `find_latest_uploads`), `stats_repository.rs` (`find_home_stats` `titles`), and `handlers/nzb/mod.rs` (`arc.home_page_cache.latest_uploads` invalidation) include NZB-backed `TitleGroups` across catalog search, home latest uploads, and stats.
+   - `backend/api/tests/test_nzb.rs` expanded with assertions for `EditionGroup -> TitleGroup` auto-linking, `cover_url`/`title_group_name`, anonymous `uploaded_by_id == 0` masking, mismatched `(title_group_id, edition_group_id) -> 400`, `title_group_ids` batch filter, `/api/search/torrents/lite` & `/api/home` inclusion, and failed-push daily download quota refund.
+   - Verified: `cargo fmt --all -- --check` **PASS**, `cargo sqlx prepare --workspace` **PASS**, `SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings` **PASS**, `test_nzb` **1/1 PASS (`3.25s`)**, `test_upload_torrent_refreshes_cached_home_latest_uploads` **1/1 PASS (`4.07s`)**.
+2. **Frontend 5-Print Redesign (`frontend/src/`):**
+   - Charcoal-obsidian Aura dark palette + default `'pt-BR'` locale (`main.ts`), `1480px` layout container (`layout.css`), single unified `TopBar.vue` + `MenuBar.vue` + `DesktopNavMenu.vue` (`A Arcadia NZB` | `Catálogo`, `Calendário`, `Pedidos`, `Fórum` | `Buscar anime...` | `+ Enviar NZB` | `🔔` | cat avatar + username menu).
+   - **Print 1 (`/anime` — `AnimeCatalogView.vue`):** `Catálogo de animes`, 6 filter selects (`Gênero`, `Ano`, `Formato`, `Áudio`, `Legendas`, `Resolução`), Grid/List switcher, 6-column `2:3` poster cards with bookmark button, year, and mint-green `N NZBs`.
+   - **Print 2 (`/nzb/upload` — `NzbUploadView.vue`):** Top wide anime banner, 2-column `Enviar NZB` form with dashed `.nzb`/`.nzb.gz` drag-and-drop validation zone + file pill + 3-row metadata selects (`Anime`, `Temporada`, `Episódio`, `Fonte`, `Resolução`, `Codec`, `Áudio`, `Legenda`) + collapsible advanced/batch section + right `Prévia` poster card (`✓ Arquivo validado`).
+   - **Print 3 (`/` & `/calendar` — `HomeView.vue`):** `DESTAQUE DO CATÁLOGO` hero spotlight, `Calendário de lançamentos` (BRT, week navigation, 7 day pills, daily schedule cards), `Meus alertas` sidebar with live `ToggleSwitch`, and collapsible community accordion.
+   - **Print 4 (`/title-group/:id?view=episodes` — `TitleGroupView.vue`):** Breadcrumb `Catálogo / <Título> / 1ª temporada`, left poster, expandable `Episódio NN` cards with multi-version checkbox table (`Grupo | Fonte | Vídeo | Áudio | Legenda | Tamanho | NZB`), and sticky `Seleção` card (`Baixar NZB` + `Enviar ao SABnzbd`).
+   - **Print 5 (`/title-group/:id` — `TitleGroupView.vue`):** `<Título> — 1ª temporada (Ano)`, wide scenic banner, `Sinopse`, `Temporada completa` grouped into `Blu-ray` & `WEB-DL` bars, `Ver N episódios →` link, collapsible community/technical panel, and right `2:3` poster + `Estúdio / Ano / Formato / Links` card.
+   - Verified: `oxlint` **PASS**, `eslint` **PASS**, `stylelint` **PASS**, `knip --include files` **PASS**, `check-format` **PASS**, `vue-tsc --build` **PASS**, `vitest --run` **14/14 (367/367) PASS**, `vite build` **PASS (`12.02s`)**.
 
-## Next Exact Task
+## Next Exact Task (Handoff to Codex)
 
-1. Get user decision on the live LAN preview (`http://192.168.3.33:15173`): rebuild with latest `feature/usenet-nzb`, keep running, or tear down.
-2. Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI) and review Draft PR #1 CI run before marking Ready for Review.
-3. Validate against live Ether/AIOStreams/InfiniDysk/Nuvio/SABnzbd/NZBGet/*arr instances and proceed with Phase 12 legacy BitTorrent removal after cutover sign-off.
+1. **Rebuild & Redeploy Isolated NAS Preview (`http://192.168.3.33:15173`):**
+   - SSH to `root@192.168.3.33` (key `~/.ssh/id_ed25519_truenas_codex`), update `/mnt/Curitiba/.arcadia-nzb-ci-tmp/repo` to latest `feature/usenet-nzb` (never touch any production container or Dockge stack; only operate on `compose.yml` + `/mnt/Curitiba/.arcadia-nzb-ci-tmp/compose.verify.yml` with `--env-file /mnt/Curitiba/.arcadia-nzb-ci-tmp/.env.verify` under project `arcadia-nzb-verify`).
+   - Rebuild & recreate `backend` and `frontend` (`docker compose -p arcadia-nzb-verify --env-file /mnt/Curitiba/.arcadia-nzb-ci-tmp/.env.verify -f /mnt/Curitiba/.arcadia-nzb-ci-tmp/repo/compose.yml -f /mnt/Curitiba/.arcadia-nzb-ci-tmp/compose.verify.yml up -d --build backend frontend`), waiting until `arcadia-nzb-verify-backend-1` and `arcadia-nzb-verify-db-1` are `healthy` (note: keep existing Postgres volume so user `tucho` (`id=5`) and `Sulmar` (`id=3`) remain intact!).
+2. **Seed the 12 Anime `TitleGroups` + `EditionGroups` + Studio `Artists` + `Frieren` Season Packs & Multi-Version Episodes in Preview DB:**
+   - Currently `title_groups` in `arcadia-nzb-verify-db-1` has `0` rows (`16` unlinked `nzb_releases`).
+   - Seed the 12 anime from Print 1 (`Frieren` 2023, `Solo Leveling` 2024, `Dandadan` 2024, `One Piece` 1999, `Demon Slayer` 2019, `Spy x Family` 2022, `Apothecary Diaries` 2023, `Vinland Saga` 2019, `Attack on Titan` 2013, `Jujutsu Kaisen` 2020, `Haikyu!!` 2014, `Chainsaw Man` 2022) with reachable `covers` (2:3 posters) and wide `screenshots` banners, studio affiliations (`Madhouse`, etc.), `Blu-ray` & `WEB-DL` season-pack NZBs + Episode 01–04 multi-version NZBs (`Sora`, `Hikari`, `Neko`) linked to `Frieren`, and `nzb_anime_watchlist` entries (`Frieren e a Jornada para o Além`, `Dandadan`, `One Piece`, `Spy x Family`) for `tucho` (`id=5`) and `Sulmar` (`id=3`). Never use the name "Felipe" in synthetic data.
+3. **Visual & Interactive Verification on `http://192.168.3.33:15173`:**
+   - Verify `/`, `/calendar`, `/anime`, `/title-group/:frierenId`, `/title-group/:frierenId?view=episodes`, and `/nzb/upload` match the 5 design prints end-to-end with zero console/network errors, and update Draft PR #1 (`https://github.com/JoaoForce/Arcadia/pull/1`).

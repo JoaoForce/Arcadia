@@ -43,24 +43,24 @@ const CustomThemePreset = definePreset(Aura, {
     },
     colorScheme: {
       dark: {
-        // 800 is the page background and 900 the container/content background
+        // Deep charcoal-obsidian palette matching Arcadia NZB design prints
         surface: {
           0: '#ffffff',
-          50: '{neutral.50}',
-          100: '{neutral.100}',
-          200: '{neutral.200}',
-          300: '{neutral.300}',
-          400: '{neutral.400}',
-          500: '{neutral.500}',
-          600: '{neutral.600}',
-          700: '#3f3f3f',
-          800: '#2f2f2f',
-          900: '#1d1d1d',
-          950: '#121212',
+          50: '#f4f6f8',
+          100: '#e5e9ef',
+          200: '#cbd2dc',
+          300: '#9aa4b2',
+          400: '#6e7887',
+          500: '#4b5362',
+          600: '#2f3642',
+          700: '#222730',
+          800: '#111317',
+          900: '#171a20',
+          950: '#0b0d10',
         },
-        // Aura's default zinc 900, kept so accordions, tabs, tables... stay distinct from the 900 containers inside them
         content: {
-          background: '{zinc.900}',
+          background: '#171a20',
+          borderColor: '#262b35',
         },
       },
     },
@@ -87,7 +87,7 @@ const CustomThemePreset = definePreset(Aura, {
 })
 const savedLocale = localStorage.getItem('arcadia_locale')
 const i18n = createI18n({
-  locale: savedLocale === 'pt-BR' ? 'pt-BR' : 'en',
+  locale: savedLocale === 'en' ? 'en' : 'pt-BR',
   fallbackLocale: 'en', // Fallback if a translation is missing
   messages: {
     en,

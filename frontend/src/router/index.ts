@@ -55,6 +55,12 @@ const router = createRouter({
       component: () => import('../views/HomeView.vue'),
     },
     {
+      path: '/calendar',
+      name: 'ReleaseCalendar',
+      meta: { documentTitle: 'Calendário de lançamentos' },
+      component: () => import('../views/HomeView.vue'),
+    },
+    {
       path: '/title-group/:id',
       name: 'TitleGroup',
       meta: {

@@ -12,7 +12,7 @@ export const mainNavItems = (permissions: UserPermission[]) => {
   return [
     { label: t('nav.nzb'), icon: 'pi pi-cloud', route: '/nzb' },
     { label: t('nav.anime'), icon: 'pi pi-play-circle', route: '/anime' },
-    { label: t('nav.torrents'), icon: 'pi pi-list', route: '/torrents' },
+    { label: t('nav.catalog'), icon: 'pi pi-compass', route: '/torrents' },
     { label: t('nav.artists'), icon: 'pi pi-users', route: '/artists' },
     { label: t('nav.series'), icon: 'pi pi-th-large', route: '/series' },
     { label: t('nav.collages'), icon: 'pi pi-images', route: '/collages' },
@@ -30,6 +30,8 @@ export const mainNavItems = (permissions: UserPermission[]) => {
 export const profileNavItems = (userId: number) => {
   const { t } = i18n.global
   return [
+    { label: t('nav.nzb_upload'), icon: 'pi pi-upload', route: '/nzb/upload' },
+    { label: t('nav.nzb_history'), icon: 'pi pi-history', route: '/nzb/history' },
     { label: t('conversation.conversation', 2), icon: 'pi pi-envelope', route: '/conversations' },
     { label: t('notification.notification', 2), icon: 'pi pi-bullseye', route: '/notifications' },
     { label: t('subscription.subscription', 2), icon: 'pi pi-bell', route: '/subscriptions' },

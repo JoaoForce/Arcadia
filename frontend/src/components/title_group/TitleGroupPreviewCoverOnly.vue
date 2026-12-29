@@ -27,17 +27,29 @@
         <UsernameEnriched :user="latestTorrent.created_by" />
       </span>
     </div>
+    <div v-else-if="showUploader && latestNzb" class="latest-torrent-info text-sm">
+      <TimeAgo :date="latestNzb.created_at" />
+      <span class="ml-1">
+        {{ t('general.by') }}
+        <RouterLink v-if="!latestNzb.uploaded_as_anonymous && latestNzb.uploaded_by_id > 0" :to="`/user/${latestNzb.uploaded_by_id}`">
+          {{ latestNzb.uploaded_by_username }}
+        </RouterLink>
+        <span v-else>{{ t('general.anonymous') }}</span>
+      </span>
+    </div>
   </div>
 </template>
 <script setup lang="ts">
 import defaultCover from '@/assets/default_cover'
 import TimeAgo from '@/components/TimeAgo.vue'
 import type { TitleGroupHierarchyLite, TorrentHierarchyLite } from '@/services/api-schema'
+import type { NzbReleaseSummary } from '@/services/api/nzbService'
 import UsernameEnriched from '../user/UsernameEnriched.vue'
 import TitleGroupSlimHeader from './TitleGroupSlimHeader.vue'
 import TitleGroupTagsAndRatings from './TitleGroupTagsAndRatings.vue'
 import Skeleton from 'primevue/skeleton'
 import { computed, ref, useTemplateRef } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -45,6 +57,7 @@ const { t } = useI18n()
 const props = withDefaults(
   defineProps<{
     titleGroup: TitleGroupHierarchyLite
+    nzbReleases?: NzbReleaseSummary[]
     /** Shows when the latest torrent was uploaded and by whom under the cover */
     showUploader?: boolean
     /** Marks an above-the-fold cover so it loads with a high priority hint (used for the LCP image). */
@@ -65,6 +78,10 @@ const latestTorrent = computed(() =>
   props.titleGroup.edition_groups
     .flatMap((editionGroup) => editionGroup.torrents)
     .reduce<TorrentHierarchyLite | null>((latest, torrent) => (latest === null || torrent.created_at > latest.created_at ? torrent : latest), null),
+)
+
+const latestNzb = computed(() =>
+  (props.nzbReleases ?? []).reduce<NzbReleaseSummary | null>((latest, r) => (latest === null || r.created_at > latest.created_at ? r : latest), null),
 )
 </script>
 <style scoped>

@@ -4,7 +4,12 @@
       <CoverSkeleton v-for="n in skeletonCount" :key="n" />
     </template>
     <template v-else>
-      <TitleGroupPreviewCoverOnly v-for="title_group in titleGroups" :key="title_group.id" :titleGroup="title_group" />
+      <TitleGroupPreviewCoverOnly
+        v-for="title_group in titleGroups"
+        :key="title_group.id"
+        :titleGroup="title_group"
+        :nzbReleases="nzbByTitleGroup?.[title_group.id]"
+      />
     </template>
   </div>
   <SkeletonList v-else-if="skeletonCount" :count="skeletonCount" :height="titleGroupPreviewSkeletonHeight" class="gap-1" />
@@ -13,6 +18,7 @@
       v-for="title_group in titleGroups"
       :key="title_group.id"
       :title_group
+      :nzbReleases="nzbByTitleGroup?.[title_group.id]"
       :showDeleteBtn
       :deleteBtnTooltip
       class="preview-table"
@@ -23,6 +29,7 @@
 
 <script setup lang="ts">
 import type { TitleGroupHierarchyLite } from '@/services/api-schema'
+import type { NzbReleaseSummary } from '@/services/api/nzbService'
 import { titleGroupPreview } from './TitleGroupPreviewModeSelect.vue'
 import SkeletonList from '../SkeletonList.vue'
 import CoverSkeleton from '@/components/CoverSkeleton.vue'
@@ -31,6 +38,7 @@ import LazyTitleGroupPreviewTable, { titleGroupPreviewSkeletonHeight } from './L
 
 defineProps<{
   titleGroups: TitleGroupHierarchyLite[]
+  nzbByTitleGroup?: Record<number, NzbReleaseSummary[]>
   showDeleteBtn?: boolean
   deleteBtnTooltip?: string
   /** Shows this many placeholders instead of the title groups while they load */
