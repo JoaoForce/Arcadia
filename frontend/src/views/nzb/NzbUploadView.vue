@@ -252,7 +252,7 @@
       <aside class="upload-preview-card">
         <h2 class="preview-mint-heading">{{ pt ? 'Prévia' : 'Preview' }}</h2>
         <div class="preview-poster-wrap">
-          <img :src="previewPoster" :alt="selectedAnimeTitle" class="preview-poster-img" loading="lazy" @error="onImgError" />
+          <img :src="previewPoster" :alt="selectedAnimeTitle" class="preview-poster-img" @error="onImgError" />
         </div>
         <div class="preview-release-title">{{ previewDisplayTitle }}</div>
         <div class="preview-status-pill" :class="{ 'is-validated': Boolean(singleFile && fileValidated) }">
@@ -401,7 +401,7 @@ const selectedAnimeTagline = computed(() => {
     return full.tagline
   }
   if (selectedAnimeTitle.value.toLowerCase() === 'frieren') {
-    return 'Além do Fim da Jornada'
+    return 'e a Jornada para o Além'
   }
   return ''
 })

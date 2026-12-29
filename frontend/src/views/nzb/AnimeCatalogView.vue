@@ -46,8 +46,8 @@
     <p v-else-if="filteredEntries.length === 0" class="empty-msg">{{ t('nzb.empty') }}</p>
 
     <div v-else-if="viewMode === 'cards'" class="poster-grid">
-      <article v-for="entry in filteredEntries" :key="entry.key" class="catalog-card">
-        <img :src="entry.cover || defaultCover" :alt="entry.title" class="catalog-poster" loading="lazy" @error="onCoverError" />
+      <article v-for="(entry, idx) in filteredEntries" :key="entry.key" class="catalog-card">
+        <img :src="entry.cover || defaultCover" :alt="entry.title" class="catalog-poster" :loading="idx < 12 ? 'eager' : 'lazy'" @error="onCoverError" />
         <button
           type="button"
           class="bookmark-btn"
@@ -63,7 +63,7 @@
           </h3>
           <div class="catalog-card-meta">
             <span class="catalog-year">{{ entry.year ?? '—' }}</span>
-            <span class="catalog-count">{{ formatNumber(entry.nzbCount) }} NZBs</span>
+            <span class="catalog-count">{{ formatNumber(entry.nzbCount) }} {{ entry.nzbCount === 1 ? 'NZB' : 'NZBs' }}</span>
           </div>
         </div>
       </article>
@@ -89,7 +89,7 @@
       </Column>
       <Column header="NZBs" style="width: 8rem">
         <template #body="{ data }">
-          <span class="catalog-count">{{ formatNumber(data.nzbCount) }} NZBs</span>
+          <span class="catalog-count">{{ formatNumber(data.nzbCount) }} {{ data.nzbCount === 1 ? 'NZB' : 'NZBs' }}</span>
         </template>
       </Column>
       <Column header="" style="width: 7rem">
@@ -231,10 +231,20 @@ const catalogEntries = computed<CatalogCardEntry[]>(() => {
     })
   }
 
+  const existingByTitle = new Map<string, CatalogCardEntry>()
+  for (const e of entries) {
+    existingByTitle.set(e.title.toLowerCase(), e)
+  }
+
   const groupedUnlinked = new Map<string, NzbReleaseSummary[]>()
   for (const r of unlinked) {
     const label = (r.clean_title || r.release_name).trim()
     const key = label.toLowerCase()
+    const existing = existingByTitle.get(key)
+    if (existing) {
+      existing.nzbCount += 1
+      continue
+    }
     const arr = groupedUnlinked.get(key) ?? []
     arr.push(r)
     groupedUnlinked.set(key, arr)
@@ -400,7 +410,7 @@ function loadAll() {
       page_size: 100,
       title_group_include_empty_groups: true,
       order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt,
-      order_by_direction: OrderByDirection.Desc,
+      order_by_direction: OrderByDirection.Asc,
     }).catch(() => ({ results: emptyTgs, total_items: 0, page: 1, page_size: 100 })),
     searchNzbReleases({ category_id: 5070, limit: 100, offset: 0 }).catch(() => ({ total: 0, offset: 0, limit: 100, items: emptyNzbs })),
   ])

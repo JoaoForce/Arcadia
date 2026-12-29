@@ -19,7 +19,7 @@
 
     <div class="profile-trigger-wrap" @mouseenter="show" @mouseleave="onLeaveUserIcon">
       <RouterLink :to="`/user/${user.id}`" class="profile-trigger">
-        <img v-if="user.avatar" :src="user.avatar" :alt="user.username" class="avatar-circle" />
+        <img v-if="user.avatar && user.avatar.trim()" :src="user.avatar" :alt="user.username" class="avatar-circle" />
         <span v-else class="avatar-circle avatar-cat" aria-hidden="true">
           <svg viewBox="0 0 36 36" fill="none">
             <circle cx="18" cy="18" r="17" fill="currentColor" opacity="0.22" />
@@ -221,6 +221,10 @@ const onLeaveUserIcon = () => {
   justify-content: center;
   background-color: var(--p-surface-800);
   color: var(--p-surface-950);
+}
+
+.avatar-cat {
+  background-color: color-mix(in srgb, var(--color-secondary) 38%, var(--p-surface-500));
 }
 
 .avatar-cat svg {

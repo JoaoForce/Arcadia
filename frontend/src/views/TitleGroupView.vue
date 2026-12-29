@@ -12,7 +12,7 @@
 
       <div class="episodes-layout">
         <aside class="episodes-left-poster">
-          <img :src="posterImage" :alt="shortTitle" class="poster-card-img" loading="lazy" @error="onImgError" />
+          <img :src="posterImage" :alt="shortTitle" fetchpriority="high" class="poster-card-img" @error="onImgError" />
         </aside>
 
         <main class="episodes-center">
@@ -125,7 +125,7 @@
 
         <aside class="episodes-selection-sidebar">
           <div class="selection-sticky-card">
-            <img :src="selectionPreviewBanner" :alt="shortTitle" class="selection-art" loading="lazy" @error="onImgError" />
+            <img :src="selectionPreviewBanner" :alt="shortTitle" class="selection-art" @error="onImgError" />
             <div class="selection-body">
               <div class="selection-anime-title">{{ shortTitle }}, {{ seasonLabel }}</div>
               <hr class="selection-divider" />
@@ -320,7 +320,7 @@
 
         <aside class="overview-sidebar">
           <div class="poster-meta-card">
-            <img :src="posterImage" :alt="shortTitle" class="sidebar-poster-img" loading="lazy" @error="onImgError" />
+            <img :src="posterImage" :alt="shortTitle" class="sidebar-poster-img" @error="onImgError" />
 
             <dl class="meta-table">
               <div class="meta-row">
@@ -822,15 +822,15 @@ const wideBannerImage = computed(() => {
 
 const selectionPreviewBanner = computed(() => {
   const tg = titleGroupAndAssociatedData.value?.title_group
-  return tg?.screenshots[1] || tg?.screenshots[0] || posterImage.value
+  return tg?.screenshots[0] || posterImage.value
 })
 
 function episodeThumb(idx: number): string {
   const shots = titleGroupAndAssociatedData.value?.title_group.screenshots ?? []
-  if (shots.length > 0) {
-    return shots[idx % shots.length]
+  if (shots.length > 1) {
+    return shots[(idx % (shots.length - 1)) + 1]
   }
-  return posterImage.value
+  return shots[0] || posterImage.value
 }
 
 const hasRichBbcode = computed(() => {
@@ -964,7 +964,7 @@ function formatPackSpecString(rel: NzbReleaseSummary): string {
 }
 
 const seasonPackGroups = computed(() => {
-  const packs = nzbReleases.value.filter((r) => r.is_batch || (r.episode === null && r.absolute_episode === null))
+  const packs = nzbReleases.value.filter((r) => r.is_batch || (r.episode === null && r.absolute_episode === null && !r.special_kind))
   const pool = packs.length > 0 ? packs : nzbReleases.value.slice(0, 4)
   const buckets = new Map<string, NzbReleaseSummary[]>()
   for (const r of pool) {
@@ -984,7 +984,7 @@ const seasonPackGroups = computed(() => {
   return keys.map((label) => ({
     sourceKey: label,
     label,
-    icon: label === 'Blu-ray' ? 'pi pi-disc' : 'pi pi-cloud-download',
+    icon: label === 'Blu-ray' ? 'pi pi-play-circle' : 'pi pi-cloud-download',
     items: buckets.get(label) ?? [],
   }))
 })
@@ -1019,12 +1019,7 @@ const episodeGroups = computed<EpisodeGroupCard[]>(() => {
     }))
 })
 
-const episodeSwitchCount = computed(() => {
-  if (shortTitle.value.toLowerCase() === 'frieren' && episodeGroups.value.length > 0) {
-    return Math.max(28, episodeGroups.value.length)
-  }
-  return episodeGroups.value.length
-})
+const episodeSwitchCount = computed(() => episodeGroups.value.length)
 
 const selectedTotalBytes = computed(() =>
   nzbReleases.value.filter((r) => selectedReleaseIds.value.includes(r.id)).reduce((sum, r) => sum + r.total_size_bytes, 0),

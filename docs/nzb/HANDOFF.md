@@ -4,9 +4,9 @@
 - **Agent:** Antigravity (Execution Mode)
 - **Repository:** `https://github.com/JoaoForce/Arcadia` (fork of `Arcadia-Solutions/Arcadia`)
 - **Branch:** `feature/usenet-nzb` (base `main` @ `aa581e686bca3e3d5a92419846b78a8334c9067b`)
-- **Current Phase:** Wave 2 + Rounds 1–3 PR reviews + **5-Print Arcadia NZB UI Redesign & `TitleGroup -> EditionGroup` NZB Catalog Integration** (code & local backend/frontend suites **100% PASS**; next step is rebuilding the NAS preview container on `192.168.3.33:15173` and seeding the 12 anime `TitleGroups`)
+- **Current Phase:** Wave 3 complete — **5-Print Arcadia NZB UI Redesign, `TitleGroup -> EditionGroup` NZB Catalog Integration, Live NAS Preview Deploy & `/browser` Visual QA PASS**
 - **Issues / PRs:** `has_issues: false` on fork. Draft PR #1 (`feature/usenet-nzb` -> `main`, no auto-merge): `https://github.com/JoaoForce/Arcadia/pull/1`
-- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers on TrueNAS `192.168.3.33`: `arcadia-nzb-verify-{db,backend,frontend}-1` under `/mnt/Curitiba/.arcadia-nzb-ci-tmp`; admin user `tucho` (`id=5`, 117 permissions) and synthetic user `Sulmar` (`id=3`) already exist in DB, **still serving older image `ebd736bd`+`890c554e` until rebuilt with latest commit**)
+- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers on TrueNAS `192.168.3.33`: `arcadia-nzb-verify-{db,backend,frontend}-1` under `/mnt/Curitiba/.arcadia-nzb-ci-tmp`, deployed with latest Wave 3 UI + 12 curated anime `TitleGroups`, 24 `EditionGroups`, 11 studio `Artists`, genre tags, AniList/MyAnimeList links, multi-version Frieren packs & episodes, and `SABnzbd` push target)
 
 ## Delivered & Verified
 
@@ -87,13 +87,13 @@
    - **Print 5 (`/title-group/:id` — `TitleGroupView.vue`):** `<Título> — 1ª temporada (Ano)`, wide scenic banner, `Sinopse`, `Temporada completa` grouped into `Blu-ray` & `WEB-DL` bars, `Ver N episódios →` link, collapsible community/technical panel, and right `2:3` poster + `Estúdio / Ano / Formato / Links` card.
    - Verified: `oxlint` **PASS**, `eslint` **PASS**, `stylelint` **PASS**, `knip --include files` **PASS**, `check-format` **PASS**, `vue-tsc --build` **PASS**, `vitest --run` **14/14 (367/367) PASS**, `vite build` **PASS (`12.02s`)**.
 
-## Next Exact Task (Handoff to Codex)
+3. **Live NAS Preview Deployment & `/browser` Visual QA (`http://192.168.3.33:15173`):**
+   - Deployed `ee2bfa72` + Wave 3 polish to isolated `arcadia-nzb-verify-{backend,frontend}-1` (`healthy`, `0` production containers affected, backups saved in `/mnt/Curitiba/.arcadia-nzb-ci-tmp/recovery-ee2/`).
+   - Seeded & linked the 12 curated anime `TitleGroups` (`Frieren`, `Solo Leveling`, `Dandadan`, `One Piece`, `Demon Slayer`, `Spy x Family`, `Apothecary Diaries`, `Vinland Saga`, `Attack on Titan`, `Jujutsu Kaisen`, `Haikyu!!`, `Chainsaw Man`), 24 `Blu-ray`/`WEB-DL` `EditionGroups`, 11 studio `Artists`, 9 genre tags (`44` applied tags), `AniList` + `MyAnimeList` external links, 4 distinct `Frieren` episode scene stills, `Meus alertas` watchlist entries, and `SABnzbd` push target (`http://172.16.19.1:9099`).
+   - Verified all 5 screens interactively via `/browser` (`0` console errors, `HTTP 200` on all pages & AniList/Crunchyroll artwork, `.nzb` dropzone validation pill `✓ Arquivo validado`, genre filtering, and `Enviar ao SABnzbd` push).
 
-1. **Rebuild & Redeploy Isolated NAS Preview (`http://192.168.3.33:15173`):**
-   - SSH to `root@192.168.3.33` (key `~/.ssh/id_ed25519_truenas_codex`), update `/mnt/Curitiba/.arcadia-nzb-ci-tmp/repo` to latest `feature/usenet-nzb` (never touch any production container or Dockge stack; only operate on `compose.yml` + `/mnt/Curitiba/.arcadia-nzb-ci-tmp/compose.verify.yml` with `--env-file /mnt/Curitiba/.arcadia-nzb-ci-tmp/.env.verify` under project `arcadia-nzb-verify`).
-   - Rebuild & recreate `backend` and `frontend` (`docker compose -p arcadia-nzb-verify --env-file /mnt/Curitiba/.arcadia-nzb-ci-tmp/.env.verify -f /mnt/Curitiba/.arcadia-nzb-ci-tmp/repo/compose.yml -f /mnt/Curitiba/.arcadia-nzb-ci-tmp/compose.verify.yml up -d --build backend frontend`), waiting until `arcadia-nzb-verify-backend-1` and `arcadia-nzb-verify-db-1` are `healthy` (note: keep existing Postgres volume so user `tucho` (`id=5`) and `Sulmar` (`id=3`) remain intact!).
-2. **Seed the 12 Anime `TitleGroups` + `EditionGroups` + Studio `Artists` + `Frieren` Season Packs & Multi-Version Episodes in Preview DB:**
-   - Currently `title_groups` in `arcadia-nzb-verify-db-1` has `0` rows (`16` unlinked `nzb_releases`).
-   - Seed the 12 anime from Print 1 (`Frieren` 2023, `Solo Leveling` 2024, `Dandadan` 2024, `One Piece` 1999, `Demon Slayer` 2019, `Spy x Family` 2022, `Apothecary Diaries` 2023, `Vinland Saga` 2019, `Attack on Titan` 2013, `Jujutsu Kaisen` 2020, `Haikyu!!` 2014, `Chainsaw Man` 2022) with reachable `covers` (2:3 posters) and wide `screenshots` banners, studio affiliations (`Madhouse`, etc.), `Blu-ray` & `WEB-DL` season-pack NZBs + Episode 01–04 multi-version NZBs (`Sora`, `Hikari`, `Neko`) linked to `Frieren`, and `nzb_anime_watchlist` entries (`Frieren e a Jornada para o Além`, `Dandadan`, `One Piece`, `Spy x Family`) for `tucho` (`id=5`) and `Sulmar` (`id=3`). Never use the name "Felipe" in synthetic data.
-3. **Visual & Interactive Verification on `http://192.168.3.33:15173`:**
-   - Verify `/`, `/calendar`, `/anime`, `/title-group/:frierenId`, `/title-group/:frierenId?view=episodes`, and `/nzb/upload` match the 5 design prints end-to-end with zero console/network errors, and update Draft PR #1 (`https://github.com/JoaoForce/Arcadia/pull/1`).
+## Remaining Pending Items / Next Steps
+
+1. Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI; `/actions/permissions` returned HTTP 403) and review Draft PR #1 CI run before marking Ready for Review.
+2. Validate against production/live Ether, AIOStreams, InfiniDysk, Nuvio, SABnzbd, NZBGet, Sonarr, Radarr, Lidarr, and NZBHydra2 instances (currently proven via mocks + real Prowlarr container).
+3. Tear down temporary isolated preview `arcadia-nzb-verify-{db,backend,frontend}-1` and `/mnt/Curitiba/.arcadia-nzb-ci-tmp` once user approves, and proceed with Phase 12 legacy BitTorrent (`tracker/`, `bip_metainfo`, `serde_bencode 0.2.4`) removal after cutover sign-off.
