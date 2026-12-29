@@ -124,15 +124,15 @@ fn read_integration_secret(secret_env_key: Option<&str>) -> Option<String> {
 
 pub fn build_ssrf_safe_client(
     timeout_seconds: u64,
-    pinned_resolve: Option<(&str, SocketAddr)>,
+    pinned_resolve: Option<(&str, &[SocketAddr])>,
 ) -> Result<reqwest::Client, reqwest::Error> {
     let mut builder = reqwest::Client::builder()
         .no_proxy()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(timeout_seconds.clamp(1, 120)))
         .connect_timeout(Duration::from_secs(5));
-    if let Some((host, addr)) = pinned_resolve {
-        builder = builder.resolve(host, addr);
+    if let Some((host, addrs)) = pinned_resolve {
+        builder = builder.resolve_to_addrs(host, addrs);
     }
     builder.build()
 }
@@ -180,7 +180,7 @@ pub async fn check_integration_health(
         }
     }
 
-    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
+    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), a.as_slice()));
     let client = match build_ssrf_safe_client(target.timeout_seconds, pinned_ref) {
         Ok(c) => c,
         Err(err) => {
@@ -273,7 +273,7 @@ pub async fn push_nzb_to_sabnzbd(
     url.set_path("/api");
     let api_key = read_integration_secret(target.secret_env_key);
 
-    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
+    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), a.as_slice()));
     let client = build_ssrf_safe_client(target.timeout_seconds, pinned_ref)
         .map_err(|e| format!("client error: {e}"))?;
 
@@ -324,7 +324,7 @@ pub async fn push_nzb_to_nzbget(
         })?;
     url.set_path("/jsonrpc");
 
-    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
+    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), a.as_slice()));
     let client = build_ssrf_safe_client(target.timeout_seconds, pinned_ref)
         .map_err(|e| format!("client error: {e}"))?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(&nzb_xml);
@@ -375,7 +375,7 @@ pub async fn send_webhook_event(
             breaker.record_failure(target.integration_id);
             arcadia_common::metrics::record_nzb_security_rejection("ssrf");
         })?;
-    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
+    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), a.as_slice()));
     let client = build_ssrf_safe_client(target.timeout_seconds, pinned_ref)
         .map_err(|e| format!("client error: {e}"))?;
     let mut req = client.post(url).json(payload);

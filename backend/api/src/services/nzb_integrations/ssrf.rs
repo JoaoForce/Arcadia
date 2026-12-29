@@ -53,13 +53,14 @@ fn is_ipv6_allowed(ip: Ipv6Addr, allow_private_lan: bool) -> bool {
 
 /// Validates an outbound integration URL (scheme, credentials, literal IP, and DNS resolution).
 ///
-/// Returns `(url, pinned_resolve)` where `pinned_resolve` is `Some((host, socket_addr))` for
-/// domain targets so callers can pin reqwest to the validated IP (defending against DNS rebinding).
+/// Returns `(url, pinned_resolve)` where `pinned_resolve` is `Some((host, socket_addrs))` for
+/// domain targets so callers can pin reqwest to all validated IPs (defending against DNS rebinding
+/// while preserving dual-stack IPv6/IPv4 fallback).
 /// Always pair outbound requests with `reqwest::redirect::Policy::none()`.
 pub async fn validate_outbound_url(
     raw_url: &str,
     allow_private_lan: bool,
-) -> Result<(Url, Option<(String, SocketAddr)>), String> {
+) -> Result<(Url, Option<(String, Vec<SocketAddr>)>), String> {
     let url = Url::parse(raw_url.trim()).map_err(|e| format!("invalid URL: {e}"))?;
     match url.scheme() {
         "http" | "https" => {}
@@ -92,7 +93,7 @@ pub async fn validate_outbound_url(
         .await
         .map_err(|e| format!("DNS resolution failed for '{trimmed_host}': {e}"))?;
 
-    let mut first_allowed: Option<SocketAddr> = None;
+    let mut allowed_addrs = Vec::new();
     for addr in addrs {
         if !is_ip_allowed(addr.ip(), allow_private_lan) {
             return Err(format!(
@@ -100,16 +101,17 @@ pub async fn validate_outbound_url(
                 addr.ip()
             ));
         }
-        if first_allowed.is_none() {
-            first_allowed = Some(addr);
-        }
+        allowed_addrs.push(addr);
     }
 
-    let pinned =
-        first_allowed.ok_or_else(|| format!("host '{trimmed_host}' did not resolve to any IP"))?;
+    if allowed_addrs.is_empty() {
+        return Err(format!("host '{trimmed_host}' did not resolve to any IP"));
+    }
+    // Prefer IPv4 before IPv6 so IPv4-only homelab services connect on the first try.
+    allowed_addrs.sort_by_key(|addr| addr.is_ipv6());
     let pinned_host = trimmed_host.to_owned();
 
-    Ok((url, Some((pinned_host, pinned))))
+    Ok((url, Some((pinned_host, allowed_addrs))))
 }
 
 #[cfg(test)]
