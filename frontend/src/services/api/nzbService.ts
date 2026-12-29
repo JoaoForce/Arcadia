@@ -1,0 +1,299 @@
+import api from './api'
+
+export type NzbReleaseStatus = 'pending' | 'approved' | 'rejected' | 'flagged_duplicate'
+
+export interface NzbReleaseSummary {
+  id: number
+  guid: string
+  title_group_id: number | null
+  edition_group_id: number | null
+  uploaded_by_id: number
+  uploaded_by_username: string
+  uploaded_as_anonymous: boolean
+  status: NzbReleaseStatus
+  newznab_category_id: number
+  release_name: string
+  clean_title: string | null
+  release_group: string | null
+  poster: string | null
+  primary_group: string | null
+  password_present: boolean
+  binary_sha256_hex: string
+  semantic_sha256_hex: string
+  is_semantic_duplicate: boolean
+  total_size_bytes: number
+  file_count: number
+  segment_count: number
+  grab_count: number
+  earliest_posted_at: string | null
+  year: number | null
+  resolution: string | null
+  video_codec: string | null
+  bit_depth: string | null
+  source: string | null
+  dynamic_range: string[]
+  audio_codecs: string[]
+  dual_audio: boolean
+  multi_audio: boolean
+  languages: string[]
+  subtitle_languages: string[]
+  season: number | null
+  episode: number | null
+  episode_end: number | null
+  absolute_episode: number | null
+  special_kind: string | null
+  is_batch: boolean
+  revision: number | null
+  proper_or_repack: boolean
+  parse_ambiguous: boolean
+  imdb_id: string | null
+  tmdb_id: string | null
+  tvdb_id: string | null
+  anilist_id: string | null
+  mal_id: string | null
+  kitsu_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface NzbReleaseFileRow {
+  id: number
+  position: number
+  poster: string
+  posted_at: string
+  subject: string
+  filename: string | null
+  segment_count: number
+  total_size_bytes: number
+  groups: string[]
+}
+
+export interface NzbReleaseAttributeRow {
+  id: number
+  attr_name: string
+  attr_value: string
+}
+
+export interface NzbModerationEventRow {
+  id: number
+  nzb_release_id: number
+  actor_id: number
+  actor_username: string
+  action: string
+  previous_status: NzbReleaseStatus | null
+  new_status: NzbReleaseStatus | null
+  reason: string | null
+  created_at: string
+}
+
+export interface NzbReleaseDetail {
+  release: NzbReleaseSummary
+  meta: Record<string, string[]>
+  files: NzbReleaseFileRow[]
+  attributes: NzbReleaseAttributeRow[]
+  moderation_events: NzbModerationEventRow[]
+}
+
+export interface NzbSearchQuery {
+  q?: string
+  category_id?: number
+  group?: string
+  resolution?: string
+  video_codec?: string
+  dual_audio?: boolean
+  language?: string
+  imdb_id?: string
+  tmdb_id?: string
+  tvdb_id?: string
+  anilist_id?: string
+  season?: number
+  episode?: number
+  status?: NzbReleaseStatus
+  max_age_days?: number
+  offset?: number
+  limit?: number
+}
+
+export interface NzbSearchResponse {
+  total: number
+  offset: number
+  limit: number
+  items: NzbReleaseSummary[]
+}
+
+export interface NzbDownloadHistoryRow {
+  id: number
+  nzb_release_id: number
+  release_name: string
+  newznab_category_id: number
+  source: string
+  downloaded_at: string
+}
+
+export interface NzbImportJobRow {
+  id: number
+  created_by_id: number
+  status: 'queued' | 'running' | 'completed' | 'failed'
+  total_items: number
+  succeeded_items: number
+  duplicate_items: number
+  failed_items: number
+  errors: Array<Record<string, unknown>>
+  created_at: string
+  finished_at: string | null
+}
+
+export interface NzbStatsResponse {
+  total_releases: number
+  approved_releases: number
+  pending_releases: number
+  anime_releases: number
+  total_grabs: number
+  total_indexed_bytes: number
+  total_files: number
+  total_segments: number
+}
+
+export interface NzbIntegrationRow {
+  id: number
+  slug: string
+  display_name: string
+  kind: 'sabnzbd' | 'infinidysk' | 'ether' | 'aiostreams' | 'nuvio' | 'webhook'
+  base_url: string
+  enabled: boolean
+  allow_private_lan: boolean
+  timeout_seconds: number
+  max_retries: number
+  secret_env_key: string | null
+  options: Record<string, unknown>
+  last_health_status: string | null
+  last_health_error: string | null
+  last_health_checked_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface UpsertNzbIntegrationRequest {
+  slug: string
+  display_name: string
+  kind: NzbIntegrationRow['kind']
+  base_url: string
+  enabled: boolean
+  allow_private_lan: boolean
+  timeout_seconds: number
+  max_retries: number
+  secret_env_key?: string | null
+  options?: Record<string, unknown>
+}
+
+export interface NzbIntegrationHealthResponse {
+  integration_id: number
+  status: string
+  http_status: number | null
+  duration_ms: number
+  error: string | null
+}
+
+export const NEWZNAB_CATEGORIES = [
+  { id: 2000, label: 'Movies' },
+  { id: 2040, label: 'Movies > HD' },
+  { id: 2045, label: 'Movies > UHD' },
+  { id: 3000, label: 'Audio' },
+  { id: 3040, label: 'Audio > Lossless' },
+  { id: 4000, label: 'PC' },
+  { id: 5000, label: 'TV' },
+  { id: 5040, label: 'TV > HD' },
+  { id: 5045, label: 'TV > UHD' },
+  { id: 5070, label: 'TV > Anime' },
+  { id: 7000, label: 'Books' },
+  { id: 7020, label: 'Books > EBook' },
+  { id: 7030, label: 'Books > Comics' },
+  { id: 8000, label: 'Other' },
+] as const
+
+export function categoryLabel(categoryId: number): string {
+  return NEWZNAB_CATEGORIES.find((c) => c.id === categoryId)?.label ?? `Category ${categoryId}`
+}
+
+interface Envelope<T> {
+  data: T
+}
+
+export async function searchNzbReleases(query: NzbSearchQuery): Promise<NzbSearchResponse> {
+  const res = await api.get<Envelope<NzbSearchResponse>>('/api/nzb', { params: query })
+  return res.data.data
+}
+
+export async function getNzbDetail(id: number): Promise<NzbReleaseDetail> {
+  const res = await api.get<Envelope<NzbReleaseDetail>>(`/api/nzb/${id}`)
+  return res.data.data
+}
+
+export async function uploadSingleNzb(form: FormData): Promise<NzbReleaseSummary> {
+  const res = await api.post<Envelope<NzbReleaseSummary>>('/api/nzb', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return res.data.data
+}
+
+export async function batchImportNzbs(form: FormData): Promise<NzbImportJobRow> {
+  const res = await api.post<Envelope<NzbImportJobRow>>('/api/nzb/import', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return res.data.data
+}
+
+export async function downloadNzbFile(id: number, fallbackName: string): Promise<void> {
+  const res = await api.get(`/api/nzb/${id}/download`, { responseType: 'blob' })
+  const url = URL.createObjectURL(new Blob([res.data], { type: 'application/x-nzb' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fallbackName.toLowerCase().endsWith('.nzb') ? fallbackName : `${fallbackName}.nzb`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+export async function moderateNzbRelease(id: number, status: NzbReleaseStatus, reason?: string): Promise<NzbReleaseSummary> {
+  const res = await api.post<Envelope<NzbReleaseSummary>>(`/api/nzb/${id}/moderation`, { status, reason })
+  return res.data.data
+}
+
+export async function deleteNzbRelease(id: number): Promise<void> {
+  await api.delete(`/api/nzb/${id}`)
+}
+
+export async function getNzbUploadHistory(limit = 25, offset = 0): Promise<NzbReleaseSummary[]> {
+  const res = await api.get<Envelope<NzbReleaseSummary[]>>('/api/nzb/history/uploads', { params: { limit, offset } })
+  return res.data.data
+}
+
+export async function getNzbDownloadHistory(limit = 25, offset = 0): Promise<NzbDownloadHistoryRow[]> {
+  const res = await api.get<Envelope<NzbDownloadHistoryRow[]>>('/api/nzb/history/downloads', { params: { limit, offset } })
+  return res.data.data
+}
+
+export async function getNzbStats(): Promise<NzbStatsResponse> {
+  const res = await api.get<Envelope<NzbStatsResponse>>('/api/nzb/stats')
+  return res.data.data
+}
+
+export async function listNzbIntegrations(): Promise<NzbIntegrationRow[]> {
+  const res = await api.get<Envelope<NzbIntegrationRow[]>>('/api/nzb/integrations')
+  return res.data.data
+}
+
+export async function upsertNzbIntegration(body: UpsertNzbIntegrationRequest): Promise<NzbIntegrationRow> {
+  const res = await api.post<Envelope<NzbIntegrationRow>>('/api/nzb/integrations', body)
+  return res.data.data
+}
+
+export async function deleteNzbIntegration(id: number): Promise<void> {
+  await api.delete(`/api/nzb/integrations/${id}`)
+}
+
+export async function checkNzbIntegrationHealth(id: number): Promise<NzbIntegrationHealthResponse> {
+  const res = await api.post<Envelope<NzbIntegrationHealthResponse>>(`/api/nzb/integrations/${id}/health`)
+  return res.data.data
+}

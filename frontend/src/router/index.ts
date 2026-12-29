@@ -92,6 +92,42 @@ const router = createRouter({
       component: () => import('../views/TorrentSearchView.vue'),
     },
     {
+      path: '/nzb',
+      name: 'NzbSearch',
+      meta: { documentTitle: 'NZB Indexer' },
+      component: () => import('../views/nzb/NzbSearchView.vue'),
+    },
+    {
+      path: '/nzb/upload',
+      name: 'NzbUpload',
+      meta: { documentTitle: 'Upload NZB' },
+      component: () => import('../views/nzb/NzbUploadView.vue'),
+    },
+    {
+      path: '/nzb/history',
+      name: 'NzbHistory',
+      meta: { documentTitle: 'NZB History' },
+      component: () => import('../views/nzb/NzbHistoryView.vue'),
+    },
+    {
+      path: '/nzb/integrations',
+      name: 'NzbIntegrations',
+      meta: { documentTitle: 'NZB Integrations' },
+      component: () => import('../views/nzb/NzbIntegrationsView.vue'),
+    },
+    {
+      path: '/nzb/:id',
+      name: 'NzbDetail',
+      meta: { documentTitle: 'NZB Release' },
+      component: () => import('../views/nzb/NzbDetailView.vue'),
+    },
+    {
+      path: '/anime',
+      name: 'AnimeCatalog',
+      meta: { documentTitle: 'Anime Catalog' },
+      component: () => import('../views/nzb/AnimeCatalogView.vue'),
+    },
+    {
       path: '/torrent/:id',
       name: 'Torrent',
       component: () => import('../views/TorrentIdRedirectToTitleGroupView.vue'),

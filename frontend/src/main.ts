@@ -19,6 +19,7 @@ import { definePreset } from '@primeuix/themes'
 import { createI18n } from 'vue-i18n'
 import en from './i18n/en.json'
 import fr from './i18n/fr.json'
+import ptBR from './i18n/pt-BR.json'
 
 const app = createApp(App)
 // called by the referrerpolicy bindings the templates get at build time (vite-plugins/referrer-policy.ts)
@@ -84,12 +85,14 @@ const CustomThemePreset = definePreset(Aura, {
     },
   },
 })
+const savedLocale = localStorage.getItem('arcadia_locale')
 const i18n = createI18n({
-  locale: 'en',
+  locale: savedLocale === 'pt-BR' ? 'pt-BR' : 'en',
   fallbackLocale: 'en', // Fallback if a translation is missing
   messages: {
     en,
     fr,
+    'pt-BR': ptBR,
   },
 })
 

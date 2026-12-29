@@ -58,6 +58,7 @@
       </div>
     </div>
     <div class="right">
+      <Button :label="locale === 'pt-BR' ? 'PT-BR' : 'EN'" size="small" severity="secondary" text :aria-label="'Switch language'" @click="toggleLocale" />
       <RouterLink v-if="publicArcadiaSettings.running_advent_calendar_button_text" id="advent-calendar-button" to="/advent-calendar">
         <Button :label="publicArcadiaSettings.running_advent_calendar_button_text" icon="pi pi-gift" size="small" />
       </RouterLink>
@@ -75,9 +76,15 @@ import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Button } from 'primevue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const user = useUserStore()
 const publicArcadiaSettings = usePublicArcadiaSettingsStore()
+
+function toggleLocale() {
+  const next = locale.value === 'pt-BR' ? 'en' : 'pt-BR'
+  locale.value = next
+  localStorage.setItem('arcadia_locale', next)
+}
 </script>
 
 <style scoped>
