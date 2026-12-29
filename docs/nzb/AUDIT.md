@@ -100,6 +100,15 @@
    - **Fix:** Add complete `pt-BR.json` in Phase 10; keep `en.json` as fallback.
 
 ### Not checked
-- Dynamic runtime behavior of backend Rust crates and tracker (no Rust toolchain/linker or Docker installed locally).
-- PostgreSQL 18 migrations execution (local PG16 requires password).
 - `elysia` submodule internals (not initialized/audited yet).
+- Note: Linux/PG18 CI, `documented_providers_tests` (59/59 PASS on Linux LF), `npm run gen:api`, and isolated Docker Compose E2E (15/15 PASS) were verified on TrueNAS (`192.168.3.33`) on 2026-12-28.
+
+## 4. Review Wave 2 (`/ponytail-review` Findings Resolved)
+
+- API keys blocked from `/api/nzb/integrations` (`PATH_PREFIXES_FORBIDDEN_FOR_EVERY_SCOPE`).
+- `secret_env_key` restricted to `ARCADIA_NZB_INTEGRATION_` prefix (`is_valid_secret_env_key`).
+- Non-moderator visibility enforced on `search_nzb`, `get_detail`, `download_nzb`, `push_release_to_integration`; `DownloadNzb` enforced on Newznab `t=get`.
+- Multi-category Newznab filtering (`categories` / `cat=a,b`), concurrent `23505` -> `409`, `1..=100` batch cap, single-pass `parse_nzb_xml`, `user_has_permission` in `get_import_job`.
+- `formula_to_sql` updated to allow `,` and pure scalar math functions after Linux PG18 `test_bonus_points_calculation` failed on `LN(...)`.
+- `backend/api/tests/test_nzb.rs` switched from `sqlx::query*!` macros to runtime `sqlx::query`/`query_scalar` for `SQLX_OFFLINE=true` CI compatibility.
+- `compose.yml` `backend` now sets `ARCADIA_API__HOST: ${ARCADIA_API__HOST:-0.0.0.0}` (fixed live Caddy HTTP 502).

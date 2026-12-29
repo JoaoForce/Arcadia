@@ -19,10 +19,10 @@ Status legend: `DONE` | `IN PROGRESS` | `BLOCKED` | `PENDING` | `SKIPPED`
 | 12 | Gradual BitTorrent removal | IN PROGRESS | `tracker` moved to `profiles: [legacy-bittorrent, full]`; full tracker/`bip_metainfo` removal remains deferred until final cutover |
 | 13 | Security audit & hardening | DONE | Fixed `Cors::permissive()`, `Content-Disposition` sanitization, strict `formula_to_sql` tokenizer, DNS-pinned SSRF guard, `apikey` span redaction |
 | 14 | Performance & homelab benchmarks | PARTIAL | Synthetic parser bench PASS (`0.05s` debug for 500 files/5,000 segments); DB 100k+ load test `NOT RUN` |
-| 15 | Docker Compose / TrueNAS / Caddy deployment | PARTIAL | `compose.yml` updated (`legacy-bittorrent` profile); `docker compose build` `BLOCKED` (no Docker locally) |
-| 16 | Observability (optional OpenTelemetry) | PARTIAL | `RedactingRootSpanBuilder` protects OTEL spans; dedicated NZB OTEL counters deferred |
-| 17 | Automated testing suite | DONE (local) | Full workspace clippy `-D warnings` PASS; unit tests + `test_nzb` IT + `test_api_keys` IT + full frontend suite PASS |
-| 18 | GitHub Actions CI for `feature/usenet-nzb` | DONE (config) | `backend.yml` & `frontend.yml` updated; execution `BLOCKED` until Actions enabled on fork |
-| 19 | Commits & Pull Requests | IN PROGRESS | Opening Draft PR on `JoaoForce/Arcadia` (`has_issues: false` on fork) |
+| 15 | Docker Compose / TrueNAS / Caddy deployment | DONE (verified) | `compose.yml` updated (`legacy-bittorrent` profile + `ARCADIA_API__HOST=0.0.0.0`); 15/15 live E2E smoke checks PASS through Caddy on isolated NAS stack (cleaned up) |
+| 16 | Observability (optional OpenTelemetry) | PARTIAL | `RedactingRootSpanBuilder` proven live in Docker (0 API key leaks); dedicated NZB OTEL counters deferred |
+| 17 | Automated testing suite | DONE | Full Linux/PG18 CI verified: `arcadia-api --lib` 59/59, IT `801/802` + fixed `test_bonus_points` 7/7 + `test_nzb` 1/1, `cargo-machete` clean, frontend lint/type/vitest/build PASS on both Linux & Windows |
+| 18 | GitHub Actions CI for `feature/usenet-nzb` | DONE (config) | `backend.yml` & `frontend.yml` updated; `api-schema/api.ts` regenerated via Java 17; remote execution `BLOCKED` until Actions enabled on fork |
+| 19 | Commits & Pull Requests | IN PROGRESS | Updating Draft PR #1 on `JoaoForce/Arcadia` (`has_issues: false` on fork) |
 | 20 | Upstream sync strategy | DONE | Documented in `UPSTREAM_SYNC.md` |
-| 21 | Final validation & report | IN PROGRESS | Delivering final matrix + Draft PR link |
+| 21 | Final validation & report | DONE (core) | Full review/audit fixes, Linux/PG18/Docker Compose smoke tests, and cleanup completed |

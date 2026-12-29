@@ -34,17 +34,35 @@
    - Moved `tracker` in `compose.yml` under `profiles: [legacy-bittorrent, full]`.
    - Enabled `feature/usenet-nzb` branch CI in `.github/workflows/{backend,frontend}.yml`.
 
+## Review & NAS Verification Wave (2026-12-28)
+
+1. **`/ponytail-review` + `/ponytail-audit` fixes (commit `507b02b` + follow-up commits):**
+   - Blocked API keys from `/api/nzb/integrations` (`PATH_PREFIXES_FORBIDDEN_FOR_EVERY_SCOPE`).
+   - Enforced `ARCADIA_NZB_INTEGRATION_` prefix allowlist on `secret_env_key`.
+   - Enforced `ModerateNzb` visibility on search/detail/download/push; enforced `DownloadNzb` on Newznab `t=get`.
+   - Added multi-category `categories` / Newznab `cat=a,b` filtering, `23505` concurrent duplicate -> `409`, `1..=100` batch cap, `parse_nzb_xml` (no double gzip), `user_has_permission` in `get_import_job` (no false `unauthorized_accesses`).
+   - Fixed `formula_to_sql` regression (`test_bonus_points_calculation`) by allowing `,` and pure scalar math functions (`LN`, `LOG`, `LOG10`, `SQRT`, `ABS`, `FLOOR`, `CEIL`, `CEILING`, `ROUND`, `EXP`, `POWER`, `POW`, `GREATEST`, `LEAST`).
+   - Converted 6 `sqlx::query*!` calls in `backend/api/tests/test_nzb.rs` to runtime `sqlx::query`/`query_scalar` so `cargo clippy --all-targets` passes under `SQLX_OFFLINE=true`.
+   - Regenerated `frontend/src/services/api-schema/api.ts` on Linux (`arcadia-api openapi` + `npm run gen:api` + Java 17) and removed temporary `String(p)` casts in `navItems.ts` and `NzbDetailView.vue`.
+   - Added `ARCADIA_API__HOST: ${ARCADIA_API__HOST:-0.0.0.0}` to `backend` in `compose.yml` after live Caddy test exposed `127.0.0.1:8080` bind (HTTP 502).
+   - Completed `pt-BR.json`/`en.json` keys and error handling across all 6 Vue NZB views.
+2. **TrueNAS Isolated Linux/PG18/Docker Verification (`192.168.3.33`, fully cleaned up):**
+   - Hygiene scripts (`check_versions_non_root_toml.sh`, `check_sqlx_compile_time_only.sh`, `check_fixmes.sh`, `check_migrations.sh aa581e68`), `docker compose config -q`, `docker buildx bake --print`, `cargo-machete 0.8.0`: **ALL PASS**.
+   - `arcadia-api --lib`: **59/59 PASS** on Linux LF.
+   - `arcadia-api --test it`: run 1 was `801/802` (caught `formula_to_sql` `LN` regression); run 2 after fix: `test_bonus_points` **7/7 PASS**, `test_nzb` **1/1 PASS**.
+   - Live Docker Compose E2E (`arcadia-nzb-verify` via Caddy on `127.0.0.1:15173`, `Sulmar` synthetic user): **15/15 PASS**, `db` has 0 host ports, `tracker` not started, **0 API key leaks** in backend logs.
+   - Cleanup proof: `ARCADIA_CONTAINERS=0`, `TEMP_DIR_EXISTS=NO`, `PROD_RUNNING_CONTAINERS=126`, `PROD_UNHEALTHY=`.
+
 ## Remaining Pending Items / Blockers
 
-- Regenerate `frontend/src/services/api-schema/` (`npm run gen:api` — blocked locally by missing `java`; runs in GitHub Actions once enabled).
-- Run `docker compose config && docker compose build` + smoke test (blocked locally by missing Docker).
 - Live UI screenshots using fictional user `Sulmar` and live integration tests against real Prowlarr/Sonarr/Radarr/SABnzbd/InfiniDysk/Ether/AIOStreams/Nuvio instances.
+- Upgrade `cargo-deny` past `0.18.2` in CI so it parses `CVSS:4.0` advisories.
 - Phase 11/12 follow-up: adapt bonus/reputation formulas to NZB metrics and remove legacy `tracker/` + `bip_metainfo` (eliminating 7 ignored `RUSTSEC-*` advisories) only after production cutover validation.
 - Phase 14/16 follow-up: 100k+ row PostgreSQL benchmark and dedicated OpenTelemetry NZB counters.
-- Preexisting Windows CRLF failure in `documented_providers_tests` (8 tests, passes on LF Linux checkouts).
+- Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI) to run `backend.yml`, `frontend.yml`, and `docker.yml` on PR #1.
 
 ## Next Exact Task
 
-1. Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI) and review the Draft PR CI run (`backend.yml`, `frontend.yml`, `docker.yml`).
-2. Run `npm run gen:api` in an environment with Java to commit the updated TypeScript client schema in `frontend/src/services/api-schema/`.
-3. Capture live UI screenshots with fictional user `Sulmar` and validate against real Docker Compose / TrueNAS SCALE + `*arr`/InfiniDysk/Ether/AIOStreams/Nuvio stack.
+1. Enable GitHub Actions on `JoaoForce/Arcadia` (repo admin UI) and review Draft PR #1 CI run.
+2. Capture live UI screenshots with fictional user `Sulmar` and validate against real `*arr`/InfiniDysk/Ether/AIOStreams/Nuvio stack.
+3. Proceed with Phase 12 legacy BitTorrent cleanup after cutover sign-off.
