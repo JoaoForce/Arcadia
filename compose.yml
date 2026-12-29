@@ -24,6 +24,7 @@ services:
     volumes:
       - ./config.yml:/app/config.yml:ro
     environment:
+      ARCADIA_API__HOST: ${ARCADIA_API__HOST:-0.0.0.0}
       ARCADIA_DATABASE__HOST: db
       ARCADIA_DATABASE__PORT: 5432
       ARCADIA_DATABASE__USER: ${ARCADIA_DATABASE__USER:-arcadia}

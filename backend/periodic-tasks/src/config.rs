@@ -55,8 +55,8 @@ fn default_hit_and_runs_update_seconds() -> u64 {
 }
 
 /// Validates and converts a formula string to SQL expression using strict token allowlisting.
-/// Allowed tokens: numeric literals, arithmetic operators (`+ - * / ( )`), and exact variable
-/// names (`seedtime`, `seeders`, `size`). Rejects arbitrary identifiers / SQL functions.
+/// Allowed tokens: numeric literals, arithmetic operators (`+ - * / ( ) ,`), exact variable
+/// names (`seedtime`, `seeders`, `size`), and pure scalar math functions.
 pub fn formula_to_sql(formula: &str, seeders_expression: &str) -> Result<String, &'static str> {
     let mut out = String::with_capacity(formula.len().saturating_add(32));
     let mut chars = formula.chars().peekable();
@@ -66,7 +66,7 @@ pub fn formula_to_sql(formula: &str, seeders_expression: &str) -> Result<String,
         if ch.is_ascii_whitespace() {
             out.push(' ');
             chars.next();
-        } else if matches!(ch, '+' | '-' | '*' | '/' | '(' | ')') {
+        } else if matches!(ch, '+' | '-' | '*' | '/' | '(' | ')' | ',') {
             out.push(ch);
             chars.next();
         } else if ch.is_ascii_digit() || ch == '.' {
@@ -98,7 +98,12 @@ pub fn formula_to_sql(formula: &str, seeders_expression: &str) -> Result<String,
                 "seedtime" => out.push_str("ta.total_seed_time"),
                 "seeders" => out.push_str(seeders_expression),
                 "size" => out.push_str("t.size"),
-                _ => return Err("Formula contains unsupported identifier"),
+                _ => match ident.to_ascii_uppercase().as_str() {
+                    func @ ("LN" | "LOG" | "LOG10" | "SQRT" | "ABS" | "FLOOR" | "CEIL"
+                    | "CEILING" | "ROUND" | "EXP" | "POWER" | "POW" | "GREATEST"
+                    | "LEAST") => out.push_str(func),
+                    _ => return Err("Formula contains unsupported identifier"),
+                },
             }
             emitted_token = true;
         } else {
@@ -122,6 +127,14 @@ mod tests {
         assert_eq!(
             formula_to_sql("(size / (seeders + 1)) * (seedtime / 3600)", "t.seeders"),
             Ok("(t.size / (t.seeders + 1)) * (ta.total_seed_time / 3600)".to_owned())
+        );
+        assert_eq!(
+            formula_to_sql("LN(seedtime * size / 1000000000) + seeders", "t.seeders"),
+            Ok("LN(ta.total_seed_time * t.size / 1000000000) + t.seeders".to_owned())
+        );
+        assert_eq!(
+            formula_to_sql("greatest(1, power(size, 0.5))", "t.seeders"),
+            Ok("GREATEST(1, POWER(t.size, 0.5))".to_owned())
         );
         assert!(formula_to_sql("pg_sleep(5)", "t.seeders").is_err());
         assert!(formula_to_sql("1; DROP TABLE users", "t.seeders").is_err());

@@ -45,7 +45,7 @@ const SAMPLE_NZB: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </nzb>"#;
 
 async fn grant_nzb_permissions_to_user(pool: &PgPool, username: &str) {
-    sqlx::query!(
+    sqlx::query(
         r#"
         UPDATE users
         SET permissions = array_cat(
@@ -54,8 +54,8 @@ async fn grant_nzb_permissions_to_user(pool: &PgPool, username: &str) {
         )
         WHERE username = $1
         "#,
-        username
     )
+    .bind(username)
     .execute(pool)
     .await
     .unwrap();
@@ -174,10 +174,10 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
             .contains("sulmar-001@example.invalid")
     );
 
-    let history_count: i64 = sqlx::query_scalar!(
-        "SELECT COUNT(*)::BIGINT AS \"cnt!\" FROM nzb_download_history WHERE nzb_release_id = $1",
-        created.id
+    let history_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM nzb_download_history WHERE nzb_release_id = $1",
     )
+    .bind(created.id)
     .fetch_one(&raw_pool)
     .await
     .unwrap();
@@ -398,8 +398,8 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     );
 
     // Grant download_nzb only (not moderate_nzb) and confirm non-approved download is 404
-    sqlx::query!(
-        "UPDATE users SET permissions = array_append(permissions, 'download_nzb'::user_permissions_enum) WHERE username = 'user_edit_art'"
+    sqlx::query(
+        "UPDATE users SET permissions = array_append(permissions, 'download_nzb'::user_permissions_enum) WHERE username = 'user_edit_art'",
     )
     .execute(&raw_pool)
     .await
@@ -437,14 +437,14 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     );
 
     // Normal user checking their own import job writes 0 unauthorized_accesses rows
-    let job_id: i64 = sqlx::query_scalar!(
-        "INSERT INTO nzb_import_jobs (created_by_id, status, total_items) VALUES (101, 'completed', 1) RETURNING id"
+    let job_id: i64 = sqlx::query_scalar(
+        "INSERT INTO nzb_import_jobs (created_by_id, status, total_items) VALUES (101, 'completed', 1) RETURNING id",
     )
     .fetch_one(&raw_pool)
     .await
     .unwrap();
     let unauth_before: i64 =
-        sqlx::query_scalar!("SELECT COUNT(*)::BIGINT AS \"cnt!\" FROM unauthorized_accesses")
+        sqlx::query_scalar("SELECT COUNT(*)::BIGINT FROM unauthorized_accesses")
             .fetch_one(&raw_pool)
             .await
             .unwrap();
@@ -457,7 +457,7 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
         StatusCode::OK
     );
     let unauth_after: i64 =
-        sqlx::query_scalar!("SELECT COUNT(*)::BIGINT AS \"cnt!\" FROM unauthorized_accesses")
+        sqlx::query_scalar("SELECT COUNT(*)::BIGINT FROM unauthorized_accesses")
             .fetch_one(&raw_pool)
             .await
             .unwrap();
