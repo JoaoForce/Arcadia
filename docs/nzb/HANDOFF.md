@@ -116,3 +116,5 @@
 
 
 2026-12-29 — Notifications: grouped navigation with mobile selector and localized mentions empty state. Verify /notifications?tab=mentions at 390px and desktop, switch to forum replies, then use browser Back. Check unread links with a browser fixture before exercising read actions.
+
+2026-12-29 — [NZB community UI audit](COMMUNITY_UI_REVIEW.md). Next check the privileged settings and historical events with dedicated fixtures. Keep legacy IDs distinct from NZB release IDs.
