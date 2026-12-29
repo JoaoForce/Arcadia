@@ -6,17 +6,22 @@ use actix_web::{
 };
 use arcadia_common::{
     error::{Error, Result},
+    metrics::{
+        record_nzb_download, record_nzb_search, record_nzb_security_rejection, record_nzb_upload,
+    },
     nzb::{
-        CAT_OTHER, NzbLimits, compress_nzb_gzip, decompress_nzb_if_gzip, parse_nzb_xml,
-        parse_release_name, sanitize_download_filename,
+        CAT_OTHER, NzbLimits, compress_nzb_gzip, decompress_nzb_if_gzip, nfo_indicates_ptbr_audio,
+        parse_nzb_xml, parse_release_name, sanitize_download_filename,
     },
 };
 use arcadia_storage::models::{
+    bonus_points_log::BonusPointsLogAction,
     nzb::{
-        ModerateNzbReleaseRequest, NewNzbRelease, NewNzbReleaseFile, NzbDownloadHistoryRow,
-        NzbImportJobRow, NzbImportJobStatus, NzbIntegrationRow, NzbReleaseDetail, NzbReleaseStatus,
-        NzbReleaseSummary, NzbSearchResponse, NzbStatsResponse, SearchNzbQuery,
-        UpdateNzbReleaseRequest, UpsertNzbIntegrationRequest,
+        ModerateNzbReleaseRequest, NewNzbRelease, NewNzbReleaseFile, NzbAnimeWatchlistRow,
+        NzbDownloadHistoryRow, NzbImportJobRow, NzbImportJobStatus, NzbIntegrationRow,
+        NzbPushTargetRow, NzbReleaseDetail, NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse,
+        NzbStatsResponse, SearchNzbQuery, UpdateNzbReleaseRequest, UpsertAnimeWatchlistRequest,
+        UpsertNzbIntegrationRequest,
     },
     user::UserPermission,
 };
@@ -29,8 +34,9 @@ use crate::{
     middlewares::auth_middleware::Authdata,
     services::nzb_integrations::{
         HealthCheckTarget, INTEGRATION_SECRET_ENV_PREFIX, IntegrationCheckResult, PushNzbTarget,
-        check_integration_health, is_supported_integration_kind, is_valid_secret_env_key,
-        push_nzb_to_sabnzbd, validate_outbound_url,
+        WebhookTarget, check_integration_health, is_supported_integration_kind,
+        is_valid_secret_env_key, push_nzb_to_nzbget, push_nzb_to_sabnzbd, send_webhook_event,
+        validate_outbound_url,
     },
 };
 
@@ -39,6 +45,9 @@ pub struct UploadNzbForm {
     #[multipart(limit = "16MB")]
     #[schema(value_type = String, format = Binary)]
     pub nzb_file: Bytes,
+    #[multipart(limit = "1MB")]
+    #[schema(value_type = Option<String>, format = Binary)]
+    pub nfo_file: Option<Bytes>,
     #[schema(value_type = Option<String>)]
     pub release_name: Option<Text<String>>,
     #[schema(value_type = Option<i32>)]
@@ -107,6 +116,13 @@ pub fn config(cfg: &mut ServiceConfig) {
     cfg.service(resource("/history/uploads").route(get().to(upload_history)));
     cfg.service(resource("/history/downloads").route(get().to(download_history)));
     cfg.service(resource("/stats").route(get().to(stats)));
+    cfg.service(resource("/push-targets").route(get().to(list_push_targets)));
+    cfg.service(
+        resource("/anime/watchlist")
+            .route(get().to(list_watchlist))
+            .route(post().to(upsert_watchlist)),
+    );
+    cfg.service(resource("/anime/watchlist/{id}").route(delete().to(delete_watchlist)));
     cfg.service(
         resource("/integrations")
             .route(get().to(list_integrations))
@@ -139,7 +155,96 @@ struct UploadNzbOptions<'a> {
     tvdb_id: Option<String>,
     anilist_id: Option<String>,
     mal_id: Option<String>,
+    nfo_content: Option<String>,
     anonymous: bool,
+}
+
+const NZB_UPLOAD_BONUS_POINTS: i64 = 10;
+const MAX_NFO_BYTES: usize = 512 * 1024;
+
+fn decode_nfo_bytes(raw: &[u8]) -> Option<String> {
+    if raw.is_empty() {
+        return None;
+    }
+    let slice = raw.get(..MAX_NFO_BYTES).unwrap_or(raw);
+    let text = match std::str::from_utf8(slice) {
+        Ok(s) => s.to_owned(),
+        Err(_) => slice.iter().map(|&b| char::from(b)).collect(),
+    };
+    let clean = text.replace('\0', "");
+    (!clean.trim().is_empty()).then_some(clean)
+}
+
+fn normalize_external_id(raw: Option<String>) -> Option<String> {
+    let value = raw?.trim().to_owned();
+    if value.is_empty() {
+        return None;
+    }
+    if value.chars().all(|c| c.is_ascii_digit()) {
+        return Some(value);
+    }
+    // Accept hints like `tv/209867`, `movie/550`, or full TMDB/AniList URLs.
+    let digits = value
+        .split(['/', '-', '?', '#'])
+        .find(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_digit()))?;
+    Some(digits.to_owned())
+}
+
+fn spawn_nzb_webhooks(arc: Data<Arcadia>, event: &'static str, summary: &NzbReleaseSummary) {
+    let payload = serde_json::json!({
+        "event": event,
+        "id": summary.id,
+        "guid": summary.guid,
+        "release_name": summary.release_name,
+        "category_id": summary.newznab_category_id,
+        "status": summary.status,
+        "total_size_bytes": summary.total_size_bytes,
+        "tmdb_id": summary.tmdb_id,
+        "tvdb_id": summary.tvdb_id,
+        "imdb_id": summary.imdb_id,
+        "anilist_id": summary.anilist_id,
+    });
+    tokio::spawn(async move {
+        let Ok(hooks) = arc.pool.list_enabled_webhooks().await else {
+            return;
+        };
+        for hook in hooks {
+            let started = std::time::Instant::now();
+            let res = send_webhook_event(
+                &WebhookTarget {
+                    integration_id: hook.id,
+                    base_url: &hook.base_url,
+                    allow_private_lan: hook.allow_private_lan,
+                    timeout_seconds: u64::try_from(hook.timeout_seconds).unwrap_or(10),
+                    secret_env_key: hook.secret_env_key.as_deref(),
+                },
+                &payload,
+                &arc.integration_breakers,
+            )
+            .await;
+            let duration_ms = i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX);
+            match res {
+                Ok(_) => {
+                    let _ = arc
+                        .pool
+                        .record_nzb_integration_event(hook.id, event, true, duration_ms, None)
+                        .await;
+                }
+                Err(err) => {
+                    let _ = arc
+                        .pool
+                        .record_nzb_integration_event(
+                            hook.id,
+                            event,
+                            false,
+                            duration_ms,
+                            Some(&err),
+                        )
+                        .await;
+                }
+            }
+        }
+    });
 }
 
 const MAX_BATCH_IMPORT_FILES: usize = 100;
@@ -234,6 +339,14 @@ fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions<'_>) -> Result
         NzbReleaseStatus::Approved
     };
 
+    let mut languages = rel.languages;
+    if let Some(ref nfo) = opts.nfo_content
+        && nfo_indicates_ptbr_audio(nfo)
+        && !languages.iter().any(|l| l == "pt-BR")
+    {
+        languages.push("pt-BR".to_owned());
+    }
+
     Ok(NewNzbRelease {
         title_group_id: opts.title_group_id,
         edition_group_id: opts.edition_group_id,
@@ -265,7 +378,7 @@ fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions<'_>) -> Result
         audio_codecs: rel.audio_codecs,
         dual_audio: rel.dual_audio,
         multi_audio: rel.multi_audio,
-        languages: rel.languages,
+        languages,
         subtitle_languages: rel.subtitle_languages,
         season: rel.season.and_then(|v| i16::try_from(v).ok()),
         episode: rel.episode.and_then(|v| i16::try_from(v).ok()),
@@ -279,12 +392,13 @@ fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions<'_>) -> Result
         proper_or_repack: rel.proper_or_repack,
         parse_ambiguous: rel.ambiguous,
         imdb_id: opts.imdb_id.filter(|s| !s.trim().is_empty()),
-        tmdb_id: opts.tmdb_id.filter(|s| !s.trim().is_empty()),
-        tvdb_id: opts.tvdb_id.filter(|s| !s.trim().is_empty()),
-        anilist_id: opts.anilist_id.filter(|s| !s.trim().is_empty()),
-        mal_id: opts.mal_id.filter(|s| !s.trim().is_empty()),
+        tmdb_id: normalize_external_id(opts.tmdb_id),
+        tvdb_id: normalize_external_id(opts.tvdb_id),
+        anilist_id: normalize_external_id(opts.anilist_id),
+        mal_id: normalize_external_id(opts.mal_id),
         kitsu_id: None,
         meta,
+        nfo_content: opts.nfo_content,
         files,
         groups,
         attributes,
@@ -324,11 +438,37 @@ pub async fn upload_nzb(
             tvdb_id: form.tvdb_id.as_ref().map(|t| t.0.clone()),
             anilist_id: form.anilist_id.as_ref().map(|t| t.0.clone()),
             mal_id: form.mal_id.as_ref().map(|t| t.0.clone()),
+            nfo_content: form
+                .nfo_file
+                .as_ref()
+                .and_then(|f| decode_nfo_bytes(&f.data)),
             anonymous: form.anonymous.as_ref().is_some_and(|t| t.0),
         },
-    )?;
+    )
+    .inspect_err(|_| record_nzb_upload("invalid"))?;
 
-    let created = arc.pool.create_nzb_release(&new_release).await?;
+    let created = arc
+        .pool
+        .create_nzb_release(&new_release)
+        .await
+        .inspect_err(|err| match err {
+            Error::NzbDuplicateBinary(_) => record_nzb_upload("duplicate"),
+            _ => record_nzb_upload("error"),
+        })?;
+    record_nzb_upload("ok");
+    if created.status == NzbReleaseStatus::Approved {
+        let _ = arc
+            .pool
+            .award_bonus_points(
+                user.sub,
+                BonusPointsLogAction::NzbUploadReward,
+                NZB_UPLOAD_BONUS_POINTS,
+                Some(&created.release_name),
+                Some(created.id),
+            )
+            .await;
+        spawn_nzb_webhooks(arc.clone(), "nzb.uploaded", &created);
+    }
     Ok(HttpResponse::Created().json(created))
 }
 
@@ -381,6 +521,7 @@ pub async fn batch_import_nzb(
                 tvdb_id: None,
                 anilist_id: None,
                 mal_id: None,
+                nfo_content: None,
                 anonymous: false,
             },
         ) {
@@ -489,6 +630,7 @@ pub async fn search_nzb(
         .pool
         .search_nzb_releases(&search_query, 25, max_limit)
         .await?;
+    record_nzb_search("rest");
     Ok(HttpResponse::Ok().json(res))
 }
 
@@ -561,6 +703,7 @@ pub async fn download_nzb(
         ],
     };
 
+    record_nzb_download("web");
     Ok(HttpResponse::Ok()
         .insert_header(("Content-Type", "application/x-nzb"))
         .insert_header(cd)
@@ -612,7 +755,7 @@ pub async fn moderate_release(
     arc.pool
         .require_permission(user.sub, &UserPermission::ModerateNzb, req.path())
         .await?;
-    let updated = arc
+    let (updated, previous) = arc
         .pool
         .moderate_nzb_release(
             path.into_inner(),
@@ -621,6 +764,19 @@ pub async fn moderate_release(
             body.reason.as_deref(),
         )
         .await?;
+    if previous == NzbReleaseStatus::Pending && updated.status == NzbReleaseStatus::Approved {
+        let _ = arc
+            .pool
+            .award_bonus_points(
+                updated.uploaded_by_id,
+                BonusPointsLogAction::NzbUploadReward,
+                NZB_UPLOAD_BONUS_POINTS,
+                Some(&updated.release_name),
+                Some(updated.id),
+            )
+            .await;
+    }
+    spawn_nzb_webhooks(arc.clone(), "nzb.moderated", &updated);
     Ok(HttpResponse::Ok().json(updated))
 }
 
@@ -727,6 +883,74 @@ pub async fn list_integrations(
 }
 
 #[utoipa::path(
+    get,
+    operation_id = "List NZB push targets",
+    tag = "NZB",
+    path = "/api/nzb/push-targets",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Enabled download client push targets (non-secret)", body = Vec<NzbPushTargetRow>))
+)]
+pub async fn list_push_targets(
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::DownloadNzb, req.path())
+        .await?;
+    Ok(HttpResponse::Ok().json(arc.pool.list_enabled_push_targets().await?))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "List anime watchlist",
+    tag = "NZB",
+    path = "/api/nzb/anime/watchlist",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "User anime watchlist entries", body = Vec<NzbAnimeWatchlistRow>))
+)]
+pub async fn list_watchlist(arc: Data<Arcadia>, user: Authdata) -> Result<HttpResponse> {
+    Ok(HttpResponse::Ok().json(arc.pool.list_anime_watchlist(user.sub).await?))
+}
+
+#[utoipa::path(
+    post,
+    operation_id = "Upsert anime watchlist entry",
+    tag = "NZB",
+    path = "/api/nzb/anime/watchlist",
+    request_body = UpsertAnimeWatchlistRequest,
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Saved anime watchlist entry", body = NzbAnimeWatchlistRow))
+)]
+pub async fn upsert_watchlist(
+    body: Json<UpsertAnimeWatchlistRequest>,
+    arc: Data<Arcadia>,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    let saved = arc.pool.upsert_anime_watchlist(user.sub, &body).await?;
+    Ok(HttpResponse::Ok().json(saved))
+}
+
+#[utoipa::path(
+    delete,
+    operation_id = "Delete anime watchlist entry",
+    tag = "NZB",
+    path = "/api/nzb/anime/watchlist/{id}",
+    security(("http" = ["Bearer"])),
+    responses((status = 204, description = "Anime watchlist entry deleted"))
+)]
+pub async fn delete_watchlist(
+    path: Path<i64>,
+    arc: Data<Arcadia>,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .delete_anime_watchlist(path.into_inner(), user.sub)
+        .await?;
+    Ok(HttpResponse::NoContent().finish())
+}
+
+#[utoipa::path(
     post,
     operation_id = "Upsert NZB integration",
     tag = "NZB",
@@ -748,7 +972,7 @@ pub async fn upsert_integration(
     let kind = body.kind.trim().to_ascii_lowercase();
     if !is_supported_integration_kind(&kind) {
         return Err(Error::NzbInvalid(format!(
-            "unsupported integration kind '{kind}' (allowed: sabnzbd, infinidysk, ether, aiostreams, nuvio, webhook)"
+            "unsupported integration kind '{kind}' (allowed: sabnzbd, nzbget, infinidysk, ether, aiostreams, nuvio, webhook)"
         )));
     }
     if let Some(key) = body
@@ -764,7 +988,10 @@ pub async fn upsert_integration(
     }
     validate_outbound_url(&body.base_url, body.allow_private_lan)
         .await
-        .map_err(Error::SsrfBlocked)?;
+        .map_err(|reason| {
+            record_nzb_security_rejection("ssrf");
+            Error::SsrfBlocked(reason)
+        })?;
 
     let saved = arc.pool.upsert_nzb_integration(&body, user.sub).await?;
     Ok(HttpResponse::Ok().json(saved))
@@ -864,9 +1091,9 @@ pub async fn push_release_to_integration(
         .await?;
 
     let cfg = arc.pool.get_nzb_integration(body.integration_id).await?;
-    if !cfg.enabled || !matches!(cfg.kind.as_str(), "sabnzbd" | "infinidysk") {
+    if !cfg.enabled || !matches!(cfg.kind.as_str(), "sabnzbd" | "nzbget" | "infinidysk") {
         return Err(Error::NzbInvalid(
-            "target integration is disabled or does not accept SABnzbd addfile push".to_owned(),
+            "target integration is disabled or does not accept NZB push".to_owned(),
         ));
     }
 
@@ -883,19 +1110,19 @@ pub async fn push_release_to_integration(
     let filename = sanitize_download_filename(&payload.release_name, "release", "nzb");
 
     let started = std::time::Instant::now();
-    let push_res = push_nzb_to_sabnzbd(
-        &PushNzbTarget {
-            integration_id: cfg.id,
-            base_url: &cfg.base_url,
-            allow_private_lan: cfg.allow_private_lan,
-            timeout_seconds: u64::try_from(cfg.timeout_seconds).unwrap_or(15),
-            secret_env_key: cfg.secret_env_key.as_deref(),
-            filename: &filename,
-        },
-        xml_bytes,
-        &arc.integration_breakers,
-    )
-    .await;
+    let target = PushNzbTarget {
+        integration_id: cfg.id,
+        base_url: &cfg.base_url,
+        allow_private_lan: cfg.allow_private_lan,
+        timeout_seconds: u64::try_from(cfg.timeout_seconds).unwrap_or(15),
+        secret_env_key: cfg.secret_env_key.as_deref(),
+        filename: &filename,
+    };
+    let push_res = if cfg.kind == "nzbget" {
+        push_nzb_to_nzbget(&target, xml_bytes, &arc.integration_breakers).await
+    } else {
+        push_nzb_to_sabnzbd(&target, xml_bytes, &arc.integration_breakers).await
+    };
     let duration_ms = i32::try_from(started.elapsed().as_millis()).unwrap_or(i32::MAX);
     match push_res {
         Ok(upstream_response) => {

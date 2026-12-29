@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT meta, nfo_content FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "meta",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "meta"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "nfo_content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "nfo_content"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "1339ff066aae6aeccdb2c5fa379945e2dcdc002639cc70d58f98ee5f5d9adb1f"
+}

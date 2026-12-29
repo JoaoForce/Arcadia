@@ -44,6 +44,9 @@ pub struct PeriodicTasksConfig {
     /// Interval for creating, cancelling and confirming the hit and runs, in seconds.
     #[serde(default = "default_hit_and_runs_update_seconds")]
     pub hit_and_runs_update_seconds: u64,
+    /// When `true`, skips legacy BitTorrent-only background jobs (seedtime/ratio/peers/H&R/announce).
+    #[serde(default)]
+    pub disable_legacy_bittorrent_tasks: bool,
 }
 
 fn default_reseed_request_cleanup_seconds() -> u64 {

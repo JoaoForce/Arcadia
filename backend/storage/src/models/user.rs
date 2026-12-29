@@ -563,6 +563,8 @@ pub struct APIKey {
     pub name: String,
     pub last_four: String,
     pub scopes: Vec<APIKeyScope>,
+    pub daily_download_limit: Option<i32>,
+    pub daily_search_limit: Option<i32>,
 }
 
 /// An API key right after its creation, the only time its value is known to the user.
@@ -576,6 +578,10 @@ pub struct CreatedAPIKey {
 pub struct UserCreatedAPIKey {
     pub name: String,
     pub scopes: Vec<APIKeyScope>,
+    #[serde(default)]
+    pub daily_download_limit: Option<i32>,
+    #[serde(default)]
+    pub daily_search_limit: Option<i32>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]

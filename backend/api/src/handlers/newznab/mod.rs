@@ -3,14 +3,17 @@ use actix_web::{
     http::header::{Charset, ContentDisposition, DispositionParam, DispositionType, ExtendedValue},
     web::{Data, Query, ServiceConfig, get, resource},
 };
-use arcadia_common::nzb::{
-    ERR_INCORRECT_CREDENTIALS, ERR_INCORRECT_PARAMETER, ERR_INSUFFICIENT_PRIVILEGES,
-    ERR_MISSING_PARAMETER, ERR_NO_SUCH_FUNCTION, ERR_NO_SUCH_ITEM, ERR_REQUEST_LIMIT_REACHED,
-    NewznabItem, NzbLimits, build_caps_xml, build_error_xml, build_rss_xml, category_name,
-    decompress_nzb_if_gzip, sanitize_download_filename,
+use arcadia_common::{
+    metrics::{record_nzb_download, record_nzb_search, record_nzb_security_rejection},
+    nzb::{
+        ERR_INCORRECT_CREDENTIALS, ERR_INCORRECT_PARAMETER, ERR_INSUFFICIENT_PRIVILEGES,
+        ERR_MISSING_PARAMETER, ERR_NO_SUCH_FUNCTION, ERR_NO_SUCH_ITEM, ERR_REQUEST_LIMIT_REACHED,
+        NewznabItem, NzbLimits, build_caps_xml, build_error_xml, build_rss_xml, category_name,
+        decompress_nzb_if_gzip, sanitize_download_filename,
+    },
 };
 use arcadia_storage::models::{
-    nzb::{NzbReleaseStatus, SearchNzbQuery},
+    nzb::{NzbReleaseStatus, NzbReleaseSummary, SearchNzbQuery},
     user::{APIKeyScope, UserPermission},
 };
 use serde::Deserialize;
@@ -52,7 +55,18 @@ fn newznab_error(code: i32, desc: &str) -> HttpResponse {
     xml_response(build_error_xml(code, desc))
 }
 
-fn server_base_url(arc: &Arcadia) -> String {
+fn server_base_url(req: &HttpRequest, arc: &Arcadia) -> String {
+    let conn = req.connection_info();
+    let scheme = conn.scheme();
+    let host = conn.host();
+    if matches!(scheme, "http" | "https")
+        && !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'))
+    {
+        return format!("{scheme}://{host}");
+    }
     arc.api
         .frontend_url
         .as_str()
@@ -60,7 +74,38 @@ fn server_base_url(arc: &Arcadia) -> String {
         .to_owned()
 }
 
-/// Dispatches Newznab operations (`t=caps|search|tvsearch|movie|music|book|get`).
+fn summary_to_newznab_item(
+    row: NzbReleaseSummary,
+    base_url: &str,
+    encoded_key: &str,
+) -> NewznabItem {
+    NewznabItem {
+        guid: row.guid,
+        title: row.release_name,
+        download_url: format!(
+            "{base_url}/api/newznab?t=get&id={}&apikey={encoded_key}",
+            row.id
+        ),
+        details_url: format!("{base_url}/nzb/{}", row.id),
+        pub_date_rfc2822: row.created_at.to_rfc2822(),
+        category_id: row.newznab_category_id,
+        category_name: category_name(row.newznab_category_id).to_owned(),
+        size_bytes: u64::try_from(row.total_size_bytes).unwrap_or(0),
+        group: row.primary_group,
+        poster: row.poster,
+        imdb_id: row.imdb_id,
+        tmdb_id: row.tmdb_id,
+        tvdb_id: row.tvdb_id,
+        season: row.season.map(i32::from),
+        episode: row.episode.or(row.absolute_episode).map(i32::from),
+        languages: row.languages,
+        password_present: row.password_present,
+        grabs: row.grab_count,
+        files: row.file_count,
+    }
+}
+
+/// Dispatches Newznab operations (`t=caps|search|tvsearch|movie|music|book|details|getnfo|get`).
 ///
 /// NOTE: Never logs `query.apikey` in any branch or error message.
 pub async fn dispatch(
@@ -77,7 +122,7 @@ pub async fn dispatch(
         return newznab_error(ERR_MISSING_PARAMETER, "Missing function parameter 't'");
     }
 
-    let base_url = server_base_url(&arc);
+    let base_url = server_base_url(&req, &arc);
     let server_title = arc.tracker.name.clone();
 
     if op == "caps" {
@@ -100,10 +145,12 @@ pub async fn dispatch(
 
     let Ok((user_id, api_key_id, scopes)) = arc.pool.find_api_key_auth_for_newznab(api_key).await
     else {
+        record_nzb_security_rejection("invalid_api_key");
         return newznab_error(ERR_INCORRECT_CREDENTIALS, "Incorrect user credentials");
     };
 
     if !scopes.contains(&APIKeyScope::Nzb) && !scopes.contains(&APIKeyScope::Torrents) {
+        record_nzb_security_rejection("missing_scope");
         return newznab_error(
             ERR_INSUFFICIENT_PRIVILEGES,
             "API key lacks required 'nzb' scope",
@@ -120,14 +167,28 @@ pub async fn dispatch(
             decision,
             crate::middlewares::rate_limit::RateLimitDecision::Rejected { .. }
         ) {
+            record_nzb_security_rejection("rate_limit");
             return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached");
         }
     }
 
     match op.as_str() {
         "get" => handle_get(&query, &arc, user_id, api_key_id).await,
+        "getnfo" => handle_getnfo(&query, &arc).await,
+        "details" => {
+            handle_details(&query, &arc, &base_url, &server_title, api_key, api_key_id).await
+        }
         "search" | "tvsearch" | "movie" | "music" | "book" => {
-            handle_search(&op, &query, &arc, &base_url, &server_title, api_key).await
+            handle_search(
+                &op,
+                &query,
+                &arc,
+                &base_url,
+                &server_title,
+                api_key,
+                api_key_id,
+            )
+            .await
         }
         _ => newznab_error(ERR_NO_SUCH_FUNCTION, "No such function"),
     }
@@ -149,10 +210,21 @@ async fn handle_get(
         .await
         .unwrap_or(false);
     if !can_download {
+        record_nzb_security_rejection("missing_permission");
         return newznab_error(
             ERR_INSUFFICIENT_PRIVILEGES,
             "Account lacks download_nzb permission",
         );
+    }
+
+    if !arc
+        .pool
+        .check_and_increment_api_key_quota(api_key_id, true)
+        .await
+        .unwrap_or(false)
+    {
+        record_nzb_security_rejection("daily_download_quota");
+        return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Download limit reached");
     }
 
     let Ok(payload) = arc
@@ -181,10 +253,52 @@ async fn handle_get(
         ],
     };
 
+    record_nzb_download("newznab");
     HttpResponse::Ok()
         .insert_header(("Content-Type", "application/x-nzb"))
         .insert_header(cd)
         .body(xml_bytes)
+}
+
+async fn handle_getnfo(query: &NewznabQuery, arc: &Arcadia) -> HttpResponse {
+    let Some(id) = query.id.filter(|&v| v > 0) else {
+        return newznab_error(ERR_INCORRECT_PARAMETER, "Missing or invalid 'id' parameter");
+    };
+    match arc.pool.get_nzb_nfo_for_newznab(id).await {
+        Ok(Some(nfo)) => HttpResponse::Ok()
+            .content_type("text/plain; charset=utf-8")
+            .body(nfo),
+        _ => newznab_error(ERR_NO_SUCH_ITEM, "No such item"),
+    }
+}
+
+async fn handle_details(
+    query: &NewznabQuery,
+    arc: &Arcadia,
+    base_url: &str,
+    server_title: &str,
+    api_key: &str,
+    api_key_id: i64,
+) -> HttpResponse {
+    let Some(id) = query.id.filter(|&v| v > 0) else {
+        return newznab_error(ERR_INCORRECT_PARAMETER, "Missing or invalid 'id' parameter");
+    };
+    if !arc
+        .pool
+        .check_and_increment_api_key_quota(api_key_id, false)
+        .await
+        .unwrap_or(false)
+    {
+        record_nzb_security_rejection("daily_search_quota");
+        return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached");
+    }
+    let Ok(Some(row)) = arc.pool.get_nzb_summary_for_newznab(id).await else {
+        return newznab_error(ERR_NO_SUCH_ITEM, "No such item");
+    };
+    let encoded_key: String = url::form_urlencoded::byte_serialize(api_key.as_bytes()).collect();
+    let item = summary_to_newznab_item(row, base_url, &encoded_key);
+    record_nzb_search("newznab_details");
+    xml_response(build_rss_xml(server_title, base_url, 0, 1, &[item]))
 }
 
 async fn handle_search(
@@ -194,7 +308,18 @@ async fn handle_search(
     base_url: &str,
     server_title: &str,
     api_key: &str,
+    api_key_id: i64,
 ) -> HttpResponse {
+    if !arc
+        .pool
+        .check_and_increment_api_key_quota(api_key_id, false)
+        .await
+        .unwrap_or(false)
+    {
+        record_nzb_security_rejection("daily_search_quota");
+        return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached");
+    }
+
     let default_cat = match op {
         "tvsearch" => Some(5000),
         "movie" => Some(2000),
@@ -246,31 +371,10 @@ async fn handle_search(
     let items: Vec<NewznabItem> = results
         .items
         .into_iter()
-        .map(|row| NewznabItem {
-            guid: row.guid,
-            title: row.release_name,
-            download_url: format!(
-                "{base_url}/api/newznab?t=get&id={}&apikey={encoded_key}",
-                row.id
-            ),
-            details_url: format!("{base_url}/nzb/{}", row.id),
-            pub_date_rfc2822: row.created_at.to_rfc2822(),
-            category_id: row.newznab_category_id,
-            category_name: category_name(row.newznab_category_id).to_owned(),
-            size_bytes: u64::try_from(row.total_size_bytes).unwrap_or(0),
-            group: row.primary_group,
-            poster: row.poster,
-            imdb_id: row.imdb_id,
-            tmdb_id: row.tmdb_id,
-            tvdb_id: row.tvdb_id,
-            season: row.season.map(i32::from),
-            episode: row.episode.or(row.absolute_episode).map(i32::from),
-            language: row.languages.first().cloned(),
-            grabs: row.grab_count,
-            files: row.file_count,
-        })
+        .map(|row| summary_to_newznab_item(row, base_url, &encoded_key))
         .collect();
 
+    record_nzb_search("newznab");
     xml_response(build_rss_xml(
         server_title,
         base_url,

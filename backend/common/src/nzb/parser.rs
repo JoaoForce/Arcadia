@@ -752,6 +752,22 @@ mod tests {
 
         let ambiguous = parse_release_name("Untitled Random Release");
         assert!(ambiguous.ambiguous);
+
+        let nxm = parse_release_name("My.Show.1x05.1080p.Dublado.WEB-DL-ARC");
+        assert_eq!(nxm.season, Some(1));
+        assert_eq!(nxm.episode, Some(5));
+        assert!(nxm.languages.iter().any(|l| l == "pt-BR"));
+
+        let temp_pack = parse_release_name("Anime.Exemplo.Temporada.2.1080p.WEB-DL");
+        assert_eq!(temp_pack.season, Some(2));
+        assert!(temp_pack.is_batch);
+
+        assert!(crate::nzb::nfo_indicates_ptbr_audio(
+            "Audio\nLanguage : Portuguese (Brazil)\n"
+        ));
+        assert!(!crate::nzb::nfo_indicates_ptbr_audio(
+            "Audio\nLanguage : Japanese\n"
+        ));
     }
 
     #[test]
@@ -785,7 +801,8 @@ mod tests {
                 tvdb_id: Some("67890".to_owned()),
                 season: Some(1),
                 episode: Some(1),
-                language: Some("pt-BR".to_owned()),
+                languages: vec!["pt-BR".to_owned(), "ja".to_owned()],
+                password_present: false,
                 grabs: 3,
                 files: 1,
             }],
@@ -794,7 +811,10 @@ mod tests {
         assert!(rss.contains(r#"name="category" value="5070""#));
         assert!(rss.contains(r#"name="tmdbid" value="12345""#));
         assert!(rss.contains(r#"name="tvdbid" value="67890""#));
-        assert!(rss.contains(r#"name="language" value="pt-BR""#));
+        assert!(rss.contains(r#"name="guid" value="abc-123""#));
+        assert!(rss.contains(r#"name="password" value="0""#));
+        assert!(rss.contains(r#"name="language" value="Portuguese (Brazil)""#));
+        assert!(rss.contains(r#"name="language" value="Japanese""#));
     }
 
     #[test]

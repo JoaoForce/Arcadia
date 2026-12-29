@@ -43,9 +43,26 @@ pub struct NewznabItem {
     pub tvdb_id: Option<String>,
     pub season: Option<i32>,
     pub episode: Option<i32>,
-    pub language: Option<String>,
+    pub languages: Vec<String>,
+    pub password_present: bool,
     pub grabs: i64,
     pub files: i32,
+}
+
+pub fn newznab_language_label(code: &str) -> &str {
+    match code.trim().to_ascii_lowercase().as_str() {
+        "pt-br" | "pt_br" | "ptbr" => "Portuguese (Brazil)",
+        "pt" | "por" => "Portuguese",
+        "en" | "eng" => "English",
+        "ja" | "jpn" => "Japanese",
+        "es" | "spa" => "Spanish",
+        "fr" | "fre" | "fra" => "French",
+        "de" | "ger" | "deu" => "German",
+        "it" | "ita" => "Italian",
+        "ko" | "kor" => "Korean",
+        "zh" | "chi" | "zho" => "Chinese",
+        _ => code.trim(),
+    }
 }
 
 pub fn xml_escape(input: &str) -> String {
@@ -105,11 +122,11 @@ pub fn build_caps_xml(
   <limits max="{max_limit}" default="{default_limit}" />
   <registration available="no" open="no" />
   <searching>
-    <search available="yes" supportedParams="q" />
-    <tv-search available="yes" supportedParams="q,tvdbid,tmdbid,imdbid,season,ep" />
-    <movie-search available="yes" supportedParams="q,imdbid,tmdbid" />
-    <audio-search available="yes" supportedParams="q" />
-    <book-search available="yes" supportedParams="q" />
+    <search available="yes" supportedParams="q,cat" />
+    <tv-search available="yes" supportedParams="q,cat,tvdbid,tmdbid,imdbid,season,ep" />
+    <movie-search available="yes" supportedParams="q,cat,imdbid,tmdbid" />
+    <audio-search available="yes" supportedParams="q,cat" />
+    <book-search available="yes" supportedParams="q,cat" />
   </searching>
   <categories>
     <category id="2000" name="Movies">
@@ -186,12 +203,25 @@ pub fn build_rss_xml(
             grabs = item.grabs,
         );
 
+        push_optional_attr(&mut xml, "guid", Some(item.guid.as_str()));
         push_optional_attr(&mut xml, "group", item.group.as_deref());
         push_optional_attr(&mut xml, "poster", item.poster.as_deref());
         push_optional_attr(&mut xml, "imdb", item.imdb_id.as_deref());
         push_optional_attr(&mut xml, "tmdbid", item.tmdb_id.as_deref());
         push_optional_attr(&mut xml, "tvdbid", item.tvdb_id.as_deref());
-        push_optional_attr(&mut xml, "language", item.language.as_deref());
+        let mut seen_langs = Vec::with_capacity(item.languages.len());
+        for lang in &item.languages {
+            let label = newznab_language_label(lang);
+            if !label.is_empty() && !seen_langs.contains(&label) {
+                seen_langs.push(label);
+                push_optional_attr(&mut xml, "language", Some(label));
+            }
+        }
+        let _ = writeln!(
+            xml,
+            r#"      <newznab:attr name="password" value="{}" />"#,
+            u8::from(item.password_present)
+        );
         if let Some(season) = item.season {
             let _ = writeln!(
                 xml,

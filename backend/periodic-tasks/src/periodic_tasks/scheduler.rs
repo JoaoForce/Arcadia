@@ -90,32 +90,78 @@ pub async fn run_periodic_tasks(
         )?)
         .await?;
 
-    let seedtime_and_bonus_points_interval_seconds =
-        config.seedtime_and_bonus_points_update_seconds;
-    let bonus_formula_sql = formula_to_sql(&config.bonus_points_formula, "t.seeders")?;
-    scheduler
-        .add(repeated_job(
-            &pool,
-            seedtime_and_bonus_points_interval_seconds,
-            "seedtime_and_bonus_points",
-            move |pool| {
-                update_seedtime_and_bonus_points(
-                    pool,
-                    seedtime_and_bonus_points_interval_seconds,
-                    bonus_formula_sql.clone(),
-                )
-            },
-        )?)
-        .await?;
+    if !config.disable_legacy_bittorrent_tasks {
+        let seedtime_and_bonus_points_interval_seconds =
+            config.seedtime_and_bonus_points_update_seconds;
+        let bonus_formula_sql = formula_to_sql(&config.bonus_points_formula, "t.seeders")?;
+        scheduler
+            .add(repeated_job(
+                &pool,
+                seedtime_and_bonus_points_interval_seconds,
+                "seedtime_and_bonus_points",
+                move |pool| {
+                    update_seedtime_and_bonus_points(
+                        pool,
+                        seedtime_and_bonus_points_interval_seconds,
+                        bonus_formula_sql.clone(),
+                    )
+                },
+            )?)
+            .await?;
 
-    scheduler
-        .add(repeated_job(
-            &pool,
-            config.user_torrent_stats_update_seconds,
-            "user_torrent_stats",
-            update_user_torrent_stats,
-        )?)
-        .await?;
+        scheduler
+            .add(repeated_job(
+                &pool,
+                config.user_torrent_stats_update_seconds,
+                "user_torrent_stats",
+                update_user_torrent_stats,
+            )?)
+            .await?;
+
+        // torrent-level peers (seeders, leechers, times_completed) are updated by the tracker itself,
+        // this only aggregates them up to the artist level
+        scheduler
+            .add(repeated_job(
+                &pool,
+                config.artist_peer_stats_update_seconds,
+                "artist_peer_stats",
+                |pool| async move { pool.update_artist_peer_stats().await },
+            )?)
+            .await?;
+
+        let announce_errors_retention_seconds = config.announce_errors_retention_seconds as i64;
+        scheduler
+            .add(repeated_job(
+                &pool,
+                config.announce_errors_cleanup_seconds,
+                "announce_errors_cleanup",
+                move |pool| async move {
+                    pool.remove_resolved_and_stale_announce_errors(
+                        announce_errors_retention_seconds,
+                    )
+                    .await
+                },
+            )?)
+            .await?;
+
+        scheduler
+            .add(repeated_job(
+                &pool,
+                config.reseed_request_cleanup_seconds,
+                "reseed_request_cleanup",
+                |pool| async move { pool.remove_resolved_reseed_requests().await },
+            )?)
+            .await?;
+
+        scheduler
+            .add(repeated_job(
+                &pool,
+                config.hit_and_runs_update_seconds,
+                "hit_and_runs",
+                |pool| async move { pool.update_hit_and_runs().await },
+            )?)
+            .await?;
+    }
 
     scheduler
         .add(repeated_job(
@@ -135,54 +181,12 @@ pub async fn run_periodic_tasks(
         )?)
         .await?;
 
-    // torrent-level peers (seeders, leechers, times_completed) are updated by the tracker itself,
-    // this only aggregates them up to the artist level
-    scheduler
-        .add(repeated_job(
-            &pool,
-            config.artist_peer_stats_update_seconds,
-            "artist_peer_stats",
-            |pool| async move { pool.update_artist_peer_stats().await },
-        )?)
-        .await?;
-
     scheduler
         .add(repeated_job(
             &pool,
             config.user_badges_evaluation_seconds,
             "user_badges_evaluation",
             evaluate_user_badges,
-        )?)
-        .await?;
-
-    let announce_errors_retention_seconds = config.announce_errors_retention_seconds as i64;
-    scheduler
-        .add(repeated_job(
-            &pool,
-            config.announce_errors_cleanup_seconds,
-            "announce_errors_cleanup",
-            move |pool| async move {
-                pool.remove_resolved_and_stale_announce_errors(announce_errors_retention_seconds)
-                    .await
-            },
-        )?)
-        .await?;
-
-    scheduler
-        .add(repeated_job(
-            &pool,
-            config.reseed_request_cleanup_seconds,
-            "reseed_request_cleanup",
-            |pool| async move { pool.remove_resolved_reseed_requests().await },
-        )?)
-        .await?;
-
-    scheduler
-        .add(repeated_job(
-            &pool,
-            config.hit_and_runs_update_seconds,
-            "hit_and_runs",
-            |pool| async move { pool.update_hit_and_runs().await },
         )?)
         .await?;
 

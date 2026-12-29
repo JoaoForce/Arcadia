@@ -122,6 +122,7 @@ pub struct NzbReleaseDetail {
     pub release: NzbReleaseSummary,
     #[schema(value_type = serde_json::Value)]
     pub meta: Value,
+    pub nfo_content: Option<String>,
     pub files: Vec<NzbReleaseFileRow>,
     pub attributes: Vec<NzbReleaseAttributeRow>,
     pub moderation_events: Vec<NzbModerationEventRow>,
@@ -187,6 +188,7 @@ pub struct NewNzbRelease {
     pub mal_id: Option<String>,
     pub kitsu_id: Option<String>,
     pub meta: Value,
+    pub nfo_content: Option<String>,
     pub files: Vec<NewNzbReleaseFile>,
     pub groups: Vec<String>,
     pub attributes: Vec<(String, String)>,
@@ -345,4 +347,50 @@ pub struct NzbDownloadPayload {
     pub id: i64,
     pub release_name: String,
     pub nzb_payload_gz: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct NzbPushTargetRow {
+    pub id: i64,
+    pub slug: String,
+    pub display_name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct NzbAnimeWatchlistRow {
+    pub id: i64,
+    pub user_id: i32,
+    pub anilist_id: Option<String>,
+    pub title: String,
+    pub status: String,
+    pub watched_episodes: i32,
+    pub total_episodes: Option<i32>,
+    pub notify_new_releases: bool,
+    pub matched_releases: i64,
+    #[schema(value_type = String, format = DateTime)]
+    pub created_at: DateTime<Utc>,
+    #[schema(value_type = String, format = DateTime)]
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct UpsertAnimeWatchlistRequest {
+    pub title: String,
+    pub anilist_id: Option<String>,
+    #[serde(default = "default_watchlist_status")]
+    pub status: String,
+    #[serde(default)]
+    pub watched_episodes: i32,
+    pub total_episodes: Option<i32>,
+    #[serde(default = "default_true")]
+    pub notify_new_releases: bool,
+}
+
+fn default_watchlist_status() -> String {
+    "watching".to_owned()
+}
+
+fn default_true() -> bool {
+    true
 }

@@ -322,7 +322,22 @@ fn detect_audio_codecs(lower: &str) -> Vec<String> {
 fn detect_languages(lower: &str, tokens: &[String]) -> (Vec<String>, Vec<String>) {
     let mut langs = Vec::new();
     let mut subs = Vec::new();
-    if lower.contains("pt-br") || lower.contains("ptbr") || lower.contains("brazilian") {
+    if [
+        "pt-br",
+        "pt_br",
+        "pt br",
+        "ptbr",
+        "brazilian",
+        "brasileiro",
+        "dublado",
+        "nacional",
+        "portuguese (br)",
+        "portuguese brazil",
+        "brazilian portuguese",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
+    {
         langs.push("pt-BR".to_owned());
     }
     if tokens.iter().any(|t| matches!(t.as_str(), "jpn" | "jap")) {
@@ -345,13 +360,32 @@ fn detect_languages(lower: &str, tokens: &[String]) -> (Vec<String>, Vec<String>
         .iter()
         .any(|t| matches!(t.as_str(), "sub" | "subs" | "subbed"))
     {
-        if lower.contains("pt-br") || lower.contains("ptbr") {
+        if lower.contains("pt-br") || lower.contains("ptbr") || lower.contains("pt_br") {
             subs.push("pt-BR".to_owned());
         } else if lower.contains("eng") || lower.contains("english") {
             subs.push("en".to_owned());
         }
     }
     (langs, subs)
+}
+
+/// Detects Brazilian Portuguese audio indicators inside MediaInfo/NFO text.
+pub fn nfo_indicates_ptbr_audio(nfo_text: &str) -> bool {
+    let lower = nfo_text.to_ascii_lowercase();
+    [
+        "portuguese (br)",
+        "portuguese (brazil)",
+        "portuguese brazil",
+        "brazilian portuguese",
+        "portugues (br)",
+        "portugues (brasil)",
+        "portugues brasil",
+        "pt-br",
+        "pt_br",
+        "pt br",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
 }
 
 fn detect_special_kind(tokens: &[String]) -> Option<SpecialKind> {
@@ -393,14 +427,29 @@ fn detect_numbering(
         .iter()
         .any(|t| matches!(t.as_str(), "batch" | "complete"));
 
-    // Match SxxEyy(-Ezz) and vN revision suffix.
-    for token in tokens {
+    // Match SxxEyy(-Ezz), NxM, and `Season N` / `Temporada N` packs.
+    for (idx, token) in tokens.iter().enumerate() {
         if let Some((s, e, end, rev)) = parse_sxe(token) {
             season = Some(s);
             episode = Some(e);
             episode_end = end;
             revision = revision.or(rev);
             break;
+        }
+        if let Some((s, e)) = parse_nxm(token) {
+            season = Some(s);
+            episode = Some(e);
+            break;
+        }
+        if season.is_none()
+            && matches!(token.as_str(), "season" | "temporada")
+            && let Some(next) = tokens.get(idx + 1)
+            && let Ok(s) = next.parse::<u16>()
+            && (1..=99).contains(&s)
+        {
+            season = Some(s);
+            is_batch = true;
+            continue;
         }
         // Standalone season pack e.g. `S01` or `S02`
         if season.is_none()
@@ -488,6 +537,25 @@ fn detect_numbering(
     }
 }
 
+fn parse_nxm(token: &str) -> Option<(u16, u16)> {
+    let (s_str, e_str) = token.split_once('x')?;
+    if s_str.is_empty()
+        || e_str.is_empty()
+        || s_str.len() > 2
+        || e_str.len() > 4
+        || !s_str.chars().all(|c| c.is_ascii_digit())
+        || !e_str.chars().all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    let season = s_str.parse::<u16>().ok()?;
+    let ep = e_str.parse::<u16>().ok()?;
+    if season == 0 || ep == 0 {
+        return None;
+    }
+    Some((season, ep))
+}
+
 fn parse_sxe(token: &str) -> Option<(u16, u16, Option<u16>, Option<u8>)> {
     let rest = token.strip_prefix('s')?;
     let e_pos = rest.find('e')?;
@@ -561,7 +629,12 @@ fn build_clean_title(
             }
             continue;
         }
-        if (season.is_some() || episode.is_some()) && parse_sxe(trimmed).is_some() {
+        if (season.is_some() || episode.is_some())
+            && (parse_sxe(trimmed).is_some() || parse_nxm(trimmed).is_some())
+        {
+            break;
+        }
+        if season.is_some() && matches!(trimmed, "season" | "temporada") {
             break;
         }
         if season.is_some()

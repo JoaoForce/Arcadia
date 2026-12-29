@@ -16,8 +16,9 @@ use arcadia_storage::{
     connection_pool::ConnectionPool,
     models::{
         nzb::{
-            ModerateNzbReleaseRequest, NzbReleaseDetail, NzbReleaseStatus, NzbReleaseSummary,
-            NzbSearchResponse, UpsertNzbIntegrationRequest,
+            ModerateNzbReleaseRequest, NzbAnimeWatchlistRow, NzbPushTargetRow, NzbReleaseDetail,
+            NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse, UpsertAnimeWatchlistRequest,
+            UpsertNzbIntegrationRequest,
         },
         user::{APIKeyScope, CreatedAPIKey, UserCreatedAPIKey, UserPermission},
     },
@@ -74,7 +75,14 @@ where
     let mut form = multipart::Form::default();
     form.add_reader_file("nzb_file", Cursor::new(bytes), filename);
     form.add_text("category_id", category_id);
-    form.add_text("tmdb_id", "209867");
+    form.add_text("tmdb_id", "tv/209867");
+    if filename == "frieren_12.nzb" {
+        form.add_reader_file(
+            "nfo_file",
+            Cursor::new(b"Audio\nLanguage : Portuguese (Brazil)\n".to_vec()),
+            "frieren_12.nfo",
+        );
+    }
     let req = test::TestRequest::post()
         .uri("/api/nzb")
         .insert_header(auth_header(token))
@@ -108,7 +116,19 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     assert_eq!(created.newznab_category_id, 5070);
     assert_eq!(created.file_count, 1);
     assert_eq!(created.segment_count, 2);
+    assert_eq!(created.tmdb_id.as_deref(), Some("209867"));
+    assert!(created.languages.iter().any(|l| l == "pt-BR"));
     assert!(!created.is_semantic_duplicate);
+
+    // Bonus points NzbUploadReward awarded on approved upload
+    let bp_logs: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::BIGINT FROM bonus_points_logs WHERE action = 'nzb_upload_reward' AND item_id = $1",
+    )
+    .bind(created.id)
+    .fetch_one(&raw_pool)
+    .await
+    .unwrap();
+    assert_eq!(bp_logs, 1);
 
     // 2. Duplicate binary NZB -> 409 Conflict
     let dup_res = upload_nzb_request(
@@ -211,6 +231,8 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
         .set_json(UserCreatedAPIKey {
             name: "sulmar_newznab".into(),
             scopes: vec![APIKeyScope::Nzb],
+            daily_download_limit: None,
+            daily_search_limit: None,
         })
         .to_request();
     let api_key: CreatedAPIKey =
@@ -298,6 +320,8 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
         .set_json(UserCreatedAPIKey {
             name: "no_dl_newznab".into(),
             scopes: vec![APIKeyScope::Nzb],
+            daily_download_limit: None,
+            daily_search_limit: None,
         })
         .to_request();
     let regular_api_key: CreatedAPIKey =
@@ -330,8 +354,159 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     let get_res = test::call_service(&service, get_req).await;
     assert_eq!(get_res.status(), StatusCode::OK);
 
+    // Newznab t=details & t=getnfo
+    let details_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=details&id={}&apikey={}",
+            created.id, api_key.value
+        ))
+        .to_request();
+    let details_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, details_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(details_xml.contains("Frieren"));
+    assert!(details_xml.contains("Portuguese (Brazil)"));
+    assert!(details_xml.contains(r#"name="password" value="0""#));
+
+    let nfo_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=getnfo&id={}&apikey={}",
+            created.id, api_key.value
+        ))
+        .to_request();
+    let nfo_res = test::call_service(&service, nfo_req).await;
+    assert_eq!(nfo_res.status(), StatusCode::OK);
+    let nfo_text =
+        String::from_utf8(to_bytes(nfo_res.into_body()).await.unwrap().to_vec()).unwrap();
+    assert!(nfo_text.contains("Portuguese (Brazil)"));
+
+    // Daily quota enforcement (daily_search_limit = 1) + rotation
+    let quota_key_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/users/api-keys")
+        .set_json(UserCreatedAPIKey {
+            name: "quota_key".into(),
+            scopes: vec![APIKeyScope::Nzb],
+            daily_download_limit: Some(1),
+            daily_search_limit: Some(1),
+        })
+        .to_request();
+    let quota_key: CreatedAPIKey =
+        call_and_read_body_json_with_status(&service, quota_key_req, StatusCode::CREATED).await;
+    let q1_req = test::TestRequest::get()
+        .uri(&format!("/api/newznab?t=search&apikey={}", quota_key.value))
+        .to_request();
+    let q1_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, q1_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(q1_xml.contains("<rss"));
+    let q2_req = test::TestRequest::get()
+        .uri(&format!("/api/newznab?t=search&apikey={}", quota_key.value))
+        .to_request();
+    let q2_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, q2_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(q2_xml.contains(r#"code="500""#));
+
+    let rotate_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!(
+            "/api/users/api-keys/{}/rotate",
+            api_key.api_key.id
+        ))
+        .to_request();
+    let rotated: CreatedAPIKey = call_and_read_body_json(&service, rotate_req).await;
+    assert_ne!(rotated.value, api_key.value);
+    let old_key_req = test::TestRequest::get()
+        .uri(&format!("/api/newznab?t=search&apikey={}", api_key.value))
+        .to_request();
+    let old_key_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, old_key_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(old_key_xml.contains(r#"code="100""#));
+    let new_key_req = test::TestRequest::get()
+        .uri(&format!("/api/newznab?t=search&apikey={}", rotated.value))
+        .to_request();
+    let new_key_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, new_key_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(new_key_xml.contains("<rss"));
+
+    // Anime watchlist CRUD matching indexed release
+    let wl_add_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/watchlist")
+        .set_json(UpsertAnimeWatchlistRequest {
+            title: "Frieren".into(),
+            anilist_id: Some("154587".into()),
+            status: "watching".into(),
+            watched_episodes: 11,
+            total_episodes: Some(28),
+            notify_new_releases: true,
+        })
+        .to_request();
+    let wl_row: NzbAnimeWatchlistRow = call_and_read_body_json(&service, wl_add_req).await;
+    assert!(wl_row.matched_releases >= 1);
+    let wl_del_req = test::TestRequest::delete()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/anime/watchlist/{}", wl_row.id))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, wl_del_req).await.status(),
+        StatusCode::NO_CONTENT
+    );
+
+    // Push targets endpoint accessible to downloaders without exposing base_url/secrets
+    let nzbget_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/integrations")
+        .set_json(UpsertNzbIntegrationRequest {
+            slug: "nzbget-main".into(),
+            display_name: "NZBGet Test".into(),
+            kind: "nzbget".into(),
+            base_url: "http://192.168.1.50:6789".into(),
+            enabled: true,
+            allow_private_lan: true,
+            timeout_seconds: 10,
+            max_retries: 1,
+            secret_env_key: Some("ARCADIA_NZB_INTEGRATION_NZBGET".into()),
+            options: serde_json::json!({}),
+        })
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, nzbget_req).await.status(),
+        StatusCode::OK
+    );
+    let push_targets_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/push-targets")
+        .to_request();
+    let push_targets: Vec<NzbPushTargetRow> =
+        call_and_read_body_json(&service, push_targets_req).await;
+    assert!(push_targets.iter().any(|t| t.kind == "nzbget"));
+
     let unknown_fn_req = test::TestRequest::get()
-        .uri(&format!("/api/newznab?t=bogus&apikey={}", api_key.value))
+        .uri(&format!("/api/newznab?t=bogus&apikey={}", rotated.value))
         .to_request();
     let unknown_fn_xml = String::from_utf8(
         to_bytes(
@@ -349,7 +524,7 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     let missing_item_req = test::TestRequest::get()
         .uri(&format!(
             "/api/newznab?t=get&id=999999&apikey={}",
-            api_key.value
+            rotated.value
         ))
         .to_request();
     let missing_item_xml = String::from_utf8(

@@ -5,12 +5,14 @@ on:
   push:
     branches:
       - main
+      - feature/usenet-nzb
     paths-ignore:
       - "**.md"
       - "docs/**"
   pull_request:
     branches:
       - main
+      - feature/usenet-nzb
     paths-ignore:
       - "**.md"
       - "docs/**"

@@ -13,10 +13,12 @@ pub use newznab_xml::{
     ERR_ACCOUNT_SUSPENDED, ERR_INCORRECT_CREDENTIALS, ERR_INCORRECT_PARAMETER,
     ERR_INSUFFICIENT_PRIVILEGES, ERR_MISSING_PARAMETER, ERR_NO_SUCH_FUNCTION, ERR_NO_SUCH_ITEM,
     ERR_REQUEST_LIMIT_REACHED, NewznabItem, build_caps_xml, build_error_xml, build_rss_xml,
-    category_name, xml_escape,
+    category_name, newznab_language_label, xml_escape,
 };
 pub use parser::{compress_nzb_gzip, decompress_nzb_if_gzip, parse_nzb, parse_nzb_xml};
-pub use release_name::{ParsedReleaseName, SpecialKind, parse_release_name};
+pub use release_name::{
+    ParsedReleaseName, SpecialKind, nfo_indicates_ptbr_audio, parse_release_name,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum NzbError {

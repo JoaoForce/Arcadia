@@ -28,6 +28,7 @@ pub mod lock_user_class;
 pub mod remove_user_warnings;
 pub mod reset_irc_password;
 pub mod reset_passkey;
+pub mod rotate_api_key;
 pub mod search_bonus_points_logs;
 pub mod set_user_custom_title;
 pub mod set_user_registration_ip_check;
@@ -68,6 +69,7 @@ pub fn config(cfg: &mut ServiceConfig) {
             .route(post().to(self::create_api_key::exec)),
     );
     cfg.service(resource("/api-keys/{id}").route(delete().to(self::delete_api_key::exec)));
+    cfg.service(resource("/api-keys/{id}/rotate").route(post().to(self::rotate_api_key::exec)));
     cfg.service(
         resource("/irc")
             .route(post().to(self::create_irc_account::exec))

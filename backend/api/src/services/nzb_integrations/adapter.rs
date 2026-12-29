@@ -5,6 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use base64::Engine as _;
 use parking_lot::Mutex;
 use reqwest::redirect::Policy;
 use serde::Serialize;
@@ -82,7 +83,7 @@ pub fn is_valid_secret_env_key(key: &str) -> bool {
 pub fn is_supported_integration_kind(kind: &str) -> bool {
     matches!(
         kind,
-        "sabnzbd" | "infinidysk" | "ether" | "aiostreams" | "nuvio" | "webhook"
+        "sabnzbd" | "nzbget" | "infinidysk" | "ether" | "aiostreams" | "nuvio" | "webhook"
     )
 }
 
@@ -103,6 +104,22 @@ pub struct PushNzbTarget<'a> {
     pub timeout_seconds: u64,
     pub secret_env_key: Option<&'a str>,
     pub filename: &'a str,
+}
+
+pub struct WebhookTarget<'a> {
+    pub integration_id: i64,
+    pub base_url: &'a str,
+    pub allow_private_lan: bool,
+    pub timeout_seconds: u64,
+    pub secret_env_key: Option<&'a str>,
+}
+
+fn read_integration_secret(secret_env_key: Option<&str>) -> Option<String> {
+    secret_env_key
+        .filter(|k| is_valid_secret_env_key(k))
+        .and_then(|k| std::env::var(k).ok())
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
 }
 
 pub fn build_ssrf_safe_client(
@@ -142,6 +159,8 @@ pub async fn check_integration_health(
             Ok(res) => res,
             Err(reason) => {
                 breaker.record_failure(target.integration_id);
+                arcadia_common::metrics::record_nzb_security_rejection("ssrf");
+                arcadia_common::metrics::record_nzb_integration_call(target.kind, "blocked_ssrf");
                 return IntegrationCheckResult {
                     status: "blocked_ssrf".to_owned(),
                     http_status: None,
@@ -156,11 +175,8 @@ pub async fn check_integration_health(
         let mut pairs = url.query_pairs_mut();
         pairs.append_pair("mode", "version");
         pairs.append_pair("output", "json");
-        if let Some(env_key) = target.secret_env_key.filter(|k| is_valid_secret_env_key(k))
-            && let Ok(secret) = std::env::var(env_key)
-            && !secret.trim().is_empty()
-        {
-            pairs.append_pair("apikey", secret.trim());
+        if let Some(secret) = read_integration_secret(target.secret_env_key) {
+            pairs.append_pair("apikey", &secret);
         }
     }
 
@@ -183,12 +199,31 @@ pub async fn check_integration_health(
     let mut last_status: Option<u16> = None;
 
     for attempt in 0..attempts {
-        match client.get(url.clone()).send().await {
+        let send_fut = if target.kind == "nzbget" {
+            let mut rpc_url = url.clone();
+            rpc_url.set_path("/jsonrpc");
+            let mut req = client.post(rpc_url).json(&serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "version",
+                "params": []
+            }));
+            if let Some(secret) = read_integration_secret(target.secret_env_key)
+                && let Some((user, pass)) = secret.split_once(':')
+            {
+                req = req.basic_auth(user, Some(pass));
+            }
+            req.send()
+        } else {
+            client.get(url.clone()).send()
+        };
+        match send_fut.await {
             Ok(resp) => {
                 let code = resp.status().as_u16();
                 last_status = Some(code);
                 if resp.status().is_success() {
                     breaker.record_success(target.integration_id);
+                    arcadia_common::metrics::record_nzb_integration_call(target.kind, "healthy");
                     return IntegrationCheckResult {
                         status: "healthy".to_owned(),
                         http_status: Some(code),
@@ -214,6 +249,7 @@ pub async fn check_integration_health(
     }
 
     breaker.record_failure(target.integration_id);
+    arcadia_common::metrics::record_nzb_integration_call(target.kind, "unhealthy");
     IntegrationCheckResult {
         status: "unhealthy".to_owned(),
         http_status: last_status,
@@ -235,12 +271,7 @@ pub async fn push_nzb_to_sabnzbd(
         .await
         .inspect_err(|_| breaker.record_failure(target.integration_id))?;
     url.set_path("/api");
-    let api_key = target
-        .secret_env_key
-        .filter(|k| is_valid_secret_env_key(k))
-        .and_then(|k| std::env::var(k).ok())
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
+    let api_key = read_integration_secret(target.secret_env_key);
 
     let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
     let client = build_ssrf_safe_client(target.timeout_seconds, pinned_ref)
@@ -270,9 +301,104 @@ pub async fn push_nzb_to_sabnzbd(
         return Err(format!("upstream returned HTTP {}", resp.status().as_u16()));
     }
     breaker.record_success(target.integration_id);
+    arcadia_common::metrics::record_nzb_integration_call("sabnzbd", "ok");
     resp.text()
         .await
         .map_err(|e| format!("failed to read response: {}", e.without_url()))
+}
+
+/// Sends an `.nzb` payload to an NZBGet instance via JSON-RPC `append` with DNS pinning.
+pub async fn push_nzb_to_nzbget(
+    target: &PushNzbTarget<'_>,
+    nzb_xml: Vec<u8>,
+    breaker: &CircuitBreakerRegistry,
+) -> Result<String, String> {
+    if breaker.is_open(target.integration_id) {
+        return Err("circuit breaker is open after consecutive failures".to_owned());
+    }
+    let (mut url, pinned) = validate_outbound_url(target.base_url, target.allow_private_lan)
+        .await
+        .inspect_err(|_| {
+            breaker.record_failure(target.integration_id);
+            arcadia_common::metrics::record_nzb_security_rejection("ssrf");
+        })?;
+    url.set_path("/jsonrpc");
+
+    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
+    let client = build_ssrf_safe_client(target.timeout_seconds, pinned_ref)
+        .map_err(|e| format!("client error: {e}"))?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&nzb_xml);
+    let mut req = client.post(url).json(&serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "append",
+        "params": [target.filename, b64, "", 0, false, false, "", 0, "SCORE"]
+    }));
+    if let Some(secret) = read_integration_secret(target.secret_env_key)
+        && let Some((user, pass)) = secret.split_once(':')
+    {
+        req = req.basic_auth(user, Some(pass));
+    }
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("request failed: {}", e.without_url()))
+        .inspect_err(|_| {
+            breaker.record_failure(target.integration_id);
+            arcadia_common::metrics::record_nzb_integration_call("nzbget", "error");
+        })?;
+    if !resp.status().is_success() {
+        breaker.record_failure(target.integration_id);
+        arcadia_common::metrics::record_nzb_integration_call("nzbget", "http_error");
+        return Err(format!("upstream returned HTTP {}", resp.status().as_u16()));
+    }
+    breaker.record_success(target.integration_id);
+    arcadia_common::metrics::record_nzb_integration_call("nzbget", "ok");
+    resp.text()
+        .await
+        .map_err(|e| format!("failed to read response: {}", e.without_url()))
+}
+
+/// Sends a generic JSON webhook event with SSRF protection, DNS pinning, and optional secret header.
+pub async fn send_webhook_event(
+    target: &WebhookTarget<'_>,
+    payload: &serde_json::Value,
+    breaker: &CircuitBreakerRegistry,
+) -> Result<u16, String> {
+    if breaker.is_open(target.integration_id) {
+        return Err("circuit breaker is open after consecutive failures".to_owned());
+    }
+    let (url, pinned) = validate_outbound_url(target.base_url, target.allow_private_lan)
+        .await
+        .inspect_err(|_| {
+            breaker.record_failure(target.integration_id);
+            arcadia_common::metrics::record_nzb_security_rejection("ssrf");
+        })?;
+    let pinned_ref = pinned.as_ref().map(|(h, a)| (h.as_str(), *a));
+    let client = build_ssrf_safe_client(target.timeout_seconds, pinned_ref)
+        .map_err(|e| format!("client error: {e}"))?;
+    let mut req = client.post(url).json(payload);
+    if let Some(secret) = read_integration_secret(target.secret_env_key) {
+        req = req.header("X-Arcadia-Webhook-Secret", secret);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("request failed: {}", e.without_url()))
+        .inspect_err(|_| {
+            breaker.record_failure(target.integration_id);
+            arcadia_common::metrics::record_nzb_integration_call("webhook", "error");
+        })?;
+    let code = resp.status().as_u16();
+    if !resp.status().is_success() {
+        breaker.record_failure(target.integration_id);
+        arcadia_common::metrics::record_nzb_integration_call("webhook", "http_error");
+        return Err(format!("webhook returned HTTP {code}"));
+    }
+    breaker.record_success(target.integration_id);
+    arcadia_common::metrics::record_nzb_integration_call("webhook", "ok");
+    Ok(code)
 }
 
 #[cfg(test)]
@@ -295,6 +421,7 @@ mod tests {
     #[test]
     fn rejects_excluded_integration_kinds() {
         assert!(is_supported_integration_kind("sabnzbd"));
+        assert!(is_supported_integration_kind("nzbget"));
         assert!(is_supported_integration_kind("infinidysk"));
         assert!(is_supported_integration_kind("ether"));
         assert!(is_supported_integration_kind("aiostreams"));

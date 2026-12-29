@@ -7,12 +7,14 @@ on:
   push:
     branches:
       - main
+      - feature/usenet-nzb
     paths:
       - "frontend/package-lock.json"
       - ".github/workflows/npm-audit.yml"
   pull_request:
     branches:
       - main
+      - feature/usenet-nzb
     paths:
       - "frontend/package-lock.json"
       - ".github/workflows/npm-audit.yml"

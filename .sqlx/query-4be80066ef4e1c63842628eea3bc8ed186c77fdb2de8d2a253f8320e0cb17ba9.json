@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COUNT(*)::BIGINT AS \"total!\"\n            FROM nzb_releases r\n            WHERE r.deleted_at IS NULL\n              AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)\n              AND ($2::TEXT IS NULL OR (\n                    r.search_vector @@ plainto_tsquery('simple', $2)\n                    OR r.release_name ILIKE $3\n                    OR COALESCE(r.clean_title, '') ILIKE $3\n              ))\n              AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))\n              AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)\n              AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))\n              AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))\n              AND ($9::BOOL IS NULL OR r.dual_audio = $9)\n              AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))\n              AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))\n              AND ($12::TEXT IS NULL OR r.tmdb_id = $12)\n              AND ($13::TEXT IS NULL OR r.tvdb_id = $13)\n              AND ($14::TEXT IS NULL OR r.anilist_id = $14)\n              AND ($15::TEXT IS NULL OR r.mal_id = $15)\n              AND ($16::SMALLINT IS NULL OR r.season = $16)\n              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))\n              AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))\n              AND ($19::INT IS NULL OR r.title_group_id = $19)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "nzb_release_status_enum",
+            "kind": {
+              "Enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "flagged_duplicate"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Int4Array",
+        "Int4Array",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int2",
+        "Int2",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4be80066ef4e1c63842628eea3bc8ed186c77fdb2de8d2a253f8320e0cb17ba9"
+}

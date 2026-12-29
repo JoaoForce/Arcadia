@@ -2,10 +2,11 @@ use crate::{
     connection_pool::ConnectionPool,
     models::{
         nzb::{
-            NewNzbRelease, NzbDownloadHistoryRow, NzbDownloadPayload, NzbImportJobRow,
-            NzbImportJobStatus, NzbIntegrationRow, NzbModerationEventRow, NzbReleaseAttributeRow,
-            NzbReleaseDetail, NzbReleaseFileRow, NzbReleaseStatus, NzbReleaseSummary,
-            NzbSearchResponse, NzbStatsResponse, SearchNzbQuery, UpdateNzbReleaseRequest,
+            NewNzbRelease, NzbAnimeWatchlistRow, NzbDownloadHistoryRow, NzbDownloadPayload,
+            NzbImportJobRow, NzbImportJobStatus, NzbIntegrationRow, NzbModerationEventRow,
+            NzbPushTargetRow, NzbReleaseAttributeRow, NzbReleaseDetail, NzbReleaseFileRow,
+            NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse, NzbStatsResponse,
+            SearchNzbQuery, UpdateNzbReleaseRequest, UpsertAnimeWatchlistRequest,
             UpsertNzbIntegrationRequest,
         },
         user::APIKeyScope,
@@ -136,7 +137,7 @@ impl ConnectionPool {
                 languages, subtitle_languages,
                 season, episode, episode_end, absolute_episode,
                 special_kind, is_batch, revision, proper_or_repack, parse_ambiguous,
-                imdb_id, tmdb_id, tvdb_id, anilist_id, mal_id, kitsu_id, meta
+                imdb_id, tmdb_id, tvdb_id, anilist_id, mal_id, kitsu_id, meta, nfo_content
             )
             VALUES (
                 $1, $2, $3, $4,
@@ -150,7 +151,7 @@ impl ConnectionPool {
                 $32, $33,
                 $34, $35, $36, $37,
                 $38, $39, $40, $41, $42,
-                $43, $44, $45, $46, $47, $48, $49
+                $43, $44, $45, $46, $47, $48, $49, $50
             )
             RETURNING id
             "#,
@@ -203,6 +204,7 @@ impl ConnectionPool {
             input.mal_id,
             input.kitsu_id,
             &input.meta,
+            input.nfo_content.as_deref(),
         )
         .fetch_one(&mut *tx)
         .await;
@@ -381,12 +383,14 @@ impl ConnectionPool {
             .await?
             .ok_or(Error::NzbNotFound)?;
 
-        let meta = sqlx::query_scalar!(
-            r#"SELECT meta FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL"#,
+        let row = sqlx::query!(
+            r#"SELECT meta, nfo_content FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL"#,
             id
         )
         .fetch_one(&mut *conn)
         .await?;
+        let meta = row.meta;
+        let nfo_content = row.nfo_content;
 
         let files = sqlx::query_as!(
             NzbReleaseFileRow,
@@ -438,10 +442,32 @@ impl ConnectionPool {
         Ok(NzbReleaseDetail {
             release,
             meta,
+            nfo_content,
             files,
             attributes,
             moderation_events,
         })
+    }
+
+    pub async fn get_nzb_summary_for_newznab(&self, id: i64) -> Result<Option<NzbReleaseSummary>> {
+        let mut conn = self.pool.acquire().await?;
+        let summary = self.fetch_nzb_summary_tx(&mut conn, id).await?;
+        Ok(summary.filter(|s| s.status == NzbReleaseStatus::Approved))
+    }
+
+    pub async fn get_nzb_nfo_for_newznab(&self, id: i64) -> Result<Option<String>> {
+        let nfo = sqlx::query_scalar!(
+            r#"
+            SELECT nfo_content
+            FROM nzb_releases
+            WHERE id = $1 AND deleted_at IS NULL AND status = 'approved'
+            "#,
+            id
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten();
+        Ok(nfo)
     }
 
     /// Searches active NZB releases using PostgreSQL FTS + `pg_trgm` substring similarity.
@@ -507,7 +533,7 @@ impl ConnectionPool {
               AND ($14::TEXT IS NULL OR r.anilist_id = $14)
               AND ($15::TEXT IS NULL OR r.mal_id = $15)
               AND ($16::SMALLINT IS NULL OR r.season = $16)
-              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17)
+              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))
               AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))
               AND ($19::INT IS NULL OR r.title_group_id = $19)
             "#,
@@ -610,7 +636,7 @@ impl ConnectionPool {
               AND ($14::TEXT IS NULL OR r.anilist_id = $14)
               AND ($15::TEXT IS NULL OR r.mal_id = $15)
               AND ($16::SMALLINT IS NULL OR r.season = $16)
-              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17)
+              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))
               AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))
               AND ($19::INT IS NULL OR r.title_group_id = $19)
             ORDER BY r.created_at DESC, r.id DESC
@@ -758,7 +784,7 @@ impl ConnectionPool {
         actor_id: i32,
         new_status: NzbReleaseStatus,
         reason: Option<&str>,
-    ) -> Result<NzbReleaseSummary> {
+    ) -> Result<(NzbReleaseSummary, NzbReleaseStatus)> {
         let mut tx = self.pool.begin().await?;
         let previous = sqlx::query_scalar!(
             r#"
@@ -806,7 +832,7 @@ impl ConnectionPool {
             .await?
             .ok_or(Error::NzbNotFound)?;
         tx.commit().await?;
-        Ok(summary)
+        Ok((summary, previous))
     }
 
     pub async fn soft_delete_nzb_release(
@@ -1233,6 +1259,215 @@ impl ConnectionPool {
         )
         .execute(&self.pool)
         .await?;
+        Ok(())
+    }
+
+    /// Atomically checks and increments daily per-key Newznab search/download quotas.
+    /// Returns `Ok(true)` if allowed, `Ok(false)` if the configured daily limit is reached.
+    pub async fn check_and_increment_api_key_quota(
+        &self,
+        api_key_id: i64,
+        is_download: bool,
+    ) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        let limits = sqlx::query!(
+            r#"
+            SELECT daily_download_limit, daily_search_limit
+            FROM api_keys
+            WHERE id = $1
+            "#,
+            api_key_id
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(limits) = limits else {
+            return Ok(false);
+        };
+        let limit = if is_download {
+            limits.daily_download_limit
+        } else {
+            limits.daily_search_limit
+        };
+        let Some(max_daily) = limit else {
+            return Ok(true);
+        };
+
+        let affected = if is_download {
+            sqlx::query!(
+                r#"
+                INSERT INTO nzb_api_key_usage (api_key_id, usage_date, download_count)
+                VALUES ($1, CURRENT_DATE, 1)
+                ON CONFLICT (api_key_id, usage_date) DO UPDATE
+                SET download_count = nzb_api_key_usage.download_count + 1
+                WHERE nzb_api_key_usage.download_count < $2
+                "#,
+                api_key_id,
+                max_daily
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+        } else {
+            sqlx::query!(
+                r#"
+                INSERT INTO nzb_api_key_usage (api_key_id, usage_date, search_count)
+                VALUES ($1, CURRENT_DATE, 1)
+                ON CONFLICT (api_key_id, usage_date) DO UPDATE
+                SET search_count = nzb_api_key_usage.search_count + 1
+                WHERE nzb_api_key_usage.search_count < $2
+                "#,
+                api_key_id,
+                max_daily
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+        };
+
+        tx.commit().await?;
+        Ok(affected > 0)
+    }
+
+    pub async fn list_enabled_webhooks(&self) -> Result<Vec<NzbIntegrationRow>> {
+        let rows = sqlx::query_as!(
+            NzbIntegrationRow,
+            r#"
+            SELECT id, slug, display_name, kind, base_url, enabled, allow_private_lan,
+                   timeout_seconds, max_retries, secret_env_key,
+                   options AS "options: sqlx::types::Json<Value>",
+                   last_health_status, last_health_error, last_health_checked_at,
+                   created_at, updated_at
+            FROM nzb_integrations
+            WHERE enabled = TRUE AND kind = 'webhook'
+            ORDER BY id ASC
+            "#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn list_enabled_push_targets(&self) -> Result<Vec<NzbPushTargetRow>> {
+        let rows = sqlx::query_as!(
+            NzbPushTargetRow,
+            r#"
+            SELECT id, slug, display_name, kind
+            FROM nzb_integrations
+            WHERE enabled = TRUE AND kind IN ('sabnzbd', 'infinidysk', 'nzbget')
+            ORDER BY display_name ASC, id ASC
+            "#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn list_anime_watchlist(&self, user_id: i32) -> Result<Vec<NzbAnimeWatchlistRow>> {
+        let rows = sqlx::query_as!(
+            NzbAnimeWatchlistRow,
+            r#"
+            SELECT
+                w.id,
+                w.user_id,
+                w.anilist_id,
+                w.title,
+                w.status,
+                w.watched_episodes,
+                w.total_episodes,
+                w.notify_new_releases,
+                (
+                    SELECT COUNT(*)::BIGINT
+                    FROM nzb_releases r
+                    WHERE r.deleted_at IS NULL
+                      AND r.status = 'approved'
+                      AND r.newznab_category_id = 5070
+                      AND (
+                          (w.anilist_id IS NOT NULL AND w.anilist_id <> '' AND r.anilist_id = w.anilist_id)
+                          OR r.release_name ILIKE '%' || w.title || '%'
+                          OR COALESCE(r.clean_title, '') ILIKE '%' || w.title || '%'
+                      )
+                ) AS "matched_releases!",
+                w.created_at,
+                w.updated_at
+            FROM nzb_anime_watchlist w
+            WHERE w.user_id = $1
+            ORDER BY w.updated_at DESC, w.id DESC
+            "#,
+            user_id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn upsert_anime_watchlist(
+        &self,
+        user_id: i32,
+        req: &UpsertAnimeWatchlistRequest,
+    ) -> Result<NzbAnimeWatchlistRow> {
+        let title = req.title.trim();
+        if title.is_empty() || title.chars().count() > 255 {
+            return Err(Error::NzbInvalid(
+                "watchlist title must be between 1 and 255 characters".to_owned(),
+            ));
+        }
+        let status = req.status.trim().to_ascii_lowercase();
+        if !matches!(
+            status.as_str(),
+            "watching" | "completed" | "plan_to_watch" | "paused" | "dropped"
+        ) {
+            return Err(Error::NzbInvalid("invalid watchlist status".to_owned()));
+        }
+        let anilist_id = req
+            .anilist_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let id = sqlx::query_scalar!(
+            r#"
+            INSERT INTO nzb_anime_watchlist (
+                user_id, anilist_id, title, status, watched_episodes, total_episodes, notify_new_releases
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (user_id, title) DO UPDATE SET
+                anilist_id = EXCLUDED.anilist_id,
+                status = EXCLUDED.status,
+                watched_episodes = EXCLUDED.watched_episodes,
+                total_episodes = EXCLUDED.total_episodes,
+                notify_new_releases = EXCLUDED.notify_new_releases,
+                updated_at = NOW()
+            RETURNING id
+            "#,
+            user_id,
+            anilist_id,
+            title,
+            status,
+            req.watched_episodes.max(0),
+            req.total_episodes.map(|v| v.max(0)),
+            req.notify_new_releases
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        self.list_anime_watchlist(user_id)
+            .await?
+            .into_iter()
+            .find(|r| r.id == id)
+            .ok_or(Error::NzbNotFound)
+    }
+
+    pub async fn delete_anime_watchlist(&self, id: i64, user_id: i32) -> Result<()> {
+        let affected = sqlx::query!(
+            r#"DELETE FROM nzb_anime_watchlist WHERE id = $1 AND user_id = $2"#,
+            id,
+            user_id
+        )
+        .execute(&self.pool)
+        .await?
+        .rows_affected();
+        if affected == 0 {
+            return Err(Error::NzbNotFound);
+        }
         Ok(())
     }
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, created_at, last_used_at, name, last_four,\n                   scopes as \"scopes: Vec<APIKeyScope>\"\n            FROM api_keys\n            WHERE user_id = $1\n            ORDER BY created_at DESC\n            ",
+  "query": "\n            INSERT INTO api_keys (name, value_hash, last_four, scopes, user_id, daily_download_limit, daily_search_limit)\n            SELECT $1::VARCHAR, $2::BYTEA, $3::VARCHAR, $4::api_key_scope_enum[], $5::INT, $7::INT, $8::INT\n            WHERE (SELECT COUNT(*) FROM api_keys WHERE user_id = $5) < $6\n            RETURNING id, created_at, last_used_at, name, last_four,\n                      scopes as \"scopes: Vec<APIKeyScope>\",\n                      daily_download_limit, daily_search_limit\n            ",
   "describe": {
     "columns": [
       {
@@ -89,10 +89,60 @@
             "name": "scopes"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "daily_download_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "daily_download_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "daily_search_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "daily_search_limit"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Varchar",
+        "Bytea",
+        "Varchar",
+        {
+          "Custom": {
+            "name": "api_key_scope_enum[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "api_key_scope_enum",
+                  "kind": {
+                    "Enum": [
+                      "user",
+                      "torrents",
+                      "requests",
+                      "forum",
+                      "wiki",
+                      "nzb"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Int4",
+        "Int8",
+        "Int4",
         "Int4"
       ]
     },
@@ -102,8 +152,10 @@
       true,
       false,
       false,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "979b0c6f377621d2848631f822ce160c23f30c0d6e1d66b55558bab173786a51"
+  "hash": "af4fce9ca89f7ca2abd10668c59bea8aba375f005a44cefa616efeb4762a9f41"
 }
