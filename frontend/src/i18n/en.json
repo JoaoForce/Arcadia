@@ -1073,7 +1073,8 @@
       "torrents": "Torrents",
       "requests": "Requests",
       "forum": "Forum",
-      "wiki": "Wiki"
+      "wiki": "Wiki",
+      "nzb": "NZB"
     },
     "privacy": "Privacy",
     "paranoia_explanation": "Choose what other users can see about you.",
@@ -1305,7 +1306,11 @@
     "view_foreign_user_staff_notes": "See the staff notes written by other users",
     "view_registration_ips": "See, check and update where the registration IP of users comes from",
     "manage_advent_calendars": "Create, edit and delete advent calendars",
-    "manage_unfilled_requests": "Unfill any torrent request, and see the history of unfilled requests"
+    "manage_unfilled_requests": "Unfill any torrent request, and see the history of unfilled requests",
+    "upload_nzb": "Upload NZB releases",
+    "download_nzb": "Download NZB releases",
+    "moderate_nzb": "Moderate NZB releases",
+    "manage_nzb_integrations": "Manage NZB integrations"
   },
   "user_registration_ip": {
     "registration_ip": "Registration IP",

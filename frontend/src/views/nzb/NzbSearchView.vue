@@ -125,7 +125,7 @@
       </Column>
       <Column header="" style="width: 80px">
         <template #body="{ data }">
-          <Button icon="pi pi-download" size="small" rounded :aria-label="t('nzb.download')" @click="downloadNzbFile(data.id, data.release_name)" />
+          <Button icon="pi pi-download" size="small" rounded :aria-label="t('nzb.download')" @click="handleDownload(data.id, data.release_name)" />
         </template>
       </Column>
     </DataTable>
@@ -185,6 +185,13 @@ function runSearch(offset = 0) {
     .finally(() => {
       loading.value = false
     })
+}
+
+function handleDownload(id: number, releaseName: string) {
+  errorMsg.value = ''
+  downloadNzbFile(id, releaseName).catch((err) => {
+    errorMsg.value = err instanceof Error ? err.message : t('general.error')
+  })
 }
 
 function clearFilters() {

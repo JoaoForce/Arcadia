@@ -29,7 +29,7 @@
         </div>
         <div class="col-12 md:col-4">
           <label for="int-secret" class="block text-sm mb-1">Secret Env Var</label>
-          <InputText id="int-secret" v-model="form.secret_env_key" placeholder="INFINIDYSK_API_KEY" class="w-full" />
+          <InputText id="int-secret" v-model="form.secret_env_key" placeholder="ARCADIA_NZB_INTEGRATION_INFINIDYSK_KEY" class="w-full" />
         </div>
         <div class="col-6 md:col-2 flex align-items-center gap-2 pt-4">
           <Checkbox v-model="form.enabled" input-id="int-enabled" binary />
@@ -151,7 +151,12 @@ function runHealth(id: number) {
 }
 
 function remove(id: number) {
-  deleteNzbIntegration(id).then(() => load())
+  errorMsg.value = ''
+  deleteNzbIntegration(id)
+    .then(() => load())
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
 }
 
 onMounted(load)

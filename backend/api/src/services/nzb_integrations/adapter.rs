@@ -61,6 +61,23 @@ impl CircuitBreakerRegistry {
     }
 }
 
+/// Prefix required for environment variable names referenced by `nzb_integrations.secret_env_key`.
+/// Prevents reading arbitrary process secrets such as `ARCADIA_DATABASE__PASSWORD` or `JWT_SECRET`.
+pub const INTEGRATION_SECRET_ENV_PREFIX: &str = "ARCADIA_NZB_INTEGRATION_";
+
+/// Validates that a configured `secret_env_key` is strictly under [`INTEGRATION_SECRET_ENV_PREFIX`]
+/// and contains only ASCII uppercase letters, digits, and underscores.
+pub fn is_valid_secret_env_key(key: &str) -> bool {
+    let Some(suffix) = key.strip_prefix(INTEGRATION_SECRET_ENV_PREFIX) else {
+        return false;
+    };
+    !suffix.is_empty()
+        && key.len() <= 128
+        && suffix
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+}
+
 /// Supported integration kinds (hard-excludes Telegram, Discord, and n8n).
 pub fn is_supported_integration_kind(kind: &str) -> bool {
     matches!(
@@ -139,7 +156,7 @@ pub async fn check_integration_health(
         let mut pairs = url.query_pairs_mut();
         pairs.append_pair("mode", "version");
         pairs.append_pair("output", "json");
-        if let Some(env_key) = target.secret_env_key
+        if let Some(env_key) = target.secret_env_key.filter(|k| is_valid_secret_env_key(k))
             && let Ok(secret) = std::env::var(env_key)
             && !secret.trim().is_empty()
         {
@@ -220,6 +237,7 @@ pub async fn push_nzb_to_sabnzbd(
     url.set_path("/api");
     let api_key = target
         .secret_env_key
+        .filter(|k| is_valid_secret_env_key(k))
         .and_then(|k| std::env::var(k).ok())
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
@@ -285,5 +303,18 @@ mod tests {
         assert!(!is_supported_integration_kind("telegram"));
         assert!(!is_supported_integration_kind("discord"));
         assert!(!is_supported_integration_kind("n8n"));
+    }
+
+    #[test]
+    fn validates_integration_secret_env_key_prefix() {
+        assert!(is_valid_secret_env_key(
+            "ARCADIA_NZB_INTEGRATION_INFINIDYSK"
+        ));
+        assert!(is_valid_secret_env_key("ARCADIA_NZB_INTEGRATION_SAB_1"));
+        assert!(!is_valid_secret_env_key("ARCADIA_NZB_INTEGRATION_"));
+        assert!(!is_valid_secret_env_key("ARCADIA_DATABASE__PASSWORD"));
+        assert!(!is_valid_secret_env_key("ARCADIA_API__JWT_SECRET"));
+        assert!(!is_valid_secret_env_key("ARCADIA_NZB_INTEGRATION_lower"));
+        assert!(!is_valid_secret_env_key("ARCADIA_NZB_INTEGRATION_BAD-KEY"));
     }
 }

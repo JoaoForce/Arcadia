@@ -10,6 +10,8 @@
       </RouterLink>
     </div>
 
+    <Message v-if="errorMsg" severity="error" class="mb-3">{{ errorMsg }}</Message>
+
     <Tabs value="uploads">
       <TabList>
         <Tab value="uploads">{{ t('nzb.uploads_tab') }}</Tab>
@@ -59,13 +61,14 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Column, DataTable, Tab, TabList, TabPanel, TabPanels, Tabs } from 'primevue'
+import { Button, Column, DataTable, Message, Tab, TabList, TabPanel, TabPanels, Tabs } from 'primevue'
 import ContentContainer from '@/components/ContentContainer.vue'
 import { bytesToReadable } from '@/services/helpers'
 import { categoryLabel, getNzbDownloadHistory, getNzbUploadHistory, type NzbDownloadHistoryRow, type NzbReleaseSummary } from '@/services/api/nzbService'
 
 const { t } = useI18n()
 const loading = ref(true)
+const errorMsg = ref('')
 const uploads = ref<NzbReleaseSummary[]>([])
 const downloads = ref<NzbDownloadHistoryRow[]>([])
 
@@ -74,6 +77,9 @@ onMounted(() => {
     .then(([u, d]) => {
       uploads.value = u
       downloads.value = d
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
     })
     .finally(() => {
       loading.value = false

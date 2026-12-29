@@ -103,10 +103,19 @@ struct SegmentBuilder {
 /// - Uses checked integer arithmetic when summing segment byte sizes.
 pub fn parse_nzb(raw: &[u8], limits: &NzbLimits) -> Result<ParsedNzb, NzbError> {
     let (xml_bytes, was_gzip) = decompress_nzb_if_gzip(raw, limits)?;
-    let xml =
-        std::str::from_utf8(&xml_bytes).map_err(|err| NzbError::InvalidUtf8(err.to_string()))?;
+    parse_nzb_xml(&xml_bytes, was_gzip, limits)
+}
 
-    let binary_sha256 = compute_binary_sha256(&xml_bytes);
+/// Parses already-decompressed NZB XML bytes so callers can avoid double gzip decompression.
+pub fn parse_nzb_xml(
+    xml_bytes: &[u8],
+    was_gzip: bool,
+    limits: &NzbLimits,
+) -> Result<ParsedNzb, NzbError> {
+    let xml =
+        std::str::from_utf8(xml_bytes).map_err(|err| NzbError::InvalidUtf8(err.to_string()))?;
+
+    let binary_sha256 = compute_binary_sha256(xml_bytes);
 
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(false);

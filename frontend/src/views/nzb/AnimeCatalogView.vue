@@ -7,6 +7,8 @@
       </RouterLink>
     </div>
 
+    <Message v-if="errorMsg" severity="error" class="mb-3">{{ errorMsg }}</Message>
+
     <Tabs value="catalog">
       <TabList>
         <Tab value="catalog">{{ t('nzb.anime_catalog_tab') }}</Tab>
@@ -45,7 +47,7 @@
             </Column>
             <Column header="" style="width: 80px">
               <template #body="{ data }">
-                <Button icon="pi pi-download" size="small" rounded :aria-label="t('nzb.download')" @click="downloadNzbFile(data.id, data.release_name)" />
+                <Button icon="pi pi-download" size="small" rounded :aria-label="t('nzb.download')" @click="handleDownload(data.id, data.release_name)" />
               </template>
             </Column>
           </DataTable>
@@ -76,13 +78,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Column, DataTable, InputText, Select, Tab, TabList, TabPanel, TabPanels, Tabs, Tag } from 'primevue'
+import { Button, Column, DataTable, InputText, Message, Select, Tab, TabList, TabPanel, TabPanels, Tabs, Tag } from 'primevue'
 import ContentContainer from '@/components/ContentContainer.vue'
 import { bytesToReadable } from '@/services/helpers'
 import { downloadNzbFile, searchNzbReleases, type NzbReleaseSummary } from '@/services/api/nzbService'
 
 const { t } = useI18n()
 const loading = ref(false)
+const errorMsg = ref('')
 const query = ref('')
 const resolution = ref<string | undefined>(undefined)
 const items = ref<NzbReleaseSummary[]>([])
@@ -100,8 +103,16 @@ const calendarGroups = computed(() => {
     .map(([day, entries]) => ({ day, entries }))
 })
 
+function handleDownload(id: number, releaseName: string) {
+  errorMsg.value = ''
+  downloadNzbFile(id, releaseName).catch((err) => {
+    errorMsg.value = err instanceof Error ? err.message : t('general.error')
+  })
+}
+
 function loadAnime() {
   loading.value = true
+  errorMsg.value = ''
   searchNzbReleases({
     category_id: 5070,
     q: query.value.trim() || undefined,
@@ -111,6 +122,9 @@ function loadAnime() {
   })
     .then((res) => {
       items.value = res.items
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
     })
     .finally(() => {
       loading.value = false

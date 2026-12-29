@@ -20,11 +20,37 @@ fn hash_api_key(secret: &str) -> [u8; 32] {
     Sha256::digest(secret.as_bytes()).into()
 }
 
-fn expand_newznab_category_range(cat_id: i32) -> (i32, i32) {
-    if cat_id % 1000 == 0 {
-        (cat_id, cat_id.saturating_add(999))
+fn collect_category_filters(
+    category_id: Option<i32>,
+    categories: Option<&str>,
+) -> (Option<Vec<i32>>, Option<Vec<i32>>) {
+    let mut exact = Vec::new();
+    let mut parents = Vec::new();
+    let mut push_cat = |cat_id: i32| {
+        if cat_id <= 0 || exact.len() >= 32 {
+            return;
+        }
+        if cat_id % 1000 == 0 && !parents.contains(&cat_id) {
+            parents.push(cat_id);
+        }
+        if !exact.contains(&cat_id) {
+            exact.push(cat_id);
+        }
+    };
+    if let Some(cat_id) = category_id {
+        push_cat(cat_id);
+    }
+    if let Some(raw) = categories {
+        for part in raw.split(',') {
+            if let Ok(cat_id) = part.trim().parse::<i32>() {
+                push_cat(cat_id);
+            }
+        }
+    }
+    if exact.is_empty() {
+        (None, None)
     } else {
-        (cat_id, cat_id)
+        (Some(exact), Some(parents))
     }
 }
 
@@ -179,7 +205,30 @@ impl ConnectionPool {
             &input.meta,
         )
         .fetch_one(&mut *tx)
-        .await?;
+        .await;
+
+        let inserted_id = match inserted_id {
+            Ok(id) => id,
+            Err(sqlx::Error::Database(db_err))
+                if db_err.code().as_deref() == Some("23505")
+                    && db_err.constraint() == Some("nzb_releases_active_binary_sha256_idx") =>
+            {
+                drop(tx);
+                let existing_id = sqlx::query_scalar!(
+                    r#"
+                    SELECT id FROM nzb_releases
+                    WHERE binary_sha256 = $1 AND deleted_at IS NULL
+                    LIMIT 1
+                    "#,
+                    &input.binary_sha256[..]
+                )
+                .fetch_optional(&self.pool)
+                .await?
+                .unwrap_or(0);
+                return Err(Error::NzbDuplicateBinary(existing_id));
+            }
+            Err(err) => return Err(err.into()),
+        };
 
         for file in &input.files {
             sqlx::query!(
@@ -406,7 +455,8 @@ impl ConnectionPool {
         let offset = query.offset.unwrap_or(0).max(0);
         let q = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
         let like_pattern = q.map(|text| format!("%{text}%"));
-        let (cat_min, cat_max) = query.category_id.map(expand_newznab_category_range).unzip();
+        let (exact_cats, parent_cats) =
+            collect_category_filters(query.category_id, query.categories.as_deref());
         let group = query
             .group
             .as_deref()
@@ -445,7 +495,7 @@ impl ConnectionPool {
                     OR r.release_name ILIKE $3
                     OR COALESCE(r.clean_title, '') ILIKE $3
               ))
-              AND ($4::INT IS NULL OR (r.newznab_category_id BETWEEN $4 AND $5))
+              AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))
               AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)
               AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))
               AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))
@@ -464,8 +514,8 @@ impl ConnectionPool {
             status as Option<NzbReleaseStatus>,
             q,
             like_pattern,
-            cat_min,
-            cat_max,
+            exact_cats.as_deref(),
+            parent_cats.as_deref(),
             group,
             resolution,
             video_codec,
@@ -548,7 +598,7 @@ impl ConnectionPool {
                     OR r.release_name ILIKE $3
                     OR COALESCE(r.clean_title, '') ILIKE $3
               ))
-              AND ($4::INT IS NULL OR (r.newznab_category_id BETWEEN $4 AND $5))
+              AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))
               AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)
               AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))
               AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))
@@ -569,8 +619,8 @@ impl ConnectionPool {
             status as Option<NzbReleaseStatus>,
             q,
             like_pattern,
-            cat_min,
-            cat_max,
+            exact_cats.as_deref(),
+            parent_cats.as_deref(),
             group,
             resolution,
             video_codec,

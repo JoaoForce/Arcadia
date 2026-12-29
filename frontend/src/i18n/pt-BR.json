@@ -72,5 +72,16 @@
   "general": {
     "loading": "Carregando...",
     "error": "Ocorreu um erro"
+  },
+  "user_settings": {
+    "api_key_scope": {
+      "nzb": "NZB"
+    }
+  },
+  "user_permissions": {
+    "upload_nzb": "Publicar releases NZB",
+    "download_nzb": "Baixar releases NZB",
+    "moderate_nzb": "Moderar releases NZB",
+    "manage_nzb_integrations": "Gerenciar integrações NZB"
   }
 }

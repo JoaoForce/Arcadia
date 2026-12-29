@@ -196,6 +196,8 @@ pub struct NewNzbRelease {
 pub struct SearchNzbQuery {
     pub q: Option<String>,
     pub category_id: Option<i32>,
+    /// Optional comma-separated list of Newznab category IDs (e.g. `5040,5070`).
+    pub categories: Option<String>,
     pub group: Option<String>,
     pub resolution: Option<String>,
     pub video_codec: Option<String>,

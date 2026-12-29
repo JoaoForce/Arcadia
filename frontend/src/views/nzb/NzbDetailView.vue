@@ -16,7 +16,7 @@
           </div>
         </div>
         <div class="flex gap-2">
-          <Button :label="t('nzb.download')" icon="pi pi-download" @click="downloadNzbFile(detail.release.id, detail.release.release_name)" />
+          <Button :label="t('nzb.download')" icon="pi pi-download" @click="handleDownload" />
           <RouterLink to="/nzb">
             <Button :label="t('nav.nzb')" icon="pi pi-arrow-left" severity="secondary" />
           </RouterLink>
@@ -133,17 +133,35 @@ function load() {
     })
 }
 
+function handleDownload() {
+  if (!detail.value) return
+  errorMsg.value = ''
+  downloadNzbFile(detail.value.release.id, detail.value.release.release_name).catch((err) => {
+    errorMsg.value = err instanceof Error ? err.message : t('general.error')
+  })
+}
+
 function applyModeration(status: NzbReleaseStatus) {
   if (!detail.value) return
-  moderateNzbRelease(detail.value.release.id, status, modReason.value.trim() || undefined).then(() => {
-    modReason.value = ''
-    load()
-  })
+  errorMsg.value = ''
+  moderateNzbRelease(detail.value.release.id, status, modReason.value.trim() || undefined)
+    .then(() => {
+      modReason.value = ''
+      load()
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
 }
 
 function removeRelease() {
   if (!detail.value) return
-  deleteNzbRelease(detail.value.release.id).then(() => router.push('/nzb'))
+  errorMsg.value = ''
+  deleteNzbRelease(detail.value.release.id)
+    .then(() => router.push('/nzb'))
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
 }
 
 onMounted(load)

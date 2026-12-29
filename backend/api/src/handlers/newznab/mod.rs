@@ -11,7 +11,7 @@ use arcadia_common::nzb::{
 };
 use arcadia_storage::models::{
     nzb::{NzbReleaseStatus, SearchNzbQuery},
-    user::APIKeyScope,
+    user::{APIKeyScope, UserPermission},
 };
 use serde::Deserialize;
 
@@ -58,10 +58,6 @@ fn server_base_url(arc: &Arcadia) -> String {
         .as_str()
         .trim_end_matches('/')
         .to_owned()
-}
-
-fn parse_first_category(cat: Option<&str>) -> Option<i32> {
-    cat.and_then(|raw| raw.split(',').find_map(|c| c.trim().parse::<i32>().ok()))
 }
 
 /// Dispatches Newznab operations (`t=caps|search|tvsearch|movie|music|book|get`).
@@ -147,6 +143,18 @@ async fn handle_get(
         return newznab_error(ERR_INCORRECT_PARAMETER, "Missing or invalid 'id' parameter");
     };
 
+    let can_download = arc
+        .pool
+        .user_has_permission(user_id, &UserPermission::DownloadNzb)
+        .await
+        .unwrap_or(false);
+    if !can_download {
+        return newznab_error(
+            ERR_INSUFFICIENT_PRIVILEGES,
+            "Account lacks download_nzb permission",
+        );
+    }
+
     let Ok(payload) = arc
         .pool
         .get_nzb_release_for_download(id, user_id, Some(api_key_id), "newznab", true)
@@ -195,9 +203,20 @@ async fn handle_search(
         _ => None,
     };
 
+    let cat_param = query
+        .cat
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
     let search = SearchNzbQuery {
         q: query.q.clone(),
-        category_id: parse_first_category(query.cat.as_deref()).or(default_cat),
+        category_id: if cat_param.is_some() {
+            None
+        } else {
+            default_cat
+        },
+        categories: cat_param,
         group: query.group.clone(),
         imdb_id: query.imdbid.clone(),
         tmdb_id: query.tmdbid.clone(),

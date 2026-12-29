@@ -1,6 +1,6 @@
 use crate::common::{
     TestUser, auth_header, call_and_read_body_json, call_and_read_body_json_with_status,
-    create_test_app_and_login,
+    create_test_app_and_login, login_as,
 };
 use actix_http::Request;
 use actix_multipart_rfc7578::client::multipart;
@@ -44,7 +44,7 @@ const SAMPLE_NZB: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   </file>
 </nzb>"#;
 
-async fn grant_nzb_permissions_by_token(pool: &PgPool) {
+async fn grant_nzb_permissions_to_user(pool: &PgPool, username: &str) {
     sqlx::query!(
         r#"
         UPDATE users
@@ -52,7 +52,9 @@ async fn grant_nzb_permissions_by_token(pool: &PgPool) {
             permissions,
             ARRAY['upload_nzb', 'download_nzb', 'moderate_nzb', 'manage_nzb_integrations']::user_permissions_enum[]
         )
-        "#
+        WHERE username = $1
+        "#,
+        username
     )
     .execute(pool)
     .await
@@ -87,7 +89,8 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     let raw_pool = pool.clone();
     let pool = Arc::new(ConnectionPool::with_pg_pool(pool));
     let (service, user) = create_test_app_and_login(pool, TestUser::Standard).await;
-    grant_nzb_permissions_by_token(&raw_pool).await;
+    let regular_user = login_as(&service, TestUser::EditArtist).await;
+    grant_nzb_permissions_to_user(&raw_pool, "user_basic").await;
 
     // 1. Upload plain NZB -> 201 Created
     let res = upload_nzb_request(
@@ -230,6 +233,94 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     assert!(tv_xml.contains("Frieren"));
     assert!(tv_xml.contains(r#"name="category" value="5070""#));
 
+    // Multi-category Newznab query (5040,5070) must match anime release in 5070
+    let multicat_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=tvsearch&apikey={}&cat=5040,5070",
+            api_key.value
+        ))
+        .to_request();
+    let multicat_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, multicat_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(multicat_xml.contains("Frieren"));
+
+    // API key with APIKeyScope::Nzb can reach /api/nzb but NOT /api/nzb/integrations
+    let apikey_nzb_ok = test::TestRequest::get()
+        .uri("/api/nzb")
+        .insert_header(("api-key", api_key.value.as_str()))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, apikey_nzb_ok).await.status(),
+        StatusCode::OK
+    );
+    let apikey_int_get_forbidden = test::TestRequest::get()
+        .uri("/api/nzb/integrations")
+        .insert_header(("api-key", api_key.value.as_str()))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, apikey_int_get_forbidden)
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let apikey_int_post_forbidden = test::TestRequest::post()
+        .uri("/api/nzb/integrations")
+        .insert_header(("api-key", api_key.value.as_str()))
+        .set_json(UpsertNzbIntegrationRequest {
+            slug: "via-api-key".into(),
+            display_name: "Blocked".into(),
+            kind: "webhook".into(),
+            base_url: "https://example.invalid".into(),
+            enabled: false,
+            allow_private_lan: false,
+            timeout_seconds: 5,
+            max_retries: 0,
+            secret_env_key: None,
+            options: serde_json::json!({}),
+        })
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, apikey_int_post_forbidden)
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+
+    // Regular user without download_nzb gets Newznab code="102" on t=get
+    let regular_key_req = test::TestRequest::post()
+        .insert_header(auth_header(&regular_user.token))
+        .uri("/api/users/api-keys")
+        .set_json(UserCreatedAPIKey {
+            name: "no_dl_newznab".into(),
+            scopes: vec![APIKeyScope::Nzb],
+        })
+        .to_request();
+    let regular_api_key: CreatedAPIKey =
+        call_and_read_body_json_with_status(&service, regular_key_req, StatusCode::CREATED).await;
+    let denied_get_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=get&id={}&apikey={}",
+            created.id, regular_api_key.value
+        ))
+        .to_request();
+    let denied_get_xml = String::from_utf8(
+        to_bytes(
+            test::call_service(&service, denied_get_req)
+                .await
+                .into_body(),
+        )
+        .await
+        .unwrap()
+        .to_vec(),
+    )
+    .unwrap();
+    assert!(denied_get_xml.contains(r#"code="102""#));
+
     let get_req = test::TestRequest::get()
         .uri(&format!(
             "/api/newznab?t=get&id={}&apikey={}",
@@ -286,6 +377,92 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     let moderated: NzbReleaseSummary = call_and_read_body_json(&service, mod_req).await;
     assert_eq!(moderated.status, NzbReleaseStatus::FlaggedDuplicate);
 
+    // Non-moderator must NOT see non-approved releases in search, detail, or download
+    let non_mod_search_req = test::TestRequest::get()
+        .insert_header(auth_header(&regular_user.token))
+        .uri("/api/nzb?status=flagged_duplicate")
+        .to_request();
+    let non_mod_search: NzbSearchResponse =
+        call_and_read_body_json(&service, non_mod_search_req).await;
+    assert_eq!(non_mod_search.total, 1); // only approved semantic duplicate is visible
+
+    let non_mod_detail_req = test::TestRequest::get()
+        .insert_header(auth_header(&regular_user.token))
+        .uri(&format!("/api/nzb/{}", created.id))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, non_mod_detail_req)
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    // Grant download_nzb only (not moderate_nzb) and confirm non-approved download is 404
+    sqlx::query!(
+        "UPDATE users SET permissions = array_append(permissions, 'download_nzb'::user_permissions_enum) WHERE username = 'user_edit_art'"
+    )
+    .execute(&raw_pool)
+    .await
+    .unwrap();
+    let non_mod_dl_req = test::TestRequest::get()
+        .insert_header(auth_header(&regular_user.token))
+        .uri(&format!("/api/nzb/{}/download", created.id))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, non_mod_dl_req).await.status(),
+        StatusCode::NOT_FOUND
+    );
+
+    // Moderator can still view detail of flagged_duplicate release
+    let mod_detail_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}", created.id))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, mod_detail_req).await.status(),
+        StatusCode::OK
+    );
+
+    // Batch import with 0 files -> 400 Bad Request
+    let empty_batch = multipart::Form::default();
+    let empty_batch_req = test::TestRequest::post()
+        .uri("/api/nzb/import")
+        .insert_header(auth_header(&user.token))
+        .insert_header((header::CONTENT_TYPE, empty_batch.content_type()))
+        .set_payload(to_bytes(multipart::Body::from(empty_batch)).await.unwrap())
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, empty_batch_req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // Normal user checking their own import job writes 0 unauthorized_accesses rows
+    let job_id: i64 = sqlx::query_scalar!(
+        "INSERT INTO nzb_import_jobs (created_by_id, status, total_items) VALUES (101, 'completed', 1) RETURNING id"
+    )
+    .fetch_one(&raw_pool)
+    .await
+    .unwrap();
+    let unauth_before: i64 =
+        sqlx::query_scalar!("SELECT COUNT(*)::BIGINT AS \"cnt!\" FROM unauthorized_accesses")
+            .fetch_one(&raw_pool)
+            .await
+            .unwrap();
+    let own_job_req = test::TestRequest::get()
+        .insert_header(auth_header(&regular_user.token))
+        .uri(&format!("/api/nzb/import/{job_id}"))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, own_job_req).await.status(),
+        StatusCode::OK
+    );
+    let unauth_after: i64 =
+        sqlx::query_scalar!("SELECT COUNT(*)::BIGINT AS \"cnt!\" FROM unauthorized_accesses")
+            .fetch_one(&raw_pool)
+            .await
+            .unwrap();
+    assert_eq!(unauth_before, unauth_after);
+
     let del_req = test::TestRequest::delete()
         .insert_header(auth_header(&user.token))
         .uri(&format!("/api/nzb/{}", created.id))
@@ -335,6 +512,27 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
         .to_request();
     assert_eq!(
         test::call_service(&service, excluded_req).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    let bad_env_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/integrations")
+        .set_json(UpsertNzbIntegrationRequest {
+            slug: "bad-env".into(),
+            display_name: "BadEnv".into(),
+            kind: "webhook".into(),
+            base_url: "https://example.invalid".into(),
+            enabled: false,
+            allow_private_lan: false,
+            timeout_seconds: 5,
+            max_retries: 0,
+            secret_env_key: Some("ARCADIA_DATABASE__PASSWORD".into()),
+            options: serde_json::json!({}),
+        })
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, bad_env_req).await.status(),
         StatusCode::BAD_REQUEST
     );
 

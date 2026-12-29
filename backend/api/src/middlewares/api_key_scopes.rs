@@ -133,6 +133,7 @@ const PATH_PREFIXES_FORBIDDEN_FOR_EVERY_SCOPE: &[&str] = &[
     "/api/users/api-keys",
     "/api/auth/oauth-authorize",
     "/api/users/two-factor-authentication",
+    "/api/nzb/integrations",
 ];
 
 /// Individual endpoints that no API key can reach, whatever its scopes are. Unlike the
@@ -333,6 +334,30 @@ mod tests {
             "/api/users/me",
             EVERY_SCOPE
         ));
+    }
+
+    #[test]
+    fn nzb_integrations_are_never_reachable_with_an_api_key() {
+        assert_eq!(
+            api_key_access_of_endpoint(&Method::GET, "/api/nzb/integrations"),
+            APIKeyAccess::Forbidden
+        );
+        assert_eq!(
+            api_key_access_of_endpoint(&Method::POST, "/api/nzb/integrations"),
+            APIKeyAccess::Forbidden
+        );
+        assert_eq!(
+            api_key_access_of_endpoint(&Method::DELETE, "/api/nzb/integrations/1"),
+            APIKeyAccess::Forbidden
+        );
+        assert_eq!(
+            api_key_access_of_endpoint(&Method::POST, "/api/nzb/integrations/1/health"),
+            APIKeyAccess::Forbidden
+        );
+        assert_eq!(
+            api_key_access_of_endpoint(&Method::GET, "/api/nzb"),
+            APIKeyAccess::Scope(APIKeyScope::Nzb)
+        );
     }
 
     #[test]

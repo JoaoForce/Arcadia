@@ -7,6 +7,8 @@
       </RouterLink>
     </div>
 
+    <Message v-if="errorMsg" severity="error" class="mb-3">{{ errorMsg }}</Message>
+
     <Tabs value="single">
       <TabList>
         <Tab value="single">{{ t('nzb.upload') }}</Tab>
@@ -45,7 +47,6 @@
                 <InputText id="single-imdb" v-model="single.imdb_id" class="w-full" />
               </div>
             </div>
-            <Message v-if="errorMsg" severity="error">{{ errorMsg }}</Message>
             <Button type="submit" :label="t('nzb.upload')" icon="pi pi-upload" :loading="submitting" />
           </form>
         </TabPanel>

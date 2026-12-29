@@ -15,7 +15,7 @@ pub use newznab_xml::{
     ERR_REQUEST_LIMIT_REACHED, NewznabItem, build_caps_xml, build_error_xml, build_rss_xml,
     category_name, xml_escape,
 };
-pub use parser::{compress_nzb_gzip, decompress_nzb_if_gzip, parse_nzb};
+pub use parser::{compress_nzb_gzip, decompress_nzb_if_gzip, parse_nzb, parse_nzb_xml};
 pub use release_name::{ParsedReleaseName, SpecialKind, parse_release_name};
 
 #[derive(Debug, thiserror::Error)]

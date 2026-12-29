@@ -7,7 +7,7 @@ use actix_web::{
 use arcadia_common::{
     error::{Error, Result},
     nzb::{
-        CAT_OTHER, NzbLimits, compress_nzb_gzip, decompress_nzb_if_gzip, parse_nzb,
+        CAT_OTHER, NzbLimits, compress_nzb_gzip, decompress_nzb_if_gzip, parse_nzb_xml,
         parse_release_name, sanitize_download_filename,
     },
 };
@@ -28,8 +28,9 @@ use crate::{
     Arcadia,
     middlewares::auth_middleware::Authdata,
     services::nzb_integrations::{
-        HealthCheckTarget, IntegrationCheckResult, PushNzbTarget, check_integration_health,
-        is_supported_integration_kind, push_nzb_to_sabnzbd, validate_outbound_url,
+        HealthCheckTarget, INTEGRATION_SECRET_ENV_PREFIX, IntegrationCheckResult, PushNzbTarget,
+        check_integration_health, is_supported_integration_kind, is_valid_secret_env_key,
+        push_nzb_to_sabnzbd, validate_outbound_url,
     },
 };
 
@@ -141,22 +142,25 @@ struct UploadNzbOptions<'a> {
     anonymous: bool,
 }
 
+const MAX_BATCH_IMPORT_FILES: usize = 100;
+
+fn map_nzb_error(err: &arcadia_common::nzb::NzbError) -> Error {
+    if matches!(
+        err,
+        arcadia_common::nzb::NzbError::InputTooLarge { .. }
+            | arcadia_common::nzb::NzbError::UncompressedTooLarge { .. }
+    ) {
+        Error::NzbTooLarge(err.to_string())
+    } else {
+        Error::NzbInvalid(err.to_string())
+    }
+}
+
 fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions<'_>) -> Result<NewNzbRelease> {
     let limits = NzbLimits::default();
-    let parsed = parse_nzb(raw_bytes, &limits).map_err(|err| {
-        if matches!(
-            err,
-            arcadia_common::nzb::NzbError::InputTooLarge { .. }
-                | arcadia_common::nzb::NzbError::UncompressedTooLarge { .. }
-        ) {
-            Error::NzbTooLarge(err.to_string())
-        } else {
-            Error::NzbInvalid(err.to_string())
-        }
-    })?;
-
-    let (xml_bytes, _) =
-        decompress_nzb_if_gzip(raw_bytes, &limits).map_err(|e| Error::NzbInvalid(e.to_string()))?;
+    let (xml_bytes, was_gzip) =
+        decompress_nzb_if_gzip(raw_bytes, &limits).map_err(|err| map_nzb_error(&err))?;
+    let parsed = parse_nzb_xml(&xml_bytes, was_gzip, &limits).map_err(|err| map_nzb_error(&err))?;
     let nzb_payload_gz =
         compress_nzb_gzip(&xml_bytes).map_err(|e| Error::NzbInvalid(e.to_string()))?;
 
@@ -347,6 +351,12 @@ pub async fn batch_import_nzb(
         .require_permission(user.sub, &UserPermission::UploadNzb, req.path())
         .await?;
 
+    if form.nzb_files.is_empty() || form.nzb_files.len() > MAX_BATCH_IMPORT_FILES {
+        return Err(Error::NzbInvalid(format!(
+            "batch import accepts between 1 and {MAX_BATCH_IMPORT_FILES} NZB files"
+        )));
+    }
+
     let total = i32::try_from(form.nzb_files.len()).unwrap_or(i32::MAX);
     let job = arc.pool.create_nzb_import_job(user.sub, total).await?;
     let cat_id = form.category_id.as_ref().map(|t| t.0);
@@ -443,9 +453,8 @@ pub async fn get_import_job(
 ) -> Result<HttpResponse> {
     let is_mod = arc
         .pool
-        .require_permission(user.sub, &UserPermission::ModerateNzb, "/api/nzb/import")
-        .await
-        .is_ok();
+        .user_has_permission(user.sub, &UserPermission::ModerateNzb)
+        .await?;
     let job = arc
         .pool
         .get_nzb_import_job(path.into_inner(), user.sub, is_mod)
@@ -462,9 +471,24 @@ pub async fn get_import_job(
     security(("http" = ["Bearer"])),
     responses((status = 200, description = "Paginated NZB search results", body = NzbSearchResponse))
 )]
-pub async fn search_nzb(query: Query<SearchNzbQuery>, arc: Data<Arcadia>) -> Result<HttpResponse> {
+pub async fn search_nzb(
+    query: Query<SearchNzbQuery>,
+    arc: Data<Arcadia>,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    let is_mod = arc
+        .pool
+        .user_has_permission(user.sub, &UserPermission::ModerateNzb)
+        .await?;
+    let mut search_query = query.into_inner();
+    if !is_mod {
+        search_query.status = Some(NzbReleaseStatus::Approved);
+    }
     let max_limit = i64::from(arc.api.max_page_size.max(1));
-    let res = arc.pool.search_nzb_releases(&query, 25, max_limit).await?;
+    let res = arc
+        .pool
+        .search_nzb_releases(&search_query, 25, max_limit)
+        .await?;
     Ok(HttpResponse::Ok().json(res))
 }
 
@@ -476,8 +500,22 @@ pub async fn search_nzb(query: Query<SearchNzbQuery>, arc: Data<Arcadia>) -> Res
     security(("http" = ["Bearer"])),
     responses((status = 200, description = "NZB release details", body = NzbReleaseDetail))
 )]
-pub async fn get_detail(path: Path<i64>, arc: Data<Arcadia>) -> Result<HttpResponse> {
+pub async fn get_detail(
+    path: Path<i64>,
+    arc: Data<Arcadia>,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    let is_mod = arc
+        .pool
+        .user_has_permission(user.sub, &UserPermission::ModerateNzb)
+        .await?;
     let detail = arc.pool.get_nzb_release_detail(path.into_inner()).await?;
+    if detail.release.status != NzbReleaseStatus::Approved
+        && !is_mod
+        && detail.release.uploaded_by_id != user.sub
+    {
+        return Err(Error::NzbNotFound);
+    }
     Ok(HttpResponse::Ok().json(detail))
 }
 
@@ -498,10 +536,14 @@ pub async fn download_nzb(
     arc.pool
         .require_permission(user.sub, &UserPermission::DownloadNzb, req.path())
         .await?;
+    let is_mod = arc
+        .pool
+        .user_has_permission(user.sub, &UserPermission::ModerateNzb)
+        .await?;
 
     let payload = arc
         .pool
-        .get_nzb_release_for_download(path.into_inner(), user.sub, None, "web", false)
+        .get_nzb_release_for_download(path.into_inner(), user.sub, None, "web", !is_mod)
         .await?;
     let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
         .map_err(|e| Error::NzbInvalid(e.to_string()))?;
@@ -709,6 +751,17 @@ pub async fn upsert_integration(
             "unsupported integration kind '{kind}' (allowed: sabnzbd, infinidysk, ether, aiostreams, nuvio, webhook)"
         )));
     }
+    if let Some(key) = body
+        .secret_env_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        && !is_valid_secret_env_key(key)
+    {
+        return Err(Error::NzbInvalid(format!(
+            "secret_env_key must start with {INTEGRATION_SECRET_ENV_PREFIX} and contain only A-Z, 0-9, _"
+        )));
+    }
     validate_outbound_url(&body.base_url, body.allow_private_lan)
         .await
         .map_err(Error::SsrfBlocked)?;
@@ -817,9 +870,13 @@ pub async fn push_release_to_integration(
         ));
     }
 
+    let is_mod = arc
+        .pool
+        .user_has_permission(user.sub, &UserPermission::ModerateNzb)
+        .await?;
     let payload = arc
         .pool
-        .get_nzb_release_for_download(path.into_inner(), user.sub, None, &cfg.kind, false)
+        .get_nzb_release_for_download(path.into_inner(), user.sub, None, &cfg.kind, !is_mod)
         .await?;
     let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
         .map_err(|e| Error::NzbInvalid(e.to_string()))?;
