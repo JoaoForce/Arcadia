@@ -83,7 +83,7 @@ const amountRow = (stat: DisplayableUserStats, amount: number | null | undefined
   shouldStatBeDisplayed(stat) && amount != null ? { label: userStatLabel(stat), text: format(amount) } : null
 
 const dateRow = (stat: DisplayableUserStats, date: string | null | undefined) =>
-  shouldStatBeDisplayed(stat) && date != null ? { label: userStatLabel(stat), text: timeAgo(date), tooltip: formatDate(date) } : null
+  shouldStatBeDisplayed(stat) && date != null ? { label: userStatLabel(stat), text: timeAgo(date, locale.value), tooltip: formatDate(date) } : null
 
 const canSeeList = (list: HideableUserList) =>
   userStore.id === props.user.id ||

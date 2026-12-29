@@ -16,7 +16,18 @@
     </template>
     <template v-else>
       <InputText class="form-item" name="username" type="text" :placeholder="t('user.username')" v-model="form.username" />
-      <Password class="form-item" name="password" v-model="form.password" :placeholder="t('user.password')" :feedback="false" toggleMask />
+      <Password
+        :promptLabel="t('auth.prompt')"
+        :weakLabel="t('auth.weak')"
+        :mediumLabel="t('auth.medium')"
+        :strongLabel="t('auth.strong')"
+        class="form-item"
+        name="password"
+        v-model="form.password"
+        :placeholder="t('user.password')"
+        :feedback="false"
+        toggleMask
+      />
       <div class="checkbox-wrapper">
         <Checkbox inputId="remember-me" v-model="form.remember_me" binary />
         <label for="remember-me"> {{ t('auth.remember_me') }} </label>

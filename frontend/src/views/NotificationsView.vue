@@ -111,7 +111,7 @@ const groups = [
 const tabs = groups.flatMap((group) => [...group.items])
 const isPageReady = ref(false)
 type Tab = (typeof tabs)[number]
-const currentTab = computed(() => tabs.find((tab) => tab === router.currentRoute.value.query.tab) ?? 'mentions')
+const currentTab = computed(() => visibleGroups.value.flatMap((group) => group.items).find((tab) => tab === router.currentRoute.value.query.tab) ?? 'mentions')
 const icons: Record<Tab, string> = {
   mentions: 'at',
   forum_sub_category_threads: 'comments',
@@ -177,10 +177,7 @@ const visibleGroups = computed(() =>
   groups
     .map((group) => ({
       label: group.label,
-      items: tabs.filter(
-        (tab) =>
-          group.items.some((item) => item === tab) && (legacyTracker || group.label !== 'tracker' || unreadCounts.value[tab] > 0 || currentTab.value === tab),
-      ),
+      items: tabs.filter((tab) => group.items.some((item) => item === tab) && (legacyTracker || group.label !== 'tracker' || unreadCounts.value[tab] > 0)),
     }))
     .filter((group) => group.items.length > 0),
 )

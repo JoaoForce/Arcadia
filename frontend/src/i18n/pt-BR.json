@@ -201,7 +201,13 @@
     "two_factor_authentication_code": "Código do aplicativo autenticador",
     "recovery_code": "Código de recuperação",
     "this_is_a_recovery_code": "Usar código de recuperação",
-    "reset_password": "Redefinir senha"
+    "reset_password": "Redefinir senha",
+    "prompt": "Digite uma senha",
+    "weak": "Fraca",
+    "medium": "Média",
+    "strong": "Forte",
+    "reset_password_token_missing": "Este link de redefinição de senha está incompleto. Solicite um novo link.",
+    "password_reset_success": "Senha redefinida com sucesso."
   },
   "artist": {
     "artist": "Estúdio / Artista | Estúdios & Artistas",
@@ -215,7 +221,8 @@
   "series": {
     "series": "Franquia | Franquias",
     "entry": "Título | Títulos",
-    "new_series": "Nova série"
+    "new_series": "Nova série",
+    "bookmarked_series": "Séries favoritas"
   },
   "forum": {
     "forum": "Fórum | Fóruns",
@@ -424,7 +431,9 @@
     "maximum_rating": "Nota máxima",
     "search_comment": "Pesquisar comentários",
     "comments_of_user": "Comentários de {username}",
-    "include_empty_title_groups": "Incluir títulos sem arquivos"
+    "include_empty_title_groups": "Incluir títulos sem arquivos",
+    "rating_of": "Nota {name}",
+    "rating_votes_of": "Votos em {name}"
   },
   "edition_group": {
     "edition_group": "Edição | Edições",
@@ -595,7 +604,8 @@
     "no_notification": "Nenhuma notificação pendente.",
     "mark_selected_as_read": "Marcar selecionadas como lidas",
     "mark_all_as_read": "Marcar todas como lidas",
-    "mark_as_read": "Marcar como lida"
+    "mark_as_read": "Marcar como lida",
+    "hide_until_page_reload": "Ocultar até recarregar a página"
   },
   "subscription": {
     "subscription": "Assinatura | Assinaturas",
@@ -705,14 +715,15 @@
   },
   "user_badge": {
     "user_badge": "Emblema | Emblemas",
-    "recent_badges": "Emblemas conquistados",
+    "recent_badges": "Emblemas recentes",
     "no_earned_badges": "Nenhum emblema conquistado ainda.",
     "badges_of": "Emblemas de {username}",
     "no_badges": "Ainda não há emblemas.",
     "earned": "Conquistado",
     "not_earned_yet": "Ainda não conquistado",
     "reorder_badges": "Organizar emblemas",
-    "reorder_badges_of": "Organizar emblemas de {category}"
+    "reorder_badges_of": "Organizar emblemas de {category}",
+    "awarded_at": "Conquistado"
   },
   "arcadia_settings": {
     "arcadia_settings": "Configurações do Arcadia"
@@ -800,7 +811,9 @@
   "communityUi": {
     "restricted": "Seu perfil não tem acesso à busca de membros.",
     "send": "Enviar",
-    "request_note": "Compartilhe o link do NZB nos comentários. O envio não encerra o pedido automaticamente."
+    "request_note": "Compartilhe o link do NZB nos comentários. O envio não encerra o pedido automaticamente.",
+    "load_error": "Não foi possível carregar as estatísticas.",
+    "stats": "Estatísticas"
   },
   "error": {
     "missing_page": "Confira o endereço ou volte para o catálogo.",
@@ -818,5 +831,11 @@
     "confirm_buy_promotion": "Confirmar promoção para {className}?",
     "purchase_successful": "Compra concluída",
     "insufficient_balance": "Saldo insuficiente"
+  },
+  "auth_validation": {
+    "email_invalid": "Informe um e-mail válido.",
+    "username_invalid": "Use de 4 a 15 caracteres, com letras, números, hífen ou sublinhado.",
+    "username_reserved_for_irc_guests": "Este nome é reservado para convidados do IRC.",
+    "password_mismatch": "As senhas não coincidem."
   }
 }

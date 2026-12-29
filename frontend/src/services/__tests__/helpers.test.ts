@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BookFormat, ContentType, Extras, Language, type TorrentHierarchy, type TorrentMedia } from '../api-schema'
 import {
+  timeAgo,
   bytesToReadable,
   displayToRawBp,
   formatBp,
@@ -272,4 +273,15 @@ it.each([
   [1024 ** 5, '1024.00 TiB'],
 ])('bytesToReadable(%d) is %s', (bytes, expected) => {
   expect(bytesToReadable(bytes)).toBe(expected)
+})
+
+describe('localized relative timestamps', () => {
+  it('uses the active language and handles future dates', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-29T12:00:00Z'))
+    expect(timeAgo('2026-12-29T08:00:00Z', 'pt-BR')).toMatch(/há 4 h/)
+    expect(timeAgo('2026-12-29T12:10:00Z', 'en')).toContain('in 10')
+  })
+  it('does not render NaN on a missing date', () => {
+    expect(timeAgo('', 'pt-BR')).toBe('—')
+  })
 })

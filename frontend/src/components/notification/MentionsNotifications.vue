@@ -12,13 +12,13 @@
         </div>
         <div class="md:hidden muted">
           <UsernameEnriched :user="slotProps.data.mentioned_by" /> ·
-          <time :datetime="slotProps.data.created_at" :title="formatDate(slotProps.data.created_at)">{{ relativeTime(slotProps.data.created_at) }}</time>
+          <TimeAgo :date="slotProps.data.created_at" />
         </div>
       </template>
     </Column>
     <Column class="desktop-only" :header="t('notification.notified_at')" field="created_at" sortable style="width: 9em">
       <template #body="slotProps">
-        <time :datetime="slotProps.data.created_at" :title="formatDate(slotProps.data.created_at)">{{ relativeTime(slotProps.data.created_at) }}</time>
+        <TimeAgo :date="slotProps.data.created_at" />
       </template>
     </Column>
   </DataTable>
@@ -28,7 +28,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate } from '@/services/helpers'
+import TimeAgo from '@/components/TimeAgo.vue'
 import UsernameEnriched from '@/components/user/UsernameEnriched.vue'
 import { Column, DataTable } from 'primevue'
 import { ref } from 'vue'
@@ -43,17 +43,7 @@ const props = defineProps<{
 }>()
 
 const notificationsStore = useNotificationsStore()
-const { t, locale } = useI18n()
-function relativeTime(date: string) {
-  const seconds = (new Date(date).getTime() - Date.now()) / 1000
-  if (!Number.isFinite(seconds)) return '—'
-  const elapsed = Math.abs(seconds)
-  const formatter = new Intl.RelativeTimeFormat(locale.value, { style: 'short' })
-  if (elapsed < 60) return formatter.format(Math.trunc(seconds), 'second')
-  if (elapsed < 3600) return formatter.format(Math.trunc(seconds / 60), 'minute')
-  if (elapsed < 86400) return formatter.format(Math.trunc(seconds / 3600), 'hour')
-  return formatter.format(Math.trunc(seconds / 86400), 'day')
-}
+const { t } = useI18n()
 const { sortField, sortOrder, onSort } = useSortQuery(
   ['mentioned_by.username', 'parent_name', 'created_at'] as const,
   null,

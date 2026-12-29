@@ -31,6 +31,7 @@ export const profileNavItems = (userId: number) => {
   const { t } = i18n.global
   return [
     { label: t('nav.nzb_upload'), icon: 'pi pi-upload', route: '/nzb/upload' },
+    { label: t('communityUi.stats'), icon: 'pi pi-chart-bar', route: '/stats' },
     { label: t('nav.nzb_history'), icon: 'pi pi-history', route: '/nzb/history' },
     { label: t('conversation.conversation', 2), icon: 'pi pi-envelope', route: '/conversations' },
     { label: t('notification.notification', 2), icon: 'pi pi-bullseye', route: '/notifications' },

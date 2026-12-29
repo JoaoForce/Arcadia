@@ -212,7 +212,11 @@
     "this_is_a_recovery_code": "This is a recovery code",
     "reset_password": "Reset password",
     "reset_password_token_missing": "This password reset link is invalid, it does not contain any token",
-    "password_reset_success": "Your password has been changed, you can now log in"
+    "password_reset_success": "Your password has been changed, you can now log in",
+    "prompt": "Enter a password",
+    "weak": "Weak",
+    "medium": "Medium",
+    "strong": "Strong"
   },
   "artist": {
     "artist": "Artist | Artists",
@@ -430,7 +434,7 @@
     "reseed_requests": "A reseed was requested for {0} torrent you seeded or snatched | A reseed was requested for {0} torrents you seeded or snatched",
     "artist_title_groups": "You have {0} new title group of a subscribed artist | You have {0} new title groups of subscribed artists",
     "collages": "You have {0} new title group in subscribed collages | You have {0} new title groups in subscribed collages",
-    "torrent_request_comments": "You have unread comment(s) in {0} subscribed torrent request | You have unread comment(s) in {0} subscribed torrent requests",
+    "torrent_request_comments": "New comments on {0} request you follow | New comments on {0} requests you follow",
     "staff_pm_messages": "You have unread message(s) in {0} staff PM | You have unread message(s) in {0} staff PMs",
     "torrent_deletions": "You have {0} torrent that was deleted | You have {0} torrents that were deleted",
     "announce_errors": "You have {0} tracker error | You have {0} tracker errors",
@@ -717,7 +721,7 @@
     "leecher": "Leecher | Leechers",
     "times_completed": "Completed",
     "created_at": "Uploaded at",
-    "upload_torrent": "Upload torrent",
+    "upload_torrent": "Upload NZB for this request",
     "uploads_disabled": "Uploads are temporarily disabled",
     "request_format": "Request format",
     "requests": "Requests",
@@ -828,7 +832,7 @@
     "bookmarked_requests": "Bookmarked requests",
     "description": "Request description",
     "edition_name": "Edition name",
-    "created_success": "Torrent request successfully created",
+    "created_success": "NZB request created",
     "acceptable_book_format": "Format",
     "acceptable_audio_bitrate_sampling": "Acceptable Audio Bitrate Sampling",
     "acceptable_audio_channels": "Acceptable Audio Channels",
@@ -1012,7 +1016,7 @@
     "forum_sub_category_threads": "Forum sub-category threads",
     "forum_thread_posts": "Forum thread posts",
     "title_group_comments": "Title group comments and ratings",
-    "title_group_torrents": "Title group torrents",
+    "title_group_torrents": "Previous subscriptions",
     "artist_title_groups": "Artist title groups",
     "collages": "Collages",
     "torrent_request_comments": "Request comments",
@@ -1871,6 +1875,8 @@
   "communityUi": {
     "restricted": "Your account cannot search members.",
     "send": "Send",
-    "request_note": "Share the NZB link in the comments. Uploading a release does not automatically close this request."
+    "request_note": "Share the NZB link in the comments. Uploading a release does not automatically close this request.",
+    "load_error": "Could not load statistics.",
+    "stats": "Statistics"
   }
 }

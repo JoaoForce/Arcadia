@@ -15,7 +15,7 @@
       {{ $form.email.error?.message }}
     </Message>
     <Textarea class="form-item" name="body" type="text" rows="15" :placeholder="applyInputMessage" v-model="form.body" />
-    <Button class="form-item w-full" type="submit" severity="secondary" :label="t('user.apply')" :loading />
+    <Button class="form-item w-full" type="submit" :label="t('user.apply')" :loading />
   </Form>
   <span class="mt-2" v-else>{{ applicationSentMessage }}</span>
 </template>

@@ -114,19 +114,17 @@ export const siteHighlightLink = (itemType: SiteHighlightItemType, id: number): 
   }
 }
 
-export const timeAgo = (date: string) => {
-  const diff = (Date.now() - new Date(date).getTime()) / 1000
-  const absDiff = Math.abs(diff)
-  const isFuture = diff < 0
-  const format = (value: number, unit: string) => (isFuture ? `in ${value}${unit}` : `${value}${unit} ago`)
-  return absDiff < 60
-    ? format(Math.floor(absDiff), 's')
-    : absDiff < 3600
-      ? format(Math.floor(absDiff / 60), 'm')
-      : absDiff < 86400
-        ? format(Math.floor(absDiff / 3600), 'h')
-        : format(Math.floor(absDiff / 86400), 'd')
+export function timeAgo(date: string, locale = 'en') {
+  const seconds = (new Date(date).getTime() - Date.now()) / 1000
+  if (!Number.isFinite(seconds)) return '—'
+  const elapsed = Math.abs(seconds)
+  const formatter = new Intl.RelativeTimeFormat(locale, { style: 'short' })
+  if (elapsed < 60) return formatter.format(Math.trunc(seconds), 'second')
+  if (elapsed < 3600) return formatter.format(Math.trunc(seconds / 60), 'minute')
+  if (elapsed < 86400) return formatter.format(Math.trunc(seconds / 3600), 'hour')
+  return formatter.format(Math.trunc(seconds / 86400), 'day')
 }
+
 export const formatDate = (dateString: string) => {
   const date = new Date(dateString)
   const time = date.toLocaleTimeString('en-US', {

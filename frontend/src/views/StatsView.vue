@@ -16,7 +16,7 @@
               }}</strong>
             </article>
           </div>
-          <p v-else-if="failed" role="alert">{{ t('notification.failed') }}</p>
+          <p v-else-if="failed" role="alert">{{ t('communityUi.load_error') }}</p>
           <p v-else>{{ t('general.loading') }}</p>
         </TabPanel>
         <TabPanel value="forum" v-if="currentTab === 'forum'">

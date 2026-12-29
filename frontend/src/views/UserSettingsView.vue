@@ -12,7 +12,7 @@
           @click="changeCssSheetDialogVisible = true"
         />
       </div>
-      <div class="line mt-2">
+      <div v-if="legacyTracker" class="line mt-2">
         <Checkbox v-model="updatedSettings.show_upload_method" name="show_upload_method" :binary="true" inputId="show_upload_method" class="mr-1" />
         <label for="show_upload_method">{{ t('user_settings.show_upload_method') }}</label>
       </div>
@@ -161,6 +161,7 @@
   </Dialog>
 </template>
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
 import { isEqual } from 'lodash-es'
 import { onMounted, ref, toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
