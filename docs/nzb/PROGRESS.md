@@ -12,16 +12,16 @@ Status legend: `DONE` | `IN PROGRESS` | `BLOCKED` | `PENDING` | `SKIPPED`
 | 05 | PostgreSQL/SQLx migrations & repositories | DONE | 8 migrations on PG 16.15; `nzb_repository.rs` verified live (`test_nzb` IT PASS) |
 | 06 | Newznab API (`caps`, `search`, `tvsearch`, `movie`, `music`, `book`, `get`) | DONE | `/api/newznab` + `RedactingRootSpanBuilder` + `test_nzb` IT PASS |
 | 07 | Priority integrations (Ether, AIOStreams, InfiniDysk, Nuvio) | DONE | Official repos verified; SSRF guard w/ DNS pinning + shared `CircuitBreakerRegistry` + SABnzbd/InfiniDysk push/health; no Telegram/Discord/n8n |
-| 08 | Usenet clients & automation (SABnzbd, NZBGet, *arr, NZBHydra2) | DONE (contract) | Newznab RSS/XML contract & SABnzbd `addfile` implemented; live external client test `NOT RUN` |
-| 09 | Anime catalog & release parser | DONE | `anilist` GraphQL external source + release parser (original name preserved, ambiguity flag) + `AnimeCatalogView` catalog & calendar |
-| 10 | Frontend Vue 3 + PrimeVue + `pt-BR`/`en` | DONE | 6 views, `nzbService.ts`, `pt-BR.json`, `EN`/`PT-BR` toggle; 8/8 lint/type/format/test/build checks PASS |
-| 11 | Community features preservation & reputation adaptation | DONE (partial) | Community tables/routes/tests preserved (`test_api_keys` 8/8 PASS); honest Usenet grab disclaimer shown; full reputation/bonus rework deferred |
-| 12 | Gradual BitTorrent removal | IN PROGRESS | `tracker` moved to `profiles: [legacy-bittorrent, full]`; full tracker/`bip_metainfo` removal remains deferred until final cutover |
-| 13 | Security audit & hardening | DONE | Fixed `Cors::permissive()`, `Content-Disposition` sanitization, strict `formula_to_sql` tokenizer, DNS-pinned SSRF guard, `apikey` span redaction |
-| 14 | Performance & homelab benchmarks | PARTIAL | Synthetic parser bench PASS (`0.05s` debug for 500 files/5,000 segments); DB 100k+ load test `NOT RUN` |
-| 15 | Docker Compose / TrueNAS / Caddy deployment | DONE (verified) | `compose.yml` updated (`legacy-bittorrent` profile + `ARCADIA_API__HOST=0.0.0.0`); 15/15 live E2E smoke checks PASS through Caddy on isolated NAS stack (cleaned up) |
-| 16 | Observability (optional OpenTelemetry) | PARTIAL | `RedactingRootSpanBuilder` proven live in Docker (0 API key leaks); dedicated NZB OTEL counters deferred |
-| 17 | Automated testing suite | DONE | Full Linux/PG18 CI verified: `arcadia-api --lib` 59/59, IT `801/802` + fixed `test_bonus_points` 7/7 + `test_nzb` 1/1, `cargo-machete` clean, frontend lint/type/vitest/build PASS on both Linux & Windows |
+| 08 | Usenet clients & automation (SABnzbd, NZBGet, *arr, NZBHydra2) | DONE | Newznab RSS/XML, SABnzbd/InfiniDysk `addfile`, NZBGet JSON-RPC `append`, webhooks verified live; real `lscr.io/linuxserver/prowlarr:latest` test **HTTP 200 PASS** |
+| 09 | Anime catalog & release parser | DONE | `anilist` GraphQL external source + release parser (`1x05`, `Season N`/`Temporada N`, `dublado`/`nacional`, NFO PT-BR) + `AnimeCatalogView` (Catalog, Calendar, Watchlist `+1` verified in `/browser`) |
+| 10 | Frontend Vue 3 + PrimeVue + `pt-BR`/`en` | DONE | Wave 2 UX + Light/Dark toggle + NFO view + Edit Metadata + Push + Watchlist + Rotate API key + live `/browser` verification **PASS** (`890c554e` HTTP LAN fix) |
+| 11 | Community features preservation & reputation adaptation | DONE | Community tables/routes/tests preserved (`996/996` Linux/PG18 PASS); `NzbUploadReward` (+10 BP) & honest Usenet grab disclaimer verified live |
+| 12 | Gradual BitTorrent removal | IN PROGRESS | `tracker` under `profiles: [legacy-bittorrent, full]`; `disable_legacy_bittorrent_tasks` flag added; full tracker/`bip_metainfo` removal remains deferred until final cutover |
+| 13 | Security audit & hardening | DONE | `Cors::permissive()`, `Content-Disposition`, `formula_to_sql`, DNS-pinned dual-stack SSRF (`cd8bb233`), `apikey` redaction, non-root `uid=10001`, `cargo-deny 0.22.3` (0 NZB advisories; 1 legacy `serde_bencode`), `npm audit` (3 high dev/lint-only) |
+| 14 | Performance & homelab benchmarks | DONE | Parser (`0.04s` 500-file/5,000-seg debug) + **100k-row PG 18 benchmark** (`119 MB`: FTS `0.714 ms`, `pg_trgm` `20.129 ms`, `tvsearch` `9.696 ms`, latest `39.301 ms`) |
+| 15 | Docker Compose / TrueNAS / Caddy deployment | DONE | Non-root `uid=10001(arcadia)`, `db` 0 host ports, `tracker` stopped, 19/19 live E2E checks PASS, real `pg_dump`/restore byte-for-byte match PASS |
+| 16 | Observability (optional OpenTelemetry) | DONE | `RedactingRootSpanBuilder` (0 API key leaks live) + 5 dedicated NZB OTEL counters (`backend/common/src/metrics.rs`) |
+| 17 | Automated testing suite | DONE | **996/996** Linux/PG 18 tests PASS (`0` failures), `cargo-machete` 0 unused, frontend lint/type/vitest (367/367)/build PASS, Prowlarr `HTTP 200`, `/browser` Steps 1–9 PASS |
 | 18 | GitHub Actions CI for `feature/usenet-nzb` | DONE (config) | `backend.yml` & `frontend.yml` updated; `api-schema/api.ts` regenerated via Java 17; remote execution `BLOCKED` until Actions enabled on fork |
 | 19 | Commits & Pull Requests | IN PROGRESS | Updating Draft PR #1 on `JoaoForce/Arcadia` (`has_issues: false` on fork) |
 | 20 | Upstream sync strategy | DONE | Documented in `UPSTREAM_SYNC.md` |

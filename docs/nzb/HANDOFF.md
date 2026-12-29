@@ -1,11 +1,12 @@
 # HANDOFF — Arcadia NZB
 
-- **Date:** 2026-12-28
+- **Date:** 2026-12-29
 - **Agent:** Antigravity (Execution Mode)
 - **Repository:** `https://github.com/JoaoForce/Arcadia` (fork of `Arcadia-Solutions/Arcadia`)
 - **Branch:** `feature/usenet-nzb` (base `main` @ `aa581e686bca3e3d5a92419846b78a8334c9067b`)
-- **Current Phase:** Core migration wave completed — Draft PR open for review on `JoaoForce/Arcadia`
-- **Issues / PRs:** `has_issues: false` on fork. Draft PR opened from `feature/usenet-nzb` -> `main` (no auto-merge).
+- **Current Phase:** Wave 2 + full Linux/PG 18 CI + 100k benchmark + live Docker/Prowlarr/backup-restore + live `/browser` completed — running `/ponytail-task-to-pr` independent review loop on Draft PR #1
+- **Issues / PRs:** `has_issues: false` on fork. Draft PR #1 (`feature/usenet-nzb` -> `main`, no auto-merge): `https://github.com/JoaoForce/Arcadia/pull/1`
+- **Live Preview (temporary, LAN-only):** `http://192.168.3.33:15173` (3 isolated containers: `arcadia-nzb-verify-{db,backend,frontend}-1`; awaiting user confirmation for teardown)
 
 ## Delivered & Verified
 

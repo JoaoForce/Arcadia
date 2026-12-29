@@ -31,6 +31,17 @@ All notable changes to Arcadia are documented here. Versions follow [Semantic Ve
 - Completed `pt-BR.json`/`en.json` i18n keys for `api_key_scope.nzb` and the 4 `nzb` permissions; added error banners and `.catch()` handling across all 6 Vue NZB views.
 - Set `ARCADIA_API__HOST: ${ARCADIA_API__HOST:-0.0.0.0}` on the `backend` service in `compose.yml` after live Caddy smoke testing caught `arcadia-api` binding `127.0.0.1:8080` inside its container (HTTP 502).
 
+### Added (Wave 2 — 2026-12-28/29)
+- Migration `20261229000000_nzb_quotas_reputation_watchlist.sql`: `bonus_points_log_action_enum += 'nzb_upload_reward'`, `api_keys.{daily_download_limit,daily_search_limit}`, `nzb_api_key_usage`, `nzb_integrations` check adding `nzbget`, `nzb_releases.nfo_content`, and `nzb_anime_watchlist`.
+- NFO/MediaInfo storage + PT-BR auto-detection (`nfo_indicates_ptbr_audio`), `1x05`/`Season N`/`Temporada N` + `dublado`/`nacional` parsing, season-pack matching in `tvsearch`, Newznab `t=details`/`t=getnfo`/`guid`/`password`/mapped language labels (`Portuguese (Brazil)`)/`cat` in `<caps>` `supportedParams`/proxy-aware base URL, TMDB/AniList URL normalization on upload.
+- Daily API key search/download quota enforcement (Newznab `code="500"`), atomic API key rotation (`POST /api/users/api-keys/{id}/rotate`, invalidating old key with `code="100"`), `NzbUploadReward` (+10 BP on approved upload or `Pending -> Approved`), `nzbget` JSON-RPC `append` & health check, generic outbound webhooks (`nzb.uploaded`, `nzb.moderated`), `/api/nzb/push-targets`, `/api/nzb/anime/watchlist` CRUD, 5 OTEL NZB counters (`backend/common/src/metrics.rs`), `disable_legacy_bittorrent_tasks` flag in `periodic-tasks`, non-root `arcadia` user (`uid=10001`) in `backend/api/Dockerfile`, and `feature/usenet-nzb` CI triggers in `docker.yml`, `cargo-deny.yml`, `hygiene.yml`, and `npm-audit.yml`.
+- Frontend UX Wave 2: persisted Dark/Light theme toggle (`arcadia_theme` in `localStorage`) in `TopBar.vue`/`App.vue`, `Skeleton` loaders, quick media presets (`All`/`Anime`/`Movies`/`TV`/`Audio`/`Books`), `.nfo` upload input, NFO `<pre>` preview + moderator Edit Metadata dialog + Push to Client selector in `NzbDetailView.vue`, `nzbget` option in `NzbIntegrationsView.vue`, Anime Watchlist tab (`+1` episode + `matched_releases`), API key Rotate button & daily limit inputs in `ApiKeysDialog.vue`, expanded `pt-BR.json`, and regenerated `frontend/src/services/api-schema/api.ts` (`+106`).
+
+### Fixed (Live Docker & Browser Wave — 2026-12-29)
+- `backend/api/src/services/nzb_integrations/{ssrf,adapter}.rs` (`cd8bb233`): pinned **all** validated DNS addresses sorted IPv4-first via `reqwest::ClientBuilder::resolve_to_addrs`, fixing dual-stack Docker hostnames (e.g. IPv6 `fdd0::5` returned ahead of IPv4 `172.16.19.5` on TrueNAS) while preserving full SSRF protection.
+- `frontend/src/services/notificationPolling.ts` (`890c554e`): guarded `navigator.locks?.request(...)` so plain HTTP LAN deployments (where Web Locks API is absent) no longer crash into `app-loading-failed` after login.
+- `frontend/src/views/nzb/NzbDetailView.vue`: guarded `loadPushTargets()` behind `userStore.permissions.includes('download_nzb')` so users without `download_nzb` do not receive a noisy `403` toast.
+
 ### Changed
 - Moved legacy BitTorrent `tracker` service in `compose.yml` under `profiles: [legacy-bittorrent, full]`.
 - Added `feature/usenet-nzb` CI trigger to `.github/workflows/backend.yml` and `.github/workflows/frontend.yml`.
