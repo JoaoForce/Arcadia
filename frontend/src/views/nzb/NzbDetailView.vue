@@ -334,6 +334,8 @@ function removeRelease() {
 
 onMounted(() => {
   load()
-  loadPushTargets()
+  if (userStore.permissions.includes('download_nzb')) {
+    loadPushTargets()
+  }
 })
 </script>
