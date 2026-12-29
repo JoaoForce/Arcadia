@@ -1,0 +1,20 @@
+# Phases 10–13 — Frontend (`pt-BR`/`en`), Gradual Decoupling & Security Hardening
+
+- **Date:** 2026-12-28
+- **Status:** DONE (frontend 8/8 checks PASS; backend hardening verified by `clippy -D warnings` + `formula_to_sql` unit test + `test_api_keys` IT 8/8 PASS)
+
+## Deliverables
+
+- **Frontend (`frontend/src/`):**
+  - `services/api/nzbService.ts` + Vitest unit test `services/api/__tests__/nzbService.test.ts`.
+  - Complete `i18n/pt-BR.json` + matching `nzb` / `nav` keys in `i18n/en.json`.
+  - Functional PrimeVue views: `NzbSearchView.vue`, `NzbDetailView.vue`, `NzbUploadView.vue` (single + batch import), `NzbHistoryView.vue` (with honest Usenet disclaimer — no fake transfer ratio), `AnimeCatalogView.vue` (catalog + release calendar), `NzbIntegrationsView.vue` (admin CRUD + health check + Newznab URL).
+  - Routes wired in `router/index.ts` and nav links in `components/nav_menu/navItems.ts`.
+- **Hardening (Phase 13, fixing `/ponytail-audit` items):**
+  - Restricted CORS in `backend/api/src/main.rs` to `api.frontend_url` origin instead of `Cors::permissive()`.
+  - Sanitized `Content-Disposition` filename in `download_dottorrent_file.rs` via `sanitize_download_filename`.
+  - Replaced substring `replace()` in `backend/periodic-tasks/src/config.rs::formula_to_sql` with strict token allowlisting (+ unit test).
+- **Gradual BitTorrent Decoupling (Phase 12):**
+  - Moved `tracker` in `compose.yml` under `profiles: [legacy-bittorrent, full]`.
+- **CI (Phase 18):**
+  - Added `feature/usenet-nzb` branch trigger to `.github/workflows/backend.yml` and `.github/workflows/frontend.yml`.
