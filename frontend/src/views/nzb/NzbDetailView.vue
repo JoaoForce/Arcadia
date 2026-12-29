@@ -75,7 +75,7 @@
       </div>
 
       <h3>{{ t('nzb.file_list') }}</h3>
-      <DataTable :value="detail.files" striped-rows tableStyle="table-layout: fixed" class="mb-3">
+      <DataTable :value="detail.files" paginator :rows="50" striped-rows tableStyle="table-layout: fixed" class="mb-3">
         <Column field="position" header="#" style="width: 60px" />
         <Column :header="t('nzb.release_name')">
           <template #body="{ data }">{{ data.filename ?? data.subject }}</template>
@@ -286,16 +286,33 @@ function saveMetadata() {
   if (!detail.value) return
   savingMeta.value = true
   errorMsg.value = ''
+  const clearFields: string[] = []
+  const optText = (field: string, raw: string): string | null => {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      clearFields.push(field)
+      return null
+    }
+    return trimmed
+  }
+  const optNum = (field: string, raw: string): number | null => {
+    const parsed = parseOptInt(raw)
+    if (parsed === null) {
+      clearFields.push(field)
+    }
+    return parsed
+  }
   updateNzbRelease(detail.value.release.id, {
-    clean_title: editForm.clean_title.trim() || null,
+    clean_title: optText('clean_title', editForm.clean_title),
     newznab_category_id: editForm.newznab_category_id,
-    season: parseOptInt(editForm.season),
-    episode: parseOptInt(editForm.episode),
-    absolute_episode: parseOptInt(editForm.absolute_episode),
-    tmdb_id: editForm.tmdb_id.trim() || null,
-    tvdb_id: editForm.tvdb_id.trim() || null,
-    imdb_id: editForm.imdb_id.trim() || null,
-    anilist_id: editForm.anilist_id.trim() || null,
+    season: optNum('season', editForm.season),
+    episode: optNum('episode', editForm.episode),
+    absolute_episode: optNum('absolute_episode', editForm.absolute_episode),
+    tmdb_id: optText('tmdb_id', editForm.tmdb_id),
+    tvdb_id: optText('tvdb_id', editForm.tvdb_id),
+    imdb_id: optText('imdb_id', editForm.imdb_id),
+    anilist_id: optText('anilist_id', editForm.anilist_id),
+    clear_fields: clearFields,
   })
     .then(() => {
       editDialogVisible.value = false

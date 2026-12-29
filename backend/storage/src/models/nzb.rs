@@ -243,6 +243,8 @@ pub struct UpdateNzbReleaseRequest {
     pub mal_id: Option<String>,
     pub kitsu_id: Option<String>,
     pub parse_ambiguous: Option<bool>,
+    #[serde(default)]
+    pub clear_fields: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -331,8 +333,8 @@ pub struct UpsertNzbIntegrationRequest {
     pub max_retries: i16,
     pub secret_env_key: Option<String>,
     #[serde(default)]
-    #[schema(value_type = serde_json::Value)]
-    pub options: Value,
+    #[schema(value_type = Option<serde_json::Value>)]
+    pub options: Option<Value>,
 }
 
 fn default_timeout_seconds() -> i32 {

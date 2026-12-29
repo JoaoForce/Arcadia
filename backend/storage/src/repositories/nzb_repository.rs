@@ -232,64 +232,94 @@ impl ConnectionPool {
             Err(err) => return Err(err.into()),
         };
 
-        for file in &input.files {
+        if !input.files.is_empty() {
+            let positions: Vec<i32> = input.files.iter().map(|f| f.position).collect();
+            let posters: Vec<&str> = input.files.iter().map(|f| f.poster.as_str()).collect();
+            let posted_ats: Vec<chrono::DateTime<chrono::Utc>> =
+                input.files.iter().map(|f| f.posted_at).collect();
+            let subjects: Vec<&str> = input.files.iter().map(|f| f.subject.as_str()).collect();
+            let filenames: Vec<Option<&str>> =
+                input.files.iter().map(|f| f.filename.as_deref()).collect();
+            let seg_counts: Vec<i32> = input.files.iter().map(|f| f.segment_count).collect();
+            let sizes: Vec<i64> = input.files.iter().map(|f| f.total_size_bytes).collect();
+            let groups_json: Vec<Value> = input
+                .files
+                .iter()
+                .map(|f| serde_json::json!(f.groups))
+                .collect();
+
             sqlx::query!(
                 r#"
                 INSERT INTO nzb_release_files (
                     nzb_release_id, position, poster, posted_at, subject,
                     filename, segment_count, total_size_bytes, groups
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                SELECT
+                    $1, u.position, u.poster, u.posted_at, u.subject,
+                    u.filename, u.segment_count, u.total_size_bytes,
+                    ARRAY(SELECT jsonb_array_elements_text(u.groups_json))
+                FROM UNNEST(
+                    $2::INT[],
+                    $3::TEXT[],
+                    $4::TIMESTAMPTZ[],
+                    $5::TEXT[],
+                    $6::TEXT[],
+                    $7::INT[],
+                    $8::BIGINT[],
+                    $9::JSONB[]
+                ) AS u(position, poster, posted_at, subject, filename, segment_count, total_size_bytes, groups_json)
                 "#,
                 inserted_id,
-                file.position,
-                file.poster,
-                file.posted_at,
-                file.subject,
-                file.filename,
-                file.segment_count,
-                file.total_size_bytes,
-                &file.groups,
+                &positions,
+                &posters as &[&str],
+                &posted_ats,
+                &subjects as &[&str],
+                &filenames as &[Option<&str>],
+                &seg_counts,
+                &sizes,
+                &groups_json,
             )
             .execute(&mut *tx)
             .await?;
         }
 
-        for group in &input.groups {
-            let group_id = sqlx::query_scalar!(
+        if !input.groups.is_empty() {
+            let group_ids: Vec<i64> = sqlx::query_scalar!(
                 r#"
                 INSERT INTO nzb_newsgroups (name)
-                VALUES ($1)
+                SELECT DISTINCT g FROM UNNEST($1::TEXT[]) AS g
                 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
                 RETURNING id
                 "#,
-                group
+                &input.groups,
             )
-            .fetch_one(&mut *tx)
+            .fetch_all(&mut *tx)
             .await?;
 
             sqlx::query!(
                 r#"
                 INSERT INTO nzb_release_newsgroups (nzb_release_id, newsgroup_id)
-                VALUES ($1, $2)
+                SELECT $1, gid FROM UNNEST($2::BIGINT[]) AS gid
                 ON CONFLICT DO NOTHING
                 "#,
                 inserted_id,
-                group_id
+                &group_ids,
             )
             .execute(&mut *tx)
             .await?;
         }
 
-        for (attr_name, attr_value) in &input.attributes {
+        if !input.attributes.is_empty() {
+            let attr_names: Vec<&str> = input.attributes.iter().map(|(k, _)| k.as_str()).collect();
+            let attr_values: Vec<&str> = input.attributes.iter().map(|(_, v)| v.as_str()).collect();
             sqlx::query!(
                 r#"
                 INSERT INTO nzb_release_attributes (nzb_release_id, attr_name, attr_value)
-                VALUES ($1, $2, $3)
+                SELECT $1, k, v FROM UNNEST($2::TEXT[], $3::TEXT[]) AS u(k, v)
                 "#,
                 inserted_id,
-                attr_name,
-                attr_value
+                &attr_names as &[&str],
+                &attr_values as &[&str],
             )
             .execute(&mut *tx)
             .await?;
@@ -317,7 +347,7 @@ impl ConnectionPool {
                 r.guid::TEXT AS "guid!",
                 r.title_group_id,
                 r.edition_group_id,
-                r.uploaded_by_id,
+                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS "uploaded_by_id!",
                 CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS "uploaded_by_username!",
                 r.uploaded_as_anonymous,
                 r.status AS "status: NzbReleaseStatus",
@@ -480,7 +510,13 @@ impl ConnectionPool {
         let limit = query.limit.unwrap_or(default_limit).clamp(1, max_limit);
         let offset = query.offset.unwrap_or(0).max(0);
         let q = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
-        let like_pattern = q.map(|text| format!("%{text}%"));
+        let like_pattern = q.map(|text| {
+            let escaped = text
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            format!("%{escaped}%")
+        });
         let (exact_cats, parent_cats) =
             collect_category_filters(query.category_id, query.categories.as_deref());
         let group = query
@@ -506,8 +542,9 @@ impl ConnectionPool {
         let imdb_id = query
             .imdb_id
             .as_deref()
-            .map(|s| s.trim().trim_start_matches("tt"))
-            .filter(|s| !s.is_empty());
+            .map(|s| s.trim().trim_start_matches(['t', 'T']))
+            .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+        let max_age_days = query.max_age_days.map(|d| d.clamp(1, 36_500));
         let status = query.status;
 
         let total = sqlx::query_scalar!(
@@ -518,8 +555,8 @@ impl ConnectionPool {
               AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)
               AND ($2::TEXT IS NULL OR (
                     r.search_vector @@ plainto_tsquery('simple', $2)
-                    OR r.release_name ILIKE $3
-                    OR COALESCE(r.clean_title, '') ILIKE $3
+                    OR r.release_name ILIKE $3 ESCAPE '\'
+                    OR COALESCE(r.clean_title, '') ILIKE $3 ESCAPE '\'
               ))
               AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))
               AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)
@@ -554,7 +591,7 @@ impl ConnectionPool {
             query.mal_id.as_deref(),
             query.season,
             query.episode,
-            query.max_age_days,
+            max_age_days,
             query.title_group_id,
         )
         .fetch_one(&self.pool)
@@ -568,7 +605,7 @@ impl ConnectionPool {
                 r.guid::TEXT AS "guid!",
                 r.title_group_id,
                 r.edition_group_id,
-                r.uploaded_by_id,
+                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS "uploaded_by_id!",
                 CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS "uploaded_by_username!",
                 r.uploaded_as_anonymous,
                 r.status AS "status: NzbReleaseStatus",
@@ -621,8 +658,8 @@ impl ConnectionPool {
               AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)
               AND ($2::TEXT IS NULL OR (
                     r.search_vector @@ plainto_tsquery('simple', $2)
-                    OR r.release_name ILIKE $3
-                    OR COALESCE(r.clean_title, '') ILIKE $3
+                    OR r.release_name ILIKE $3 ESCAPE '\'
+                    OR COALESCE(r.clean_title, '') ILIKE $3 ESCAPE '\'
               ))
               AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))
               AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)
@@ -659,7 +696,7 @@ impl ConnectionPool {
             query.mal_id.as_deref(),
             query.season,
             query.episode,
-            query.max_age_days,
+            max_age_days,
             query.title_group_id,
             limit,
             offset,
@@ -673,6 +710,95 @@ impl ConnectionPool {
             limit,
             items,
         })
+    }
+
+    pub async fn get_nzb_uploader_id(&self, id: i64) -> Result<Option<i32>> {
+        let row = sqlx::query_scalar!(
+            r#"SELECT uploaded_by_id FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL"#,
+            id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row)
+    }
+
+    pub async fn has_nzb_upload_reward(&self, release_id: i64) -> Result<bool> {
+        let exists = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS(
+                SELECT 1 FROM bonus_points_logs
+                WHERE action = 'nzb_upload_reward'::bonus_points_log_action_enum
+                  AND item_id = $1
+            ) AS "exists!"
+            "#,
+            release_id
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(exists)
+    }
+
+    /// Reads compressed NZB payload without incrementing `grab_count` or recording download history.
+    pub async fn get_nzb_release_payload(
+        &self,
+        id: i64,
+        require_approved: bool,
+    ) -> Result<NzbDownloadPayload> {
+        let payload = sqlx::query!(
+            r#"
+            SELECT id, release_name, nzb_payload_gz
+            FROM nzb_releases
+            WHERE id = $1
+              AND deleted_at IS NULL
+              AND ($2::BOOL = FALSE OR status = 'approved')
+            "#,
+            id,
+            require_approved,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(Error::NzbNotFound)?;
+        Ok(NzbDownloadPayload {
+            id: payload.id,
+            release_name: payload.release_name,
+            nzb_payload_gz: payload.nzb_payload_gz,
+        })
+    }
+
+    /// Increments `grab_count` and records download history atomically after payload delivery succeeds.
+    pub async fn record_nzb_download(
+        &self,
+        id: i64,
+        user_id: i32,
+        api_key_id: Option<i64>,
+        source: &str,
+    ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!(
+            r#"
+            UPDATE nzb_releases
+            SET grab_count = grab_count + 1, updated_at = NOW()
+            WHERE id = $1 AND deleted_at IS NULL
+            "#,
+            id,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query!(
+            r#"
+            INSERT INTO nzb_download_history (nzb_release_id, user_id, api_key_id, source)
+            VALUES ($1, $2, $3, $4)
+            "#,
+            id,
+            user_id,
+            api_key_id,
+            source,
+        )
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Loads compressed NZB payload, increments `grab_count`, and records download history atomically.
@@ -729,22 +855,27 @@ impl ConnectionPool {
         req: &UpdateNzbReleaseRequest,
     ) -> Result<NzbReleaseSummary> {
         let mut tx = self.pool.begin().await?;
+        let clear_fields: Vec<String> = req
+            .clear_fields
+            .iter()
+            .map(|f| f.trim().to_ascii_lowercase())
+            .collect();
         let updated = sqlx::query_scalar!(
             r#"
             UPDATE nzb_releases
-            SET clean_title = COALESCE($2, clean_title),
+            SET clean_title = CASE WHEN $16::TEXT[] @> ARRAY['clean_title'] THEN NULL ELSE COALESCE($2, clean_title) END,
                 newznab_category_id = COALESCE($3, newznab_category_id),
-                title_group_id = COALESCE($4, title_group_id),
-                edition_group_id = COALESCE($5, edition_group_id),
-                season = COALESCE($6, season),
-                episode = COALESCE($7, episode),
-                absolute_episode = COALESCE($8, absolute_episode),
-                imdb_id = COALESCE($9, imdb_id),
-                tmdb_id = COALESCE($10, tmdb_id),
-                tvdb_id = COALESCE($11, tvdb_id),
-                anilist_id = COALESCE($12, anilist_id),
-                mal_id = COALESCE($13, mal_id),
-                kitsu_id = COALESCE($14, kitsu_id),
+                title_group_id = CASE WHEN $16::TEXT[] @> ARRAY['title_group_id'] THEN NULL ELSE COALESCE($4, title_group_id) END,
+                edition_group_id = CASE WHEN $16::TEXT[] @> ARRAY['edition_group_id'] THEN NULL ELSE COALESCE($5, edition_group_id) END,
+                season = CASE WHEN $16::TEXT[] @> ARRAY['season'] THEN NULL ELSE COALESCE($6, season) END,
+                episode = CASE WHEN $16::TEXT[] @> ARRAY['episode'] THEN NULL ELSE COALESCE($7, episode) END,
+                absolute_episode = CASE WHEN $16::TEXT[] @> ARRAY['absolute_episode'] THEN NULL ELSE COALESCE($8, absolute_episode) END,
+                imdb_id = CASE WHEN $16::TEXT[] @> ARRAY['imdb_id'] THEN NULL ELSE COALESCE($9, imdb_id) END,
+                tmdb_id = CASE WHEN $16::TEXT[] @> ARRAY['tmdb_id'] THEN NULL ELSE COALESCE($10, tmdb_id) END,
+                tvdb_id = CASE WHEN $16::TEXT[] @> ARRAY['tvdb_id'] THEN NULL ELSE COALESCE($11, tvdb_id) END,
+                anilist_id = CASE WHEN $16::TEXT[] @> ARRAY['anilist_id'] THEN NULL ELSE COALESCE($12, anilist_id) END,
+                mal_id = CASE WHEN $16::TEXT[] @> ARRAY['mal_id'] THEN NULL ELSE COALESCE($13, mal_id) END,
+                kitsu_id = CASE WHEN $16::TEXT[] @> ARRAY['kitsu_id'] THEN NULL ELSE COALESCE($14, kitsu_id) END,
                 parse_ambiguous = COALESCE($15, parse_ambiguous),
                 updated_at = NOW()
             WHERE id = $1 AND deleted_at IS NULL
@@ -765,6 +896,7 @@ impl ConnectionPool {
             req.mal_id,
             req.kitsu_id,
             req.parse_ambiguous,
+            &clear_fields,
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -889,8 +1021,8 @@ impl ConnectionPool {
                 r.guid::TEXT AS "guid!",
                 r.title_group_id,
                 r.edition_group_id,
-                r.uploaded_by_id,
-                u.username AS "uploaded_by_username!",
+                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS "uploaded_by_id!",
+                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS "uploaded_by_username!",
                 r.uploaded_as_anonymous,
                 r.status AS "status: NzbReleaseStatus",
                 r.newznab_category_id,
@@ -1133,11 +1265,13 @@ impl ConnectionPool {
         req: &UpsertNzbIntegrationRequest,
         actor_id: i32,
     ) -> Result<NzbIntegrationRow> {
-        let options = if req.options.is_null() {
-            serde_json::json!({})
-        } else {
-            req.options.clone()
-        };
+        let kind = req.kind.trim().to_ascii_lowercase();
+        let secret_env_key = req
+            .secret_env_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let options = req.options.as_ref().filter(|v| !v.is_null());
         let row = sqlx::query_as!(
             NzbIntegrationRow,
             r#"
@@ -1145,7 +1279,7 @@ impl ConnectionPool {
                 slug, display_name, kind, base_url, enabled, allow_private_lan,
                 timeout_seconds, max_retries, secret_env_key, options, created_by_id
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, '{}'::jsonb), $11)
             ON CONFLICT (slug) DO UPDATE SET
                 display_name = EXCLUDED.display_name,
                 kind = EXCLUDED.kind,
@@ -1155,7 +1289,7 @@ impl ConnectionPool {
                 timeout_seconds = EXCLUDED.timeout_seconds,
                 max_retries = EXCLUDED.max_retries,
                 secret_env_key = EXCLUDED.secret_env_key,
-                options = EXCLUDED.options,
+                options = COALESCE($10, nzb_integrations.options),
                 updated_at = NOW()
             RETURNING id, slug, display_name, kind, base_url, enabled, allow_private_lan,
                       timeout_seconds, max_retries, secret_env_key,
@@ -1165,14 +1299,14 @@ impl ConnectionPool {
             "#,
             req.slug.trim(),
             req.display_name.trim(),
-            req.kind.trim(),
+            kind,
             req.base_url.trim(),
             req.enabled,
             req.allow_private_lan,
             req.timeout_seconds.clamp(1, 120),
             req.max_retries.clamp(0, 5),
-            req.secret_env_key.as_deref(),
-            &options,
+            secret_env_key,
+            options,
             actor_id,
         )
         .fetch_one(&self.pool)
@@ -1383,8 +1517,8 @@ impl ConnectionPool {
                       AND r.newznab_category_id = 5070
                       AND (
                           (w.anilist_id IS NOT NULL AND w.anilist_id <> '' AND r.anilist_id = w.anilist_id)
-                          OR r.release_name ILIKE '%' || w.title || '%'
-                          OR COALESCE(r.clean_title, '') ILIKE '%' || w.title || '%'
+                          OR r.release_name ILIKE '%' || REPLACE(REPLACE(REPLACE(w.title, E'\\', E'\\\\'), '%', E'\\%'), '_', E'\\_') || '%' ESCAPE E'\\'
+                          OR COALESCE(r.clean_title, '') ILIKE '%' || REPLACE(REPLACE(REPLACE(w.title, E'\\', E'\\\\'), '%', E'\\%'), '_', E'\\_') || '%' ESCAPE E'\\'
                       )
                 ) AS "matched_releases!",
                 w.created_at,

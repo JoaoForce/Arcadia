@@ -125,6 +125,7 @@ function saveIntegration() {
   upsertNzbIntegration({
     ...form,
     secret_env_key: form.secret_env_key?.trim() || null,
+    options: undefined,
   })
     .then(() => {
       form.slug = ''

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                r.uploaded_by_id,\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            WHERE r.id = $1 AND r.deleted_at IS NULL\n            ",
+  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS \"uploaded_by_id!\",\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            WHERE r.id = $1 AND r.deleted_at IS NULL\n            ",
   "describe": {
     "columns": [
       {
@@ -44,14 +44,9 @@
       },
       {
         "ordinal": 4,
-        "name": "uploaded_by_id",
+        "name": "uploaded_by_id!",
         "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "nzb_releases",
-            "name": "uploaded_by_id"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 5,
@@ -567,7 +562,7 @@
       null,
       true,
       true,
-      false,
+      null,
       null,
       false,
       false,
@@ -616,5 +611,5 @@
       false
     ]
   },
-  "hash": "fc39b49934a9dc775f1ad129a6eb6702207e145c16408ae178d6c6ddf855421f"
+  "hash": "635963b5c5f5d22e25d367e431f81c4d6e08ef41b273bf175cd29aa872df630a"
 }

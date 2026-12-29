@@ -14,14 +14,17 @@ impl RootSpanBuilder for RedactingRootSpanBuilder {
     fn on_request_start(request: &ServiceRequest) -> Span {
         let connection_info = request.connection_info();
         let http_route = request.match_pattern().unwrap_or_else(|| "default".into());
-        let query_has_secret = request
-            .query_string()
-            .to_ascii_lowercase()
-            .contains("apikey")
-            || request
-                .query_string()
-                .to_ascii_lowercase()
-                .contains("api_key");
+        let decoded_query =
+            url::form_urlencoded::parse(request.query_string().as_bytes()).any(|(k, _)| {
+                let lower = k.to_ascii_lowercase();
+                lower == "apikey" || lower == "api_key"
+            });
+        let raw_lower = request.query_string().to_ascii_lowercase();
+        let is_newznab = request.path().eq_ignore_ascii_case("/api/newznab");
+        let query_has_secret = decoded_query
+            || raw_lower.contains("apikey")
+            || raw_lower.contains("api_key")
+            || (is_newznab && !raw_lower.is_empty());
         let target = if query_has_secret {
             format!("{}?<redacted>", request.path())
         } else {

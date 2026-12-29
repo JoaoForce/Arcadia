@@ -25,8 +25,13 @@ fn is_ipv4_allowed(ip: Ipv4Addr, allow_private_lan: bool) -> bool {
         return false;
     }
     let octets = ip.octets();
-    // 100.64.0.0/10 CGNAT and 0.0.0.0/8 "this network"
-    if octets[0] == 0 || (octets[0] == 100 && (64..=127).contains(&octets[1])) {
+    // 0.0.0.0/8, 100.64.0.0/10 CGNAT, 192.0.0.0/24 IETF protocol, 198.18.0.0/15 benchmark, 240.0.0.0/4 reserved
+    if octets[0] == 0
+        || (octets[0] == 100 && (64..=127).contains(&octets[1]))
+        || (octets[0] == 192 && octets[1] == 0 && octets[2] == 0)
+        || (octets[0] == 198 && (18..=19).contains(&octets[1]))
+        || octets[0] >= 240
+    {
         return false;
     }
     if ip.is_private() {
@@ -39,9 +44,15 @@ fn is_ipv6_allowed(ip: Ipv6Addr, allow_private_lan: bool) -> bool {
     if ip.is_unspecified() || ip.is_loopback() || ip.is_multicast() {
         return false;
     }
-    let seg0 = ip.segments()[0];
-    // fe80::/10 link-local
-    if (seg0 & 0xffc0) == 0xfe80 {
+    let segs = ip.segments();
+    let seg0 = segs[0];
+    // fe80::/10 link-local, 2001:db8::/32 docs, 64:ff9b::/96 NAT64, 2002::/16 6to4, ::/96 deprecated v4-compat
+    if (seg0 & 0xffc0) == 0xfe80
+        || (seg0 == 0x2001 && segs[1] == 0x0db8)
+        || (seg0 == 0x0064 && segs[1] == 0xff9b && segs[2..6].iter().all(|&s| s == 0))
+        || seg0 == 0x2002
+        || segs[..6].iter().all(|&s| s == 0)
+    {
         return false;
     }
     // fc00::/7 Unique Local Address (private LAN)

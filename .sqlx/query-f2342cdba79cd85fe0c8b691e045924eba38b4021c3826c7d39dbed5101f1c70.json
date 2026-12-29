@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                w.id,\n                w.user_id,\n                w.anilist_id,\n                w.title,\n                w.status,\n                w.watched_episodes,\n                w.total_episodes,\n                w.notify_new_releases,\n                (\n                    SELECT COUNT(*)::BIGINT\n                    FROM nzb_releases r\n                    WHERE r.deleted_at IS NULL\n                      AND r.status = 'approved'\n                      AND r.newznab_category_id = 5070\n                      AND (\n                          (w.anilist_id IS NOT NULL AND w.anilist_id <> '' AND r.anilist_id = w.anilist_id)\n                          OR r.release_name ILIKE '%' || w.title || '%'\n                          OR COALESCE(r.clean_title, '') ILIKE '%' || w.title || '%'\n                      )\n                ) AS \"matched_releases!\",\n                w.created_at,\n                w.updated_at\n            FROM nzb_anime_watchlist w\n            WHERE w.user_id = $1\n            ORDER BY w.updated_at DESC, w.id DESC\n            ",
+  "query": "\n            SELECT\n                w.id,\n                w.user_id,\n                w.anilist_id,\n                w.title,\n                w.status,\n                w.watched_episodes,\n                w.total_episodes,\n                w.notify_new_releases,\n                (\n                    SELECT COUNT(*)::BIGINT\n                    FROM nzb_releases r\n                    WHERE r.deleted_at IS NULL\n                      AND r.status = 'approved'\n                      AND r.newznab_category_id = 5070\n                      AND (\n                          (w.anilist_id IS NOT NULL AND w.anilist_id <> '' AND r.anilist_id = w.anilist_id)\n                          OR r.release_name ILIKE '%' || REPLACE(REPLACE(REPLACE(w.title, E'\\\\', E'\\\\\\\\'), '%', E'\\\\%'), '_', E'\\\\_') || '%' ESCAPE E'\\\\'\n                          OR COALESCE(r.clean_title, '') ILIKE '%' || REPLACE(REPLACE(REPLACE(w.title, E'\\\\', E'\\\\\\\\'), '%', E'\\\\%'), '_', E'\\\\_') || '%' ESCAPE E'\\\\'\n                      )\n                ) AS \"matched_releases!\",\n                w.created_at,\n                w.updated_at\n            FROM nzb_anime_watchlist w\n            WHERE w.user_id = $1\n            ORDER BY w.updated_at DESC, w.id DESC\n            ",
   "describe": {
     "columns": [
       {
@@ -139,5 +139,5 @@
       false
     ]
   },
-  "hash": "88d4325a278b7a94689ad6dd69a09f4a867b045a7f7dab02c6e40bfa4bb66162"
+  "hash": "f2342cdba79cd85fe0c8b691e045924eba38b4021c3826c7d39dbed5101f1c70"
 }

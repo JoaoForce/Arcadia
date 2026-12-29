@@ -303,7 +303,7 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
             timeout_seconds: 5,
             max_retries: 0,
             secret_env_key: None,
-            options: serde_json::json!({}),
+            options: Some(serde_json::json!({})),
         })
         .to_request();
     assert_eq!(
@@ -420,6 +420,91 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     .unwrap();
     assert!(q2_xml.contains(r#"code="500""#));
 
+    // REST /api/nzb and Newznab t=getnfo must also enforce the same exhausted daily quota
+    let rest_quota_req = test::TestRequest::get()
+        .uri("/api/nzb")
+        .insert_header(("api-key", quota_key.value.as_str()))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, rest_quota_req).await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    let getnfo_quota_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=getnfo&id={}&apikey={}",
+            created.id, quota_key.value
+        ))
+        .to_request();
+    let getnfo_quota_xml = String::from_utf8(
+        to_bytes(
+            test::call_service(&service, getnfo_quota_req)
+                .await
+                .into_body(),
+        )
+        .await
+        .unwrap()
+        .to_vec(),
+    )
+    .unwrap();
+    assert!(getnfo_quota_xml.contains(r#"code="500""#));
+
+    // Spoofed Host header must never appear inside Newznab RSS links carrying apikey
+    let spoof_req = test::TestRequest::get()
+        .insert_header(("Host", "evil.example"))
+        .uri(&format!("/api/newznab?t=search&apikey={}", api_key.value))
+        .to_request();
+    let spoof_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, spoof_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(!spoof_xml.contains("evil.example"));
+
+    // Clearable metadata field via clear_fields
+    let clear_req = test::TestRequest::put()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}", created.id))
+        .set_json(serde_json::json!({ "clear_fields": ["anilist_id"] }))
+        .to_request();
+    let cleared: NzbReleaseSummary = call_and_read_body_json(&service, clear_req).await;
+    assert_eq!(cleared.anilist_id, None);
+
+    // Approved -> Pending -> Approved must NOT award a second NzbUploadReward
+    let to_pending = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}/moderation", created.id))
+        .set_json(ModerateNzbReleaseRequest {
+            status: NzbReleaseStatus::Pending,
+            reason: Some("recheck".into()),
+        })
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, to_pending).await.status(),
+        StatusCode::OK
+    );
+    let back_approved = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}/moderation", created.id))
+        .set_json(ModerateNzbReleaseRequest {
+            status: NzbReleaseStatus::Approved,
+            reason: Some("re-approved".into()),
+        })
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, back_approved).await.status(),
+        StatusCode::OK
+    );
+    let bp_rewards: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM bonus_points_logs WHERE action = 'nzb_upload_reward' AND item_id = $1",
+    )
+    .bind(created.id)
+    .fetch_one(&raw_pool)
+    .await
+    .unwrap();
+    assert_eq!(bp_rewards, 1);
+
     let rotate_req = test::TestRequest::post()
         .insert_header(auth_header(&user.token))
         .uri(&format!(
@@ -490,7 +575,7 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
             timeout_seconds: 10,
             max_retries: 1,
             secret_env_key: Some("ARCADIA_NZB_INTEGRATION_NZBGET".into()),
-            options: serde_json::json!({}),
+            options: Some(serde_json::json!({})),
         })
         .to_request();
     assert_eq!(
@@ -661,7 +746,7 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
             timeout_seconds: 5,
             max_retries: 0,
             secret_env_key: None,
-            options: serde_json::json!({}),
+            options: Some(serde_json::json!({})),
         })
         .to_request();
     assert_eq!(
@@ -682,7 +767,7 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
             timeout_seconds: 5,
             max_retries: 0,
             secret_env_key: None,
-            options: serde_json::json!({}),
+            options: Some(serde_json::json!({})),
         })
         .to_request();
     assert_eq!(
@@ -703,7 +788,7 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
             timeout_seconds: 5,
             max_retries: 0,
             secret_env_key: Some("ARCADIA_DATABASE__PASSWORD".into()),
-            options: serde_json::json!({}),
+            options: Some(serde_json::json!({})),
         })
         .to_request();
     assert_eq!(

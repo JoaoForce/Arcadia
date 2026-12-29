@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                r.uploaded_by_id,\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            WHERE r.deleted_at IS NULL\n              AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)\n              AND ($2::TEXT IS NULL OR (\n                    r.search_vector @@ plainto_tsquery('simple', $2)\n                    OR r.release_name ILIKE $3\n                    OR COALESCE(r.clean_title, '') ILIKE $3\n              ))\n              AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))\n              AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)\n              AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))\n              AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))\n              AND ($9::BOOL IS NULL OR r.dual_audio = $9)\n              AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))\n              AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))\n              AND ($12::TEXT IS NULL OR r.tmdb_id = $12)\n              AND ($13::TEXT IS NULL OR r.tvdb_id = $13)\n              AND ($14::TEXT IS NULL OR r.anilist_id = $14)\n              AND ($15::TEXT IS NULL OR r.mal_id = $15)\n              AND ($16::SMALLINT IS NULL OR r.season = $16)\n              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))\n              AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))\n              AND ($19::INT IS NULL OR r.title_group_id = $19)\n            ORDER BY r.created_at DESC, r.id DESC\n            LIMIT $20 OFFSET $21\n            ",
+  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS \"uploaded_by_id!\",\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            WHERE r.uploaded_by_id = $1 AND r.deleted_at IS NULL\n            ORDER BY r.created_at DESC\n            LIMIT $2 OFFSET $3\n            ",
   "describe": {
     "columns": [
       {
@@ -44,14 +44,9 @@
       },
       {
         "ordinal": 4,
-        "name": "uploaded_by_id",
+        "name": "uploaded_by_id!",
         "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "nzb_releases",
-            "name": "uploaded_by_id"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 5,
@@ -559,36 +554,6 @@
     ],
     "parameters": {
       "Left": [
-        {
-          "Custom": {
-            "name": "nzb_release_status_enum",
-            "kind": {
-              "Enum": [
-                "pending",
-                "approved",
-                "rejected",
-                "flagged_duplicate"
-              ]
-            }
-          }
-        },
-        "Text",
-        "Text",
-        "Int4Array",
-        "Int4Array",
-        "Text",
-        "Text",
-        "Text",
-        "Bool",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
-        "Int2",
-        "Int2",
-        "Int4",
         "Int4",
         "Int8",
         "Int8"
@@ -599,7 +564,7 @@
       null,
       true,
       true,
-      false,
+      null,
       null,
       false,
       false,
@@ -648,5 +613,5 @@
       false
     ]
   },
-  "hash": "b8f3e3e5823bfb71a967d07eaad795baf1778ce8c76f61d055497fb98bfe0b5c"
+  "hash": "2d8ab5925104d05c06522d1c41f38879d362fe7a5bd7ed6761ecf87318169797"
 }

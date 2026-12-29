@@ -122,6 +122,7 @@
     "api_key_never_used": "Nunca",
     "create_api_key": "Criar chave de API",
     "rotate_api_key": "Rotacionar chave",
+    "rotate_api_key_confirm": "O valor atual de \"{name}\" deixará de funcionar imediatamente e será substituído por uma nova chave. Continuar?",
     "api_key_rotated": "Chave de API rotacionada",
     "api_key_limits": "Limites diários",
     "daily_search_limit": "Buscas/dia",

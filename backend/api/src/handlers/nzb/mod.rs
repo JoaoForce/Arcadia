@@ -143,10 +143,10 @@ pub fn config(cfg: &mut ServiceConfig) {
     cfg.service(resource("/{id}/push").route(post().to(push_release_to_integration)));
 }
 
-struct UploadNzbOptions<'a> {
+struct UploadNzbOptions {
     user_id: i32,
-    upload_method: &'a str,
-    override_name: Option<&'a str>,
+    upload_method: String,
+    override_name: Option<String>,
     category_id: Option<i32>,
     title_group_id: Option<i32>,
     edition_group_id: Option<i32>,
@@ -261,7 +261,7 @@ fn map_nzb_error(err: &arcadia_common::nzb::NzbError) -> Error {
     }
 }
 
-fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions<'_>) -> Result<NewNzbRelease> {
+fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions) -> Result<NewNzbRelease> {
     let limits = NzbLimits::default();
     let (xml_bytes, was_gzip) =
         decompress_nzb_if_gzip(raw_bytes, &limits).map_err(|err| map_nzb_error(&err))?;
@@ -271,6 +271,7 @@ fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions<'_>) -> Result
 
     let release_name = opts
         .override_name
+        .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
@@ -352,7 +353,7 @@ fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions<'_>) -> Result
         edition_group_id: opts.edition_group_id,
         uploaded_by_id: opts.user_id,
         uploaded_as_anonymous: opts.anonymous,
-        upload_method: opts.upload_method.to_owned(),
+        upload_method: opts.upload_method,
         status,
         newznab_category_id: opts.category_id.unwrap_or(CAT_OTHER),
         release_name,
@@ -424,28 +425,29 @@ pub async fn upload_nzb(
         .require_permission(user.sub, &UserPermission::UploadNzb, req.path())
         .await?;
 
-    let new_release = build_new_nzb_release(
-        &form.nzb_file.data,
-        UploadNzbOptions {
-            user_id: user.sub,
-            upload_method: "manual",
-            override_name: form.release_name.as_ref().map(|t| t.0.as_str()),
-            category_id: form.category_id.as_ref().map(|t| t.0),
-            title_group_id: form.title_group_id.as_ref().map(|t| t.0),
-            edition_group_id: form.edition_group_id.as_ref().map(|t| t.0),
-            imdb_id: form.imdb_id.as_ref().map(|t| t.0.clone()),
-            tmdb_id: form.tmdb_id.as_ref().map(|t| t.0.clone()),
-            tvdb_id: form.tvdb_id.as_ref().map(|t| t.0.clone()),
-            anilist_id: form.anilist_id.as_ref().map(|t| t.0.clone()),
-            mal_id: form.mal_id.as_ref().map(|t| t.0.clone()),
-            nfo_content: form
-                .nfo_file
-                .as_ref()
-                .and_then(|f| decode_nfo_bytes(&f.data)),
-            anonymous: form.anonymous.as_ref().is_some_and(|t| t.0),
-        },
-    )
-    .inspect_err(|_| record_nzb_upload("invalid"))?;
+    let raw_bytes = form.nzb_file.data.to_vec();
+    let opts = UploadNzbOptions {
+        user_id: user.sub,
+        upload_method: "manual".to_owned(),
+        override_name: form.release_name.as_ref().map(|t| t.0.clone()),
+        category_id: form.category_id.as_ref().map(|t| t.0),
+        title_group_id: form.title_group_id.as_ref().map(|t| t.0),
+        edition_group_id: form.edition_group_id.as_ref().map(|t| t.0),
+        imdb_id: form.imdb_id.as_ref().map(|t| t.0.clone()),
+        tmdb_id: form.tmdb_id.as_ref().map(|t| t.0.clone()),
+        tvdb_id: form.tvdb_id.as_ref().map(|t| t.0.clone()),
+        anilist_id: form.anilist_id.as_ref().map(|t| t.0.clone()),
+        mal_id: form.mal_id.as_ref().map(|t| t.0.clone()),
+        nfo_content: form
+            .nfo_file
+            .as_ref()
+            .and_then(|f| decode_nfo_bytes(&f.data)),
+        anonymous: form.anonymous.as_ref().is_some_and(|t| t.0),
+    };
+    let new_release = tokio::task::spawn_blocking(move || build_new_nzb_release(&raw_bytes, opts))
+        .await
+        .map_err(|e| Error::NzbInvalid(format!("parser task failed: {e}")))?
+        .inspect_err(|_| record_nzb_upload("invalid"))?;
 
     let created = arc
         .pool
@@ -507,24 +509,28 @@ pub async fn batch_import_nzb(
     let mut errors = Vec::new();
 
     for (idx, file) in form.nzb_files.iter().enumerate() {
-        match build_new_nzb_release(
-            &file.data,
-            UploadNzbOptions {
-                user_id: user.sub,
-                upload_method: "batch_import",
-                override_name: file.file_name.as_deref(),
-                category_id: cat_id,
-                title_group_id: None,
-                edition_group_id: None,
-                imdb_id: None,
-                tmdb_id: None,
-                tvdb_id: None,
-                anilist_id: None,
-                mal_id: None,
-                nfo_content: None,
-                anonymous: false,
-            },
-        ) {
+        let raw_bytes = file.data.to_vec();
+        let file_name = file.file_name.clone();
+        let opts = UploadNzbOptions {
+            user_id: user.sub,
+            upload_method: "batch_import".to_owned(),
+            override_name: file_name.clone(),
+            category_id: cat_id,
+            title_group_id: None,
+            edition_group_id: None,
+            imdb_id: None,
+            tmdb_id: None,
+            tvdb_id: None,
+            anilist_id: None,
+            mal_id: None,
+            nfo_content: None,
+            anonymous: false,
+        };
+        let parsed_res =
+            tokio::task::spawn_blocking(move || build_new_nzb_release(&raw_bytes, opts))
+                .await
+                .map_err(|e| Error::NzbInvalid(format!("parser task failed: {e}")))?;
+        match parsed_res {
             Ok(release) => match arc.pool.create_nzb_release(&release).await {
                 Ok(_) => succeeded = succeeded.saturating_add(1),
                 Err(Error::NzbDuplicateBinary(existing_id)) => {
@@ -617,6 +623,17 @@ pub async fn search_nzb(
     arc: Data<Arcadia>,
     user: Authdata,
 ) -> Result<HttpResponse> {
+    if let Some(api_key_id) = user.api_key_id
+        && !arc
+            .pool
+            .check_and_increment_api_key_quota(api_key_id, false)
+            .await?
+    {
+        record_nzb_security_rejection("daily_search_quota");
+        return Err(Error::RateLimitExceeded {
+            retry_after_seconds: 3600,
+        });
+    }
     let is_mod = arc
         .pool
         .user_has_permission(user.sub, &UserPermission::ModerateNzb)
@@ -647,16 +664,28 @@ pub async fn get_detail(
     arc: Data<Arcadia>,
     user: Authdata,
 ) -> Result<HttpResponse> {
+    let id = path.into_inner();
     let is_mod = arc
         .pool
         .user_has_permission(user.sub, &UserPermission::ModerateNzb)
         .await?;
-    let detail = arc.pool.get_nzb_release_detail(path.into_inner()).await?;
-    if detail.release.status != NzbReleaseStatus::Approved
-        && !is_mod
-        && detail.release.uploaded_by_id != user.sub
+    let detail = arc.pool.get_nzb_release_detail(id).await?;
+    if detail.release.status != NzbReleaseStatus::Approved && !is_mod {
+        let owner_id = arc.pool.get_nzb_uploader_id(id).await?;
+        if owner_id != Some(user.sub) {
+            return Err(Error::NzbNotFound);
+        }
+    }
+    if let Some(api_key_id) = user.api_key_id
+        && !arc
+            .pool
+            .check_and_increment_api_key_quota(api_key_id, false)
+            .await?
     {
-        return Err(Error::NzbNotFound);
+        record_nzb_security_rejection("daily_search_quota");
+        return Err(Error::RateLimitExceeded {
+            retry_after_seconds: 3600,
+        });
     }
     Ok(HttpResponse::Ok().json(detail))
 }
@@ -678,17 +707,31 @@ pub async fn download_nzb(
     arc.pool
         .require_permission(user.sub, &UserPermission::DownloadNzb, req.path())
         .await?;
+    let id = path.into_inner();
     let is_mod = arc
         .pool
         .user_has_permission(user.sub, &UserPermission::ModerateNzb)
         .await?;
 
-    let payload = arc
-        .pool
-        .get_nzb_release_for_download(path.into_inner(), user.sub, None, "web", !is_mod)
-        .await?;
+    let payload = arc.pool.get_nzb_release_payload(id, !is_mod).await?;
     let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
         .map_err(|e| Error::NzbInvalid(e.to_string()))?;
+
+    if let Some(api_key_id) = user.api_key_id
+        && !arc
+            .pool
+            .check_and_increment_api_key_quota(api_key_id, true)
+            .await?
+    {
+        record_nzb_security_rejection("daily_download_quota");
+        return Err(Error::RateLimitExceeded {
+            retry_after_seconds: 3600,
+        });
+    }
+
+    arc.pool
+        .record_nzb_download(id, user.sub, user.api_key_id, "web")
+        .await?;
 
     let safe_name = sanitize_download_filename(&payload.release_name, "release", "nzb");
     let cd = ContentDisposition {
@@ -765,16 +808,25 @@ pub async fn moderate_release(
         )
         .await?;
     if previous == NzbReleaseStatus::Pending && updated.status == NzbReleaseStatus::Approved {
-        let _ = arc
+        let already_rewarded = arc
             .pool
-            .award_bonus_points(
-                updated.uploaded_by_id,
-                BonusPointsLogAction::NzbUploadReward,
-                NZB_UPLOAD_BONUS_POINTS,
-                Some(&updated.release_name),
-                Some(updated.id),
-            )
-            .await;
+            .has_nzb_upload_reward(updated.id)
+            .await
+            .unwrap_or(true);
+        if !already_rewarded
+            && let Ok(Some(uploader_id)) = arc.pool.get_nzb_uploader_id(updated.id).await
+        {
+            let _ = arc
+                .pool
+                .award_bonus_points(
+                    uploader_id,
+                    BonusPointsLogAction::NzbUploadReward,
+                    NZB_UPLOAD_BONUS_POINTS,
+                    Some(&updated.release_name),
+                    Some(updated.id),
+                )
+                .await;
+        }
     }
     spawn_nzb_webhooks(arc.clone(), "nzb.moderated", &updated);
     Ok(HttpResponse::Ok().json(updated))
@@ -1097,16 +1149,29 @@ pub async fn push_release_to_integration(
         ));
     }
 
+    let id = path.into_inner();
     let is_mod = arc
         .pool
         .user_has_permission(user.sub, &UserPermission::ModerateNzb)
         .await?;
-    let payload = arc
+    let is_int_admin = arc
         .pool
-        .get_nzb_release_for_download(path.into_inner(), user.sub, None, &cfg.kind, !is_mod)
+        .user_has_permission(user.sub, &UserPermission::ManageNzbIntegrations)
         .await?;
+    let payload = arc.pool.get_nzb_release_payload(id, !is_mod).await?;
     let (xml_bytes, _) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
         .map_err(|e| Error::NzbInvalid(e.to_string()))?;
+    if let Some(api_key_id) = user.api_key_id
+        && !arc
+            .pool
+            .check_and_increment_api_key_quota(api_key_id, true)
+            .await?
+    {
+        record_nzb_security_rejection("daily_download_quota");
+        return Err(Error::RateLimitExceeded {
+            retry_after_seconds: 3600,
+        });
+    }
     let filename = sanitize_download_filename(&payload.release_name, "release", "nzb");
 
     let started = std::time::Instant::now();
@@ -1128,6 +1193,10 @@ pub async fn push_release_to_integration(
         Ok(upstream_response) => {
             let _ = arc
                 .pool
+                .record_nzb_download(id, user.sub, user.api_key_id, &cfg.kind)
+                .await;
+            let _ = arc
+                .pool
                 .record_nzb_integration_event(cfg.id, "push", true, duration_ms, None)
                 .await;
             Ok(HttpResponse::Ok().json(PushNzbResponse {
@@ -1140,7 +1209,13 @@ pub async fn push_release_to_integration(
                 .pool
                 .record_nzb_integration_event(cfg.id, "push", false, duration_ms, Some(&err))
                 .await;
-            Err(Error::IntegrationFailed(err))
+            tracing::warn!(integration_id = cfg.id, kind = %cfg.kind, error = %err, "NZB push failed");
+            let client_msg = if is_int_admin {
+                err
+            } else {
+                "failed to forward NZB to download client".to_owned()
+            };
+            Err(Error::IntegrationFailed(client_msg))
         }
     }
 }

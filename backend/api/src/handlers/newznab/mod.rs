@@ -55,23 +55,19 @@ fn newznab_error(code: i32, desc: &str) -> HttpResponse {
     xml_response(build_error_xml(code, desc))
 }
 
-fn server_base_url(req: &HttpRequest, arc: &Arcadia) -> String {
-    let conn = req.connection_info();
-    let scheme = conn.scheme();
-    let host = conn.host();
-    if matches!(scheme, "http" | "https")
-        && !host.is_empty()
-        && host
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']'))
-    {
-        return format!("{scheme}://{host}");
-    }
+fn server_base_url(_req: &HttpRequest, arc: &Arcadia) -> String {
+    // Always derive RSS/download links from configured frontend_url to prevent Host header poisoning.
     arc.api
         .frontend_url
         .as_str()
         .trim_end_matches('/')
         .to_owned()
+}
+
+fn newznab_unavailable() -> HttpResponse {
+    HttpResponse::ServiceUnavailable()
+        .content_type("application/xml; charset=utf-8")
+        .body(build_error_xml(900, "Service temporarily unavailable"))
 }
 
 fn summary_to_newznab_item(
@@ -143,10 +139,14 @@ pub async fn dispatch(
         return newznab_error(ERR_INCORRECT_CREDENTIALS, "Missing API key");
     };
 
-    let Ok((user_id, api_key_id, scopes)) = arc.pool.find_api_key_auth_for_newznab(api_key).await
-    else {
-        record_nzb_security_rejection("invalid_api_key");
-        return newznab_error(ERR_INCORRECT_CREDENTIALS, "Incorrect user credentials");
+    let (user_id, api_key_id, scopes) = match arc.pool.find_api_key_auth_for_newznab(api_key).await
+    {
+        Ok(auth) => auth,
+        Err(arcadia_common::error::Error::InvalidAPIKeyOrBanned) => {
+            record_nzb_security_rejection("invalid_api_key");
+            return newznab_error(ERR_INCORRECT_CREDENTIALS, "Incorrect user credentials");
+        }
+        Err(_) => return newznab_unavailable(),
     };
 
     if !scopes.contains(&APIKeyScope::Nzb) && !scopes.contains(&APIKeyScope::Torrents) {
@@ -160,7 +160,7 @@ pub async fn dispatch(
     if let Some(policy) = &arc.rate_limit_policy {
         let decision = policy.check(
             &crate::middlewares::rate_limit::RateLimitSubject::User(user_id),
-            req.path(),
+            "/api/newznab",
             Some(arcadia_storage::models::arcadia_settings::HttpMethod::Get),
         );
         if matches!(
@@ -174,7 +174,7 @@ pub async fn dispatch(
 
     match op.as_str() {
         "get" => handle_get(&query, &arc, user_id, api_key_id).await,
-        "getnfo" => handle_getnfo(&query, &arc).await,
+        "getnfo" => handle_getnfo(&query, &arc, api_key_id).await,
         "details" => {
             handle_details(&query, &arc, &base_url, &server_title, api_key, api_key_id).await
         }
@@ -204,11 +204,13 @@ async fn handle_get(
         return newznab_error(ERR_INCORRECT_PARAMETER, "Missing or invalid 'id' parameter");
     };
 
-    let can_download = arc
+    let Ok(can_download) = arc
         .pool
         .user_has_permission(user_id, &UserPermission::DownloadNzb)
         .await
-        .unwrap_or(false);
+    else {
+        return newznab_unavailable();
+    };
     if !can_download {
         record_nzb_security_rejection("missing_permission");
         return newznab_error(
@@ -217,28 +219,37 @@ async fn handle_get(
         );
     }
 
-    if !arc
-        .pool
-        .check_and_increment_api_key_quota(api_key_id, true)
-        .await
-        .unwrap_or(false)
-    {
-        record_nzb_security_rejection("daily_download_quota");
-        return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Download limit reached");
-    }
-
-    let Ok(payload) = arc
-        .pool
-        .get_nzb_release_for_download(id, user_id, Some(api_key_id), "newznab", true)
-        .await
-    else {
-        return newznab_error(ERR_NO_SUCH_ITEM, "No such item");
+    // Load and validate payload BEFORE consuming quota or incrementing grab_count.
+    let payload = match arc.pool.get_nzb_release_payload(id, true).await {
+        Ok(p) => p,
+        Err(arcadia_common::error::Error::NzbNotFound) => {
+            return newznab_error(ERR_NO_SUCH_ITEM, "No such item");
+        }
+        Err(_) => return newznab_unavailable(),
     };
 
     let Ok((xml_bytes, _)) = decompress_nzb_if_gzip(&payload.nzb_payload_gz, &NzbLimits::default())
     else {
         return newznab_error(ERR_NO_SUCH_ITEM, "Stored NZB payload is unreadable");
     };
+
+    match arc
+        .pool
+        .check_and_increment_api_key_quota(api_key_id, true)
+        .await
+    {
+        Ok(true) => {}
+        Ok(false) => {
+            record_nzb_security_rejection("daily_download_quota");
+            return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Download limit reached");
+        }
+        Err(_) => return newznab_unavailable(),
+    }
+
+    let _ = arc
+        .pool
+        .record_nzb_download(id, user_id, Some(api_key_id), "newznab")
+        .await;
 
     let safe_name = sanitize_download_filename(&payload.release_name, "release", "nzb");
     let cd = ContentDisposition {
@@ -260,15 +271,28 @@ async fn handle_get(
         .body(xml_bytes)
 }
 
-async fn handle_getnfo(query: &NewznabQuery, arc: &Arcadia) -> HttpResponse {
+async fn handle_getnfo(query: &NewznabQuery, arc: &Arcadia, api_key_id: i64) -> HttpResponse {
     let Some(id) = query.id.filter(|&v| v > 0) else {
         return newznab_error(ERR_INCORRECT_PARAMETER, "Missing or invalid 'id' parameter");
     };
-    match arc.pool.get_nzb_nfo_for_newznab(id).await {
-        Ok(Some(nfo)) => HttpResponse::Ok()
+    let nfo = match arc.pool.get_nzb_nfo_for_newznab(id).await {
+        Ok(Some(nfo)) => nfo,
+        Ok(None) => return newznab_error(ERR_NO_SUCH_ITEM, "No such item"),
+        Err(_) => return newznab_unavailable(),
+    };
+    match arc
+        .pool
+        .check_and_increment_api_key_quota(api_key_id, false)
+        .await
+    {
+        Ok(true) => HttpResponse::Ok()
             .content_type("text/plain; charset=utf-8")
             .body(nfo),
-        _ => newznab_error(ERR_NO_SUCH_ITEM, "No such item"),
+        Ok(false) => {
+            record_nzb_security_rejection("daily_search_quota");
+            newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached")
+        }
+        Err(_) => newznab_unavailable(),
     }
 }
 
@@ -283,18 +307,23 @@ async fn handle_details(
     let Some(id) = query.id.filter(|&v| v > 0) else {
         return newznab_error(ERR_INCORRECT_PARAMETER, "Missing or invalid 'id' parameter");
     };
-    if !arc
+    let row = match arc.pool.get_nzb_summary_for_newznab(id).await {
+        Ok(Some(row)) => row,
+        Ok(None) => return newznab_error(ERR_NO_SUCH_ITEM, "No such item"),
+        Err(_) => return newznab_unavailable(),
+    };
+    match arc
         .pool
         .check_and_increment_api_key_quota(api_key_id, false)
         .await
-        .unwrap_or(false)
     {
-        record_nzb_security_rejection("daily_search_quota");
-        return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached");
+        Ok(true) => {}
+        Ok(false) => {
+            record_nzb_security_rejection("daily_search_quota");
+            return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached");
+        }
+        Err(_) => return newznab_unavailable(),
     }
-    let Ok(Some(row)) = arc.pool.get_nzb_summary_for_newznab(id).await else {
-        return newznab_error(ERR_NO_SUCH_ITEM, "No such item");
-    };
     let encoded_key: String = url::form_urlencoded::byte_serialize(api_key.as_bytes()).collect();
     let item = summary_to_newznab_item(row, base_url, &encoded_key);
     record_nzb_search("newznab_details");
@@ -310,14 +339,17 @@ async fn handle_search(
     api_key: &str,
     api_key_id: i64,
 ) -> HttpResponse {
-    if !arc
+    match arc
         .pool
         .check_and_increment_api_key_quota(api_key_id, false)
         .await
-        .unwrap_or(false)
     {
-        record_nzb_security_rejection("daily_search_quota");
-        return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached");
+        Ok(true) => {}
+        Ok(false) => {
+            record_nzb_security_rejection("daily_search_quota");
+            return newznab_error(ERR_REQUEST_LIMIT_REACHED, "Request limit reached");
+        }
+        Err(_) => return newznab_unavailable(),
     }
 
     let default_cat = match op {

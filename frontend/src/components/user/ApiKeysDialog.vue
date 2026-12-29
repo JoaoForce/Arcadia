@@ -52,7 +52,7 @@
             text
             :aria-label="t('user_settings.rotate_api_key')"
             :loading="rotatingId === data.id"
-            @click="rotateKey(data)"
+            @click="apiKeyToRotate = data"
           />
           <Button icon="pi pi-trash" size="small" severity="danger" text @click="apiKeyToDelete = data" />
         </template>
@@ -85,6 +85,13 @@
       />
     </div>
   </div>
+  <Dialog closeOnEscape modal :header="t('user_settings.rotate_api_key')" :visible="apiKeyToRotate !== null" @update:visible="apiKeyToRotate = null">
+    <p>{{ t('user_settings.rotate_api_key_confirm', { name: apiKeyToRotate?.name }) }}</p>
+    <template #footer>
+      <Button :label="t('general.cancel')" severity="secondary" size="small" @click="apiKeyToRotate = null" />
+      <Button :label="t('general.confirm')" severity="warn" size="small" :loading="rotatingId !== null" @click="apiKeyToRotate && rotateKey(apiKeyToRotate)" />
+    </template>
+  </Dialog>
   <Dialog closeOnEscape modal :header="t('user_settings.delete_api_key')" :visible="apiKeyToDelete !== null" @update:visible="apiKeyToDelete = null">
     <p>{{ t('user_settings.delete_api_key_confirm', { name: apiKeyToDelete?.name }) }}</p>
     <template #footer>
@@ -117,6 +124,7 @@ const creating = ref(false)
 const rotatingId = ref<number | null>(null)
 // the API key awaiting the user's confirmation, `null` when the confirmation dialog is closed
 const apiKeyToDelete = ref<ApiKeyWithLimits | null>(null)
+const apiKeyToRotate = ref<ApiKeyWithLimits | null>(null)
 const deleting = ref(false)
 
 function formatLimits(key: ApiKeyWithLimits): string {
@@ -162,6 +170,7 @@ const rotateKey = (key: ApiKeyWithLimits) => {
     .then((rotated) => {
       createdApiKey.value = rotated
       apiKeys.value = apiKeys.value.map((k) => (k.id === key.id ? rotated.api_key : k))
+      apiKeyToRotate.value = null
       showToast('', t('user_settings.api_key_rotated'), 'success', 3000)
     })
     .finally(() => {

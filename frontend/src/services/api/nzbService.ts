@@ -107,6 +107,7 @@ export interface UpdateNzbReleaseRequest {
   anilist_id?: string | null
   mal_id?: string | null
   parse_ambiguous?: boolean | null
+  clear_fields?: string[]
 }
 
 export interface NzbPushTargetRow {

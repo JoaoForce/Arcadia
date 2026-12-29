@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO nzb_release_files (\n                    nzb_release_id, position, poster, posted_at, subject,\n                    filename, segment_count, total_size_bytes, groups\n                )\n                SELECT\n                    $1, u.position, u.poster, u.posted_at, u.subject,\n                    u.filename, u.segment_count, u.total_size_bytes,\n                    ARRAY(SELECT jsonb_array_elements_text(u.groups_json))\n                FROM UNNEST(\n                    $2::INT[],\n                    $3::TEXT[],\n                    $4::TIMESTAMPTZ[],\n                    $5::TEXT[],\n                    $6::TEXT[],\n                    $7::INT[],\n                    $8::BIGINT[],\n                    $9::JSONB[]\n                ) AS u(position, poster, posted_at, subject, filename, segment_count, total_size_bytes, groups_json)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4Array",
+        "TextArray",
+        "TimestamptzArray",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "Int8Array",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f5b53c59809553963996c6474dee5d015b544ac62c936b7f53ea6193120aae5"
+}

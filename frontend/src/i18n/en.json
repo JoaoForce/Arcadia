@@ -1085,6 +1085,7 @@
     "api_key_deleted": "API key deleted",
     "api_key_rotated": "API key rotated",
     "rotate_api_key": "Rotate API key",
+    "rotate_api_key_confirm": "The current value of \"{name}\" will stop working immediately and be replaced by a new secret. Continue?",
     "api_key_limits": "Daily limits",
     "daily_search_limit": "Search/day",
     "daily_download_limit": "Grab/day",
