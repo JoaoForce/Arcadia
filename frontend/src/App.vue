@@ -210,6 +210,11 @@ router.isReady().then(() => {
 </script>
 
 <style>
+/* Keep both 20px insets on screens narrower than the default toast. */
+.p-toast {
+  max-width: calc(100vw - 40px);
+}
+
 /* PrimeVue renders the summary even when empty, and the text gap then pushes
    the detail below the icon. */
 .p-toast-summary:empty {
