@@ -36,7 +36,8 @@ export function startNotificationPolling() {
   if (pollInterval) return
 
   if (window.Notification?.permission === 'default') Notification.requestPermission()
-  navigator.locks.request('arcadia-notification-polling', () => {
+  // Web Locks API is only available in secure contexts (HTTPS / localhost).
+  navigator.locks?.request('arcadia-notification-polling', () => {
     isLeaderTab = true
     // never resolves, so the lock is held until the tab closes
     return new Promise(() => {})
