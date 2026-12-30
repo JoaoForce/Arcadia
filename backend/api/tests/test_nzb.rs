@@ -1353,6 +1353,21 @@ async fn test_unified_anidb_anilist_mal_and_broken_name_reconcile(pool: PgPool) 
     let service = crate::common::create_test_app_with_config(arc_pool, config).await;
     let user = login_as(&service, TestUser::Standard).await;
 
+    // Seed a lower-ID sibling TitleGroup sharing TMDB/IMDb links (like Attack on Titan vs Kanketsu-hen)
+    let sibling_tg_id: i32 = sqlx::query_scalar(
+        "INSERT INTO title_groups (name, name_aliases, description, covers, external_links, trailers, content_type, screenshots, created_by_id) VALUES ('Sibling Special', ARRAY[]::text[], 'desc', ARRAY[]::text[], ARRAY['https://www.themoviedb.org/tv/209867','https://www.imdb.com/title/tt22248376'], ARRAY[]::text[], 'tv_show', ARRAY[]::text[], 100) RETURNING id",
+    )
+    .fetch_one(&raw_pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO nzb_title_anime_metadata (title_group_id, anidb_id, anilist_id, mal_id, format_kind) VALUES ($1, '99999', '999999', '999999', 'Especial')",
+    )
+    .bind(sibling_tg_id)
+    .execute(&raw_pool)
+    .await
+    .unwrap();
+
     // 1. Built-in external source `/api/external-sources/anidb`
     let ext_req = test::TestRequest::get()
         .insert_header(auth_header(&user.token))
@@ -1509,6 +1524,26 @@ async fn test_unified_anidb_anilist_mal_and_broken_name_reconcile(pool: PgPool) 
             .await
             .unwrap();
     assert!(cleaned_aliases.iter().all(|a| a.len() <= 95));
+
+    // 6. Sibling entry sharing TMDB/IMDb links must NOT have been matched or overwritten
+    assert_ne!(tg_id, sibling_tg_id);
+    let ro_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/resolve")
+        .set_json(serde_json::json!({
+            "query": "https://anidb.net/anime/17861",
+            "import_to_catalog": false
+        }))
+        .to_request();
+    let ro_res: ResolvedAnimeMetadata = call_and_read_body_json(&service, ro_req).await;
+    assert_eq!(ro_res.title_group_id, Some(tg_id));
+    let untouched_mal: String =
+        sqlx::query_scalar("SELECT mal_id FROM nzb_title_anime_metadata WHERE title_group_id = $1")
+            .bind(sibling_tg_id)
+            .fetch_one(&raw_pool)
+            .await
+            .unwrap();
+    assert_eq!(untouched_mal, "999999");
 
     server_handle.stop(true).await;
 }

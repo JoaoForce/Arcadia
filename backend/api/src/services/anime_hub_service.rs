@@ -1616,9 +1616,20 @@ pub async fn resolve_and_optionally_import_anime(
     lookup_names.sort();
     lookup_names.dedup();
 
+    // Match existing catalog entries only on per-entry anime IDs (never shared franchise TMDB/IMDb links).
+    let identity_links: Vec<String> = external_links
+        .iter()
+        .filter(|u| {
+            let low = u.to_ascii_lowercase();
+            low.contains("anidb.net/anime/")
+                || low.contains("anilist.co/anime/")
+                || low.contains("myanimelist.net/anime/")
+        })
+        .cloned()
+        .collect();
     let mut title_group_id = arc
         .pool
-        .find_existing_anime_title_group(&external_links, &lookup_names)
+        .find_existing_anime_title_group(&identity_links, &lookup_names)
         .await?;
     let mut created_title_group = false;
 
@@ -1668,7 +1679,10 @@ pub async fn resolve_and_optionally_import_anime(
         }
     }
 
-    if let Some(tg_id) = title_group_id {
+    if import_to_catalog
+        && confidence != "ambiguous"
+        && let Some(tg_id) = title_group_id
+    {
         let ep_json =
             serde_json::to_value(&episode_titles).unwrap_or_else(|_| serde_json::json!({}));
         let _ = arc
