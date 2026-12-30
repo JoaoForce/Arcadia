@@ -183,33 +183,42 @@ impl ConnectionPool {
                         AND (COALESCE(r.release_group, '') = '' OR LOWER(r.release_group) = LOWER(n.release_group))
                         AND (CARDINALITY(r.source) = 0 OR EXISTS (
                             SELECT FROM UNNEST(r.source) s WHERE LOWER(s::text) =
-                            CASE LOWER(COALESCE(n.source, e.source::text))
+                            CASE LOWER(COALESCE(n.verified_media->>'source', n.source, e.source::text))
                                 WHEN 'web-dl' THEN 'web' WHEN 'webrip' THEN 'web'
-                                WHEN 'bluray' THEN 'blu-ray' ELSE LOWER(COALESCE(n.source, e.source::text)) END))
+                                WHEN 'bluray' THEN 'blu-ray' ELSE LOWER(COALESCE(n.verified_media->>'source', n.source, e.source::text)) END))
                         AND (CARDINALITY(r.video_codec) = 0 OR EXISTS (
                             SELECT FROM UNNEST(r.video_codec) c WHERE LOWER(c::text) =
                             CASE LOWER(n.video_codec) WHEN 'hevc' THEN 'h265' WHEN 'avc' THEN 'h264'
                                 ELSE LOWER(REPLACE(n.video_codec, '.', '')) END))
-                        AND (CARDINALITY(r.video_resolution) = 0 OR n.resolution = ANY(r.video_resolution::text[]))
-                        AND (CARDINALITY(r.audio_codec) = 0 OR EXISTS (
-                            SELECT FROM UNNEST(n.audio_codecs) c WHERE LOWER(c) = ANY(r.audio_codec::text[])))
+                        AND (CARDINALITY(r.video_resolution) = 0 OR n.resolution = ANY(r.video_resolution::text[])
+                            OR ('Other' = ANY(r.video_resolution) AND n.verified_media->>'width' IS NOT NULL
+                                AND r.video_resolution_other_x IS NOT NULL AND r.video_resolution_other_y IS NOT NULL))
+                        AND (CARDINALITY(r.audio_codec) = 0 OR CASE WHEN jsonb_array_length(n.verified_media->'audio_codec') > 0
+                            THEN (n.verified_media->'audio_codec') ?| r.audio_codec::text[]
+                            ELSE EXISTS (SELECT FROM UNNEST(n.audio_codecs) c WHERE LOWER(c) = ANY(r.audio_codec::text[])) END)
                         AND (CARDINALITY(r.container) = 0 OR EXISTS (
-                            SELECT FROM nzb_release_files f, UNNEST(r.container) c
-                            WHERE f.nzb_release_id = n.id AND LOWER(RIGHT(f.filename, LENGTH(c)+1)) = '.' || LOWER(c)))
-                        AND (CARDINALITY(r.features) = 0 OR EXISTS (
+                            SELECT FROM UNNEST(r.container) c WHERE CASE WHEN n.verified_media->>'container' IS NOT NULL
+                            THEN LOWER(n.verified_media->>'container') = LOWER(c)
+                            ELSE EXISTS (SELECT FROM nzb_release_files f WHERE f.nzb_release_id = n.id
+                                AND LOWER(RIGHT(f.filename, LENGTH(c)+1)) = '.' || LOWER(c)) END))
+                        AND (CARDINALITY(r.features) = 0 OR (n.verified_media->'features') ?| r.features::text[] OR EXISTS (
                             SELECT FROM UNNEST(r.features) feature, UNNEST(n.dynamic_range) dr
                             WHERE LOWER(REPLACE(feature::text, ' ', '')) = LOWER(REPLACE(dr, ' ', ''))))
                         AND NOT EXISTS (
-                            SELECT FROM (VALUES (r.languages, n.languages), (r.subtitle_languages, n.subtitle_languages)) lang(wanted, actual)
-                            WHERE CARDINALITY(wanted) > 0 AND NOT EXISTS (
+                            SELECT FROM (VALUES (r.languages, n.languages, n.verified_media->'languages'),
+                                                (r.subtitle_languages, n.subtitle_languages, n.verified_media->'subtitle_languages')) lang(wanted, actual, verified)
+                            WHERE CARDINALITY(wanted) > 0 AND CASE WHEN jsonb_array_length(verified) > 0
+                              THEN NOT (verified ?| wanted::text[]) ELSE NOT EXISTS (
                                 SELECT FROM UNNEST(actual) code, UNNEST(wanted) requested
                                 WHERE LOWER(requested::text) = CASE UPPER(code)
                                     WHEN 'JPN' THEN 'japanese' WHEN 'JA' THEN 'japanese'
                                     WHEN 'PT-BR' THEN 'portuguese' WHEN 'POR' THEN 'portuguese' WHEN 'PT' THEN 'portuguese'
-                                    WHEN 'ENG' THEN 'english' WHEN 'EN' THEN 'english' ELSE LOWER(code) END))
-                        AND CARDINALITY(r.audio_channels) = 0 AND CARDINALITY(r.audio_bitrate_sampling) = 0
-                        AND r.video_resolution_other_x IS NULL AND r.video_resolution_other_y IS NULL
-                        AND r.minimum_log_score IS NULL
+                                    WHEN 'ENG' THEN 'english' WHEN 'EN' THEN 'english' ELSE LOWER(code) END) END)
+                        AND (CARDINALITY(r.audio_channels) = 0 OR (n.verified_media->'audio_channels') ?| r.audio_channels::text[])
+                        AND (CARDINALITY(r.audio_bitrate_sampling) = 0 OR (n.verified_media->'audio_bitrate_sampling') ?| r.audio_bitrate_sampling::text[])
+                        AND (r.video_resolution_other_x IS NULL OR r.video_resolution_other_x = (n.verified_media->>'width')::int)
+                        AND (r.video_resolution_other_y IS NULL OR r.video_resolution_other_y = (n.verified_media->>'height')::int)
+                        AND (r.minimum_log_score IS NULL OR (n.verified_media->>'log_score')::int >= r.minimum_log_score)
                     )
                     "#, id, torrent_request_id
                 ).fetch_one(&mut *tx).await?;

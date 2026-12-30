@@ -729,3 +729,74 @@ async fn test_fill_and_reopen_nzb_request(pool: PgPool) {
         uploader.bonus_points + 250
     );
 }
+
+#[sqlx::test(fixtures(
+    "with_test_users",
+    "with_test_title_group",
+    "with_test_torrent_request",
+    "with_test_torrent_request_vote",
+    "with_request_nzb"
+))]
+async fn test_nzb_verified_media_requires_moderation(pool: PgPool) {
+    sqlx::query!(
+        "UPDATE users SET permissions = array_append(permissions, 'moderate_nzb') WHERE id = 101"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE torrent_requests SET audio_channels = '{2.0}', features = '{Remux}' WHERE id = 1"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let pool = Arc::new(ConnectionPool::with_pg_pool(pool));
+    let (service, user) = common::create_test_app_and_login(pool.clone(), TestUser::Standard).await;
+    let (staff_service, staff) =
+        common::create_test_app_and_login(pool.clone(), TestUser::EditArtist).await;
+    let set = |token: &str, channel: &str, score: i32| {
+        test::TestRequest::put().insert_header(auth_header(token))
+        .uri("/api/nzb/1").set_json(serde_json::json!({"verified_media":{"audio_channels":[channel],"features":["Remux"],"log_score":score}})).to_request()
+    };
+    assert_eq!(
+        test::call_service(&service, set(&user.token, "2.0", 95))
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        test::call_service(&staff_service, set(&staff.token, "2.0", 101))
+            .await
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert!(
+        pool.fill_torrent_request(None, Some(1), 1, 100)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        test::call_service(&staff_service, set(&staff.token, "5.1", 95))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    assert!(
+        pool.fill_torrent_request(None, Some(1), 1, 100)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        test::call_service(&staff_service, set(&staff.token, "2.0", 95))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    let detail = pool.get_nzb_release_detail(1).await.unwrap();
+    assert_eq!(detail.verified_media.log_score, Some(95));
+    assert!(
+        pool.fill_torrent_request(None, Some(1), 1, 100)
+            .await
+            .unwrap()
+    );
+}

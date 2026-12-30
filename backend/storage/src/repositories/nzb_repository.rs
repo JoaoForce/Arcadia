@@ -6,7 +6,7 @@ use crate::{
             NzbImportJobRow, NzbImportJobStatus, NzbIntegrationRow, NzbModerationEventRow,
             NzbPushTargetRow, NzbReleaseAttributeRow, NzbReleaseDetail, NzbReleaseFileRow,
             NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse, NzbStatsResponse,
-            SearchNzbQuery, UpdateNzbReleaseRequest, UpsertAnimeWatchlistRequest,
+            NzbVerifiedMedia, SearchNzbQuery, UpdateNzbReleaseRequest, UpsertAnimeWatchlistRequest,
             UpsertNzbIntegrationRequest,
         },
         user::APIKeyScope,
@@ -424,7 +424,7 @@ impl ConnectionPool {
             .ok_or(Error::NzbNotFound)?;
 
         let row = sqlx::query!(
-            r#"SELECT meta, nfo_content FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL"#,
+            r#"SELECT meta, nfo_content, verified_media AS "verified_media!: sqlx::types::Json<NzbVerifiedMedia>" FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL"#,
             id
         )
         .fetch_one(&mut *conn)
@@ -480,6 +480,7 @@ impl ConnectionPool {
         .await?;
 
         Ok(NzbReleaseDetail {
+            verified_media: row.verified_media.0,
             release,
             meta,
             nfo_content,
@@ -963,6 +964,32 @@ impl ConnectionPool {
         req: &UpdateNzbReleaseRequest,
     ) -> Result<NzbReleaseSummary> {
         let mut tx = self.pool.begin().await?;
+        if let Some(media) = &req.verified_media {
+            let valid_size = match (media.width, media.height) {
+                (None, None) => true,
+                (Some(w), Some(h)) => (1..=65535).contains(&w) && (1..=65535).contains(&h),
+                _ => false,
+            };
+            if !valid_size
+                || media.log_score.is_some_and(|v| !(0..=100).contains(&v))
+                || media.container.as_ref().is_some_and(|c| {
+                    c.is_empty()
+                        || c.len() > 32
+                        || !c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                })
+                || media.audio_channels.len() > 6
+                || media.audio_codec.len() > 64
+                || media.audio_bitrate_sampling.len() > 64
+                || media.features.len() > 128
+                || media.languages.len() > 256
+                || media.subtitle_languages.len() > 256
+            {
+                return Err(Error::NzbInvalid(
+                    "invalid verified media metadata".to_owned(),
+                ));
+            }
+        }
+        let verified = req.verified_media.as_ref().map(|m| serde_json::json!(m));
         let mut clear_fields: Vec<String> = req
             .clear_fields
             .iter()
@@ -999,6 +1026,7 @@ impl ConnectionPool {
                 mal_id = CASE WHEN $16::TEXT[] @> ARRAY['mal_id'] THEN NULL ELSE COALESCE($13, mal_id) END,
                 kitsu_id = CASE WHEN $16::TEXT[] @> ARRAY['kitsu_id'] THEN NULL ELSE COALESCE($14, kitsu_id) END,
                 parse_ambiguous = COALESCE($15, parse_ambiguous),
+                verified_media = COALESCE($17::jsonb, verified_media),
                 updated_at = NOW()
             WHERE id = $1 AND deleted_at IS NULL
             RETURNING id
@@ -1019,6 +1047,7 @@ impl ConnectionPool {
             req.kitsu_id,
             req.parse_ambiguous,
             &clear_fields,
+            verified,
         )
         .fetch_optional(&mut *tx)
         .await?

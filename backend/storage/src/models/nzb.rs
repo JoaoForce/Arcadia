@@ -121,6 +121,7 @@ pub struct NzbModerationEventRow {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct NzbReleaseDetail {
+    pub verified_media: NzbVerifiedMedia,
     pub release: NzbReleaseSummary,
     #[schema(value_type = serde_json::Value)]
     pub meta: Value,
@@ -231,8 +232,27 @@ pub struct NzbSearchResponse {
     pub items: Vec<NzbReleaseSummary>,
 }
 
+/// Technical facts recorded by moderators, independently from imported NZB XML.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct NzbVerifiedMedia {
+    pub source: Option<super::edition_group::Source>,
+    pub audio_codec: Vec<super::torrent::AudioCodec>,
+    pub audio_channels: Vec<super::torrent::AudioChannels>,
+    pub audio_bitrate_sampling: Vec<super::torrent::AudioBitrateSampling>,
+    pub features: Vec<super::torrent::Features>,
+    pub languages: Vec<super::torrent::Language>,
+    pub subtitle_languages: Vec<super::torrent::Language>,
+    pub container: Option<String>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    pub log_score: Option<i32>,
+}
+
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct UpdateNzbReleaseRequest {
+    /// When supplied, replaces the verified technical facts as a unit.
+    pub verified_media: Option<NzbVerifiedMedia>,
     pub clean_title: Option<String>,
     pub newznab_category_id: Option<i32>,
     pub title_group_id: Option<i32>,
