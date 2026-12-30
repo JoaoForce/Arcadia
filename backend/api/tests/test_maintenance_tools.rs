@@ -463,3 +463,23 @@ async fn test_missing_public_ratings_are_created_then_fetched_in_the_background(
     let link = "https://www.discogs.com/master/1154826-The-Beatles-Love-Me-Do".to_owned();
     assert_eq!(ratings, [(link, Some(8.2), Some(1234))]);
 }
+
+#[sqlx::test(fixtures("with_test_users", "with_test_title_group", "with_test_edition_group"))]
+async fn test_nzb_title_is_not_empty(pool: PgPool) {
+    sqlx::query!("INSERT INTO nzb_releases (edition_group_id, uploaded_by_id, release_name, binary_sha256, semantic_sha256, nzb_payload_gz, total_size_bytes, file_count, segment_count) VALUES (1,100,'Demo',sha256('demo'),sha256('demo'),'demo',10,1,1)")
+        .execute(&pool).await.unwrap();
+    let pool = ConnectionPool::with_pg_pool(pool);
+    assert!(
+        pool.find_empty_title_groups(None, None)
+            .await
+            .unwrap()
+            .iter()
+            .all(|title| title.id != 1)
+    );
+    assert_eq!(
+        pool.delete_empty_title_groups(None, None, Some(&[1]))
+            .await
+            .unwrap(),
+        0
+    );
+}

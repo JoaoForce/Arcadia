@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                tr.id AS tr_id,\n                tr.title_group_id AS tr_title_group_id,\n                tr.created_at AS tr_created_at,\n                tr.updated_at AS tr_updated_at,\n                tr.created_by_id AS tr_created_by_id,\n                tr.filled_by_user_id AS tr_filled_by_user_id,\n                tr.filled_by_torrent_id AS tr_filled_by_torrent_id,\n                tr.filled_at AS tr_filled_at,\n                tr.edition_name AS tr_edition_name,\n                tr.book_format AS \"tr_book_format: _\",\n                tr.source AS \"tr_source!: _\",\n                tr.release_group AS tr_release_group,\n                tr.description AS tr_description,\n                tr.container AS \"tr_container!\",\n                tr.features AS \"tr_features!: _\",\n                (SELECT to_jsonb(m) FROM torrent_request_media_columns m WHERE m.id = tr.id) AS \"tr_media!: TorrentRequestMedia\",\n                u.id AS \"created_by_id!\",\n                u.username AS \"created_by_username!\",\n                u.warned AS \"created_by_warned!\",\n                u.banned AS \"created_by_banned!\",\n                filled_by_user.id AS \"filled_by_id?\",\n                filled_by_user.username AS \"filled_by_username?\",\n                filled_by_user.warned AS \"filled_by_warned?\",\n                filled_by_user.banned AS \"filled_by_banned?\",\n                tg.id AS tg_id,\n                tg.name AS tg_name,\n                tg.content_type AS \"tg_content_type!: _\",\n                tg.original_release_date AS tg_original_release_date,\n                tg.original_release_date_only_year_known AS tg_original_release_date_only_year_known,\n                tg.covers AS \"tg_covers!\",\n                tg.platform AS \"tg_platform: _\",\n                COALESCE(\n                    (SELECT SUM(trv.bounty_upload)::BIGINT\n                     FROM torrent_request_votes trv\n                     WHERE trv.torrent_request_id = tr.id),\n                    0::BIGINT\n                ) AS \"bounty_upload!\",\n                COALESCE(\n                    (SELECT SUM(trv.bounty_bonus_points)::BIGINT\n                     FROM torrent_request_votes trv\n                     WHERE trv.torrent_request_id = tr.id),\n                    0::BIGINT\n                ) AS \"bounty_bonus_points!\",\n                COALESCE(\n                    (SELECT COUNT(DISTINCT trv2.created_by_id)::BIGINT\n                     FROM torrent_request_votes trv2\n                     WHERE trv2.torrent_request_id = tr.id),\n                    0::BIGINT\n                ) AS \"user_votes_amount!\",\n                s.id AS \"series_id?\",\n                s.name AS \"series_name?\",\n                strc.created_at AS \"subscribed_at?\"\n            FROM torrent_requests tr\n            JOIN title_groups tg ON tr.title_group_id = tg.id\n            JOIN users u ON u.id = tr.created_by_id\n            LEFT JOIN users filled_by_user ON filled_by_user.id = tr.filled_by_user_id\n            LEFT JOIN series s ON s.id = tg.series_id\n            LEFT JOIN subscriptions_torrent_request_comments strc ON strc.torrent_request_id = tr.id AND strc.user_id = $7\n            WHERE ($1::TEXT IS NULL OR tg.name ILIKE '%' || $1 || '%' OR EXISTS (SELECT 1 FROM unnest(tg.name_aliases) alias WHERE alias ILIKE '%' || $1 || '%'))\n              AND ($4 OR tr.filled_at IS NULL)\n              AND ($7::INT IS NULL OR strc.id IS NOT NULL)\n            ORDER BY\n                CASE WHEN $5 = 'name' AND $6 = 'asc' THEN tg.name END ASC,\n                CASE WHEN $5 = 'name' AND $6 = 'desc' THEN tg.name END DESC,\n                CASE WHEN $5 = 'subscribed_at' AND $6 = 'asc' THEN strc.created_at END ASC,\n                CASE WHEN $5 = 'subscribed_at' AND $6 = 'desc' THEN strc.created_at END DESC,\n                CASE WHEN $5 = 'upload' AND $6 = 'asc' THEN (SELECT COALESCE(SUM(trv.bounty_upload), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END ASC,\n                CASE WHEN $5 = 'upload' AND $6 = 'desc' THEN (SELECT COALESCE(SUM(trv.bounty_upload), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END DESC,\n                CASE WHEN $5 = 'bonus_points' AND $6 = 'asc' THEN (SELECT COALESCE(SUM(trv.bounty_bonus_points), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END ASC,\n                CASE WHEN $5 = 'bonus_points' AND $6 = 'desc' THEN (SELECT COALESCE(SUM(trv.bounty_bonus_points), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END DESC,\n                CASE WHEN $5 = 'voters' AND $6 = 'asc' THEN (SELECT COALESCE(COUNT(DISTINCT trv.created_by_id), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END ASC,\n                CASE WHEN $5 = 'voters' AND $6 = 'desc' THEN (SELECT COALESCE(COUNT(DISTINCT trv.created_by_id), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END DESC,\n                CASE WHEN $5 = 'created_at' AND $6 = 'asc' THEN tr.created_at END ASC,\n                CASE WHEN $5 = 'created_at' AND $6 = 'desc' THEN tr.created_at END DESC,\n                CASE WHEN $5 = 'requested_by' AND $6 = 'asc' THEN u.username END ASC,\n                CASE WHEN $5 = 'requested_by' AND $6 = 'desc' THEN u.username END DESC,\n                CASE WHEN $5 = 'filled_at' AND $6 = 'asc' THEN tr.filled_at END ASC NULLS LAST,\n                CASE WHEN $5 = 'filled_at' AND $6 = 'desc' THEN tr.filled_at END DESC NULLS LAST,\n                CASE WHEN $5 = 'filled_by' AND $6 = 'asc' THEN filled_by_user.username END ASC NULLS LAST,\n                CASE WHEN $5 = 'filled_by' AND $6 = 'desc' THEN filled_by_user.username END DESC NULLS LAST,\n                tr.id DESC\n            LIMIT $2 OFFSET $3\n            ",
+  "query": "\n            SELECT\n                tr.id AS tr_id,\n                tr.title_group_id AS tr_title_group_id,\n                tr.created_at AS tr_created_at,\n                tr.updated_at AS tr_updated_at,\n                tr.created_by_id AS tr_created_by_id,\n                tr.filled_by_user_id AS tr_filled_by_user_id,\n                tr.filled_by_torrent_id AS tr_filled_by_torrent_id,\n                tr.filled_by_nzb_id AS tr_filled_by_nzb_id,\n                tr.filled_at AS tr_filled_at,\n                tr.edition_name AS tr_edition_name,\n                tr.book_format AS \"tr_book_format: _\",\n                tr.source AS \"tr_source!: _\",\n                tr.release_group AS tr_release_group,\n                tr.description AS tr_description,\n                tr.container AS \"tr_container!\",\n                tr.features AS \"tr_features!: _\",\n                (SELECT to_jsonb(m) FROM torrent_request_media_columns m WHERE m.id = tr.id) AS \"tr_media!: TorrentRequestMedia\",\n                u.id AS \"created_by_id!\",\n                u.username AS \"created_by_username!\",\n                u.warned AS \"created_by_warned!\",\n                u.banned AS \"created_by_banned!\",\n                filled_by_user.id AS \"filled_by_id?\",\n                filled_by_user.username AS \"filled_by_username?\",\n                filled_by_user.warned AS \"filled_by_warned?\",\n                filled_by_user.banned AS \"filled_by_banned?\",\n                tg.id AS tg_id,\n                tg.name AS tg_name,\n                tg.content_type AS \"tg_content_type!: _\",\n                tg.original_release_date AS tg_original_release_date,\n                tg.original_release_date_only_year_known AS tg_original_release_date_only_year_known,\n                tg.covers AS \"tg_covers!\",\n                tg.platform AS \"tg_platform: _\",\n                COALESCE(\n                    (SELECT SUM(trv.bounty_upload)::BIGINT\n                     FROM torrent_request_votes trv\n                     WHERE trv.torrent_request_id = tr.id),\n                    0::BIGINT\n                ) AS \"bounty_upload!\",\n                COALESCE(\n                    (SELECT SUM(trv.bounty_bonus_points)::BIGINT\n                     FROM torrent_request_votes trv\n                     WHERE trv.torrent_request_id = tr.id),\n                    0::BIGINT\n                ) AS \"bounty_bonus_points!\",\n                COALESCE(\n                    (SELECT COUNT(DISTINCT trv2.created_by_id)::BIGINT\n                     FROM torrent_request_votes trv2\n                     WHERE trv2.torrent_request_id = tr.id),\n                    0::BIGINT\n                ) AS \"user_votes_amount!\",\n                s.id AS \"series_id?\",\n                s.name AS \"series_name?\",\n                strc.created_at AS \"subscribed_at?\"\n            FROM torrent_requests tr\n            JOIN title_groups tg ON tr.title_group_id = tg.id\n            JOIN users u ON u.id = tr.created_by_id\n            LEFT JOIN users filled_by_user ON filled_by_user.id = tr.filled_by_user_id\n            LEFT JOIN series s ON s.id = tg.series_id\n            LEFT JOIN subscriptions_torrent_request_comments strc ON strc.torrent_request_id = tr.id AND strc.user_id = $7\n            WHERE ($1::TEXT IS NULL OR tg.name ILIKE '%' || $1 || '%' OR EXISTS (SELECT 1 FROM unnest(tg.name_aliases) alias WHERE alias ILIKE '%' || $1 || '%'))\n              AND ($4 OR tr.filled_at IS NULL)\n              AND ($7::INT IS NULL OR strc.id IS NOT NULL)\n            ORDER BY\n                CASE WHEN $5 = 'name' AND $6 = 'asc' THEN tg.name END ASC,\n                CASE WHEN $5 = 'name' AND $6 = 'desc' THEN tg.name END DESC,\n                CASE WHEN $5 = 'subscribed_at' AND $6 = 'asc' THEN strc.created_at END ASC,\n                CASE WHEN $5 = 'subscribed_at' AND $6 = 'desc' THEN strc.created_at END DESC,\n                CASE WHEN $5 = 'upload' AND $6 = 'asc' THEN (SELECT COALESCE(SUM(trv.bounty_upload), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END ASC,\n                CASE WHEN $5 = 'upload' AND $6 = 'desc' THEN (SELECT COALESCE(SUM(trv.bounty_upload), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END DESC,\n                CASE WHEN $5 = 'bonus_points' AND $6 = 'asc' THEN (SELECT COALESCE(SUM(trv.bounty_bonus_points), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END ASC,\n                CASE WHEN $5 = 'bonus_points' AND $6 = 'desc' THEN (SELECT COALESCE(SUM(trv.bounty_bonus_points), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END DESC,\n                CASE WHEN $5 = 'voters' AND $6 = 'asc' THEN (SELECT COALESCE(COUNT(DISTINCT trv.created_by_id), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END ASC,\n                CASE WHEN $5 = 'voters' AND $6 = 'desc' THEN (SELECT COALESCE(COUNT(DISTINCT trv.created_by_id), 0) FROM torrent_request_votes trv WHERE trv.torrent_request_id = tr.id) END DESC,\n                CASE WHEN $5 = 'created_at' AND $6 = 'asc' THEN tr.created_at END ASC,\n                CASE WHEN $5 = 'created_at' AND $6 = 'desc' THEN tr.created_at END DESC,\n                CASE WHEN $5 = 'requested_by' AND $6 = 'asc' THEN u.username END ASC,\n                CASE WHEN $5 = 'requested_by' AND $6 = 'desc' THEN u.username END DESC,\n                CASE WHEN $5 = 'filled_at' AND $6 = 'asc' THEN tr.filled_at END ASC NULLS LAST,\n                CASE WHEN $5 = 'filled_at' AND $6 = 'desc' THEN tr.filled_at END DESC NULLS LAST,\n                CASE WHEN $5 = 'filled_by' AND $6 = 'asc' THEN filled_by_user.username END ASC NULLS LAST,\n                CASE WHEN $5 = 'filled_by' AND $6 = 'desc' THEN filled_by_user.username END DESC NULLS LAST,\n                tr.id DESC\n            LIMIT $2 OFFSET $3\n            ",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "tr_filled_by_nzb_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "torrent_requests",
+            "name": "filled_by_nzb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "tr_filled_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "tr_edition_name",
         "type_info": "Text",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "tr_book_format: _",
         "type_info": {
           "Custom": {
@@ -124,7 +135,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "tr_source!: _",
         "type_info": {
           "Custom": {
@@ -168,7 +179,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "tr_release_group",
         "type_info": "Varchar",
         "origin": {
@@ -179,7 +190,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "tr_description",
         "type_info": "Text",
         "origin": {
@@ -190,7 +201,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "tr_container!",
         "type_info": "VarcharArray",
         "origin": {
@@ -201,7 +212,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "tr_features!: _",
         "type_info": {
           "Custom": {
@@ -236,13 +247,13 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "tr_media!: TorrentRequestMedia",
         "type_info": "Jsonb",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "created_by_id!",
         "type_info": "Int4",
         "origin": {
@@ -253,7 +264,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "created_by_username!",
         "type_info": "Varchar",
         "origin": {
@@ -264,7 +275,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "created_by_warned!",
         "type_info": "Bool",
         "origin": {
@@ -275,7 +286,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "created_by_banned!",
         "type_info": "Bool",
         "origin": {
@@ -286,7 +297,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "filled_by_id?",
         "type_info": "Int4",
         "origin": {
@@ -297,7 +308,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "filled_by_username?",
         "type_info": "Varchar",
         "origin": {
@@ -308,7 +319,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "filled_by_warned?",
         "type_info": "Bool",
         "origin": {
@@ -319,7 +330,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "filled_by_banned?",
         "type_info": "Bool",
         "origin": {
@@ -330,7 +341,7 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "tg_id",
         "type_info": "Int4",
         "origin": {
@@ -341,7 +352,7 @@
         }
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "tg_name",
         "type_info": "Text",
         "origin": {
@@ -352,7 +363,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "tg_content_type!: _",
         "type_info": {
           "Custom": {
@@ -380,7 +391,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "tg_original_release_date",
         "type_info": "Date",
         "origin": {
@@ -391,7 +402,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 29,
         "name": "tg_original_release_date_only_year_known",
         "type_info": "Bool",
         "origin": {
@@ -402,7 +413,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 30,
         "name": "tg_covers!",
         "type_info": "TextArray",
         "origin": {
@@ -413,7 +424,7 @@
         }
       },
       {
-        "ordinal": 30,
+        "ordinal": 31,
         "name": "tg_platform: _",
         "type_info": {
           "Custom": {
@@ -488,25 +499,25 @@
         }
       },
       {
-        "ordinal": 31,
+        "ordinal": 32,
         "name": "bounty_upload!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 32,
+        "ordinal": 33,
         "name": "bounty_bonus_points!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 33,
+        "ordinal": 34,
         "name": "user_votes_amount!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 34,
+        "ordinal": 35,
         "name": "series_id?",
         "type_info": "Int8",
         "origin": {
@@ -517,7 +528,7 @@
         }
       },
       {
-        "ordinal": 35,
+        "ordinal": 36,
         "name": "series_name?",
         "type_info": "Varchar",
         "origin": {
@@ -528,7 +539,7 @@
         }
       },
       {
-        "ordinal": 36,
+        "ordinal": 37,
         "name": "subscribed_at?",
         "type_info": "Timestamptz",
         "origin": {
@@ -556,6 +567,7 @@
       false,
       false,
       false,
+      true,
       true,
       true,
       true,
@@ -590,5 +602,5 @@
       false
     ]
   },
-  "hash": "eab0c9f9fedb1c939d9e56ce34563f24704f14d9b5f038a0c3df1b9feb26fd36"
+  "hash": "c2b7655e639bc5ee36c63bfe86af6a83f21080893e9a661905e098c0c344e313"
 }

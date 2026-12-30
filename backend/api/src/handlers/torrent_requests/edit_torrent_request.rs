@@ -56,6 +56,7 @@ pub async fn exec(
             "updated_at",
             "filled_by_user_id",
             "filled_by_torrent_id",
+            "filled_by_nzb_id",
             "filled_at",
         ],
     ) {

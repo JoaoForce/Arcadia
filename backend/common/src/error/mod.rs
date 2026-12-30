@@ -159,20 +159,23 @@ pub enum Error {
     #[error("could not find the torrent request")]
     CouldNotFindTheTorrentRequest(#[source] sqlx::Error),
 
-    #[error("this torrent doesn't match the criteria of the request")]
+    #[error("this release doesn't match the criteria of the request")]
     TorrentNotMatchingRequest,
 
-    #[error("this torrent request is already filled")]
+    #[error("provide exactly one release ID")]
+    InvalidRequestRelease,
+
+    #[error("this request is already filled")]
     TorrentRequestAlreadyFilled,
 
-    #[error("this torrent request is not filled")]
+    #[error("this request is not filled")]
     TorrentRequestNotFilled,
 
     #[error("the reason of a torrent request unfill cannot be empty")]
     TorrentRequestUnfillReasonEmpty,
 
     #[error(
-        "during the first hour after upload, only the torrent uploader can fill requests with this torrent"
+        "during the first hour after upload, only the uploader can fill requests with this release"
     )]
     TorrentRequestFillUploaderOnlyWithinFirstHour,
 
@@ -1106,6 +1109,7 @@ impl actix_web::ResponseError for Error {
             | Error::InvalidMusicbrainzUrl
             | Error::InvalidComicVineUrl
             | Error::BookFormatRequired
+            | Error::InvalidRequestRelease
             | Error::NzbInvalid(_)
             | Error::SsrfBlocked(_)
             | Error::NoPublicRatingProvider(_) => StatusCode::BAD_REQUEST,

@@ -578,7 +578,7 @@ async fn test_staff_can_unfill_torrent_request_and_see_the_unfills(pool: PgPool)
         serde_json::from_value(torrent_request["unfills"].clone()).unwrap();
     assert_eq!(unfills.len(), 1);
     assert_eq!(unfills[0].filled_by_user.id, 101);
-    assert_eq!(unfills[0].filled_by_torrent_id, 1);
+    assert_eq!(unfills[0].filled_by_torrent_id, Some(1));
     assert_eq!(unfills[0].reason, "Wrong edition");
 }
 
@@ -643,4 +643,89 @@ async fn test_filler_is_notified_when_their_fill_is_undone(pool: PgPool) {
         })
         .expect("the filler did not receive the unfill message");
     assert_eq!(unfill_conversation.sender_id, 1);
+}
+
+#[sqlx::test(fixtures(
+    "with_test_users",
+    "with_test_title_group",
+    "with_test_torrent_request",
+    "with_test_torrent_request_vote",
+    "with_request_nzb"
+))]
+async fn test_fill_and_reopen_nzb_request(pool: PgPool) {
+    let pool = Arc::new(ConnectionPool::with_pg_pool(pool));
+    let (service, user) = common::create_test_app_and_login(pool.clone(), TestUser::Standard).await;
+    let before = pool.find_user_with_id(100).await.unwrap();
+    let fill = |id: Option<i64>, torrent: Option<i32>| {
+        test::TestRequest::post()
+            .insert_header(auth_header(&user.token))
+            .uri("/api/torrent-requests/fill")
+            .set_json(
+                serde_json::json!({"torrent_request_id":1, "nzb_id":id, "torrent_id":torrent}),
+            )
+            .to_request()
+    };
+    for req in [fill(None, None), fill(Some(1), Some(1))] {
+        assert_eq!(
+            test::call_service(&service, req).await.status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    for id in [2, 3, 4, 5, 6, 999] {
+        assert!(
+            test::call_service(&service, fill(Some(id), None))
+                .await
+                .status()
+                .is_client_error()
+        );
+    }
+    assert_eq!(
+        test::call_service(&service, fill(Some(1), None))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    assert!(
+        test::call_service(&service, fill(Some(1), None))
+            .await
+            .status()
+            .is_client_error()
+    );
+    let filled = pool.find_torrent_request(1).await.unwrap();
+    assert_eq!(filled.filled_by_nzb_id, Some(1));
+    assert_eq!(filled.filled_by_torrent_id, None);
+    let after = pool.find_user_with_id(100).await.unwrap();
+    assert_eq!(after.bonus_points, before.bonus_points + 500);
+    assert_eq!(after.requests_filled, before.requests_filled + 1);
+    let reopen = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/torrent-requests/unfill")
+        .set_json(serde_json::json!({"torrent_request_id":1,"reason":"Wrong edition"}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&service, reopen).await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        pool.find_torrent_request(1).await.unwrap().filled_by_nzb_id,
+        None
+    );
+    let reopened = pool.find_user_with_id(100).await.unwrap();
+    assert_eq!(reopened.bonus_points, before.bonus_points);
+    assert_eq!(reopened.requests_filled, before.requests_filled);
+    let uploader = pool.find_user_with_id(101).await.unwrap();
+    assert_eq!(
+        test::call_service(&service, fill(Some(7), None))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        pool.find_user_with_id(100).await.unwrap().bonus_points,
+        before.bonus_points + 250
+    );
+    assert_eq!(
+        pool.find_user_with_id(101).await.unwrap().bonus_points,
+        uploader.bonus_points + 250
+    );
 }

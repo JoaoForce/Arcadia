@@ -22,7 +22,7 @@ pub struct TorrentRequestFillResponse {
       ("http" = ["Bearer"])
     ),
     responses(
-        (status = 200, description = "Successfully filled the torrent request", body = TorrentRequestFillResponse),
+        (status = 200, description = "Filled with exactly one approved NZB or legacy release", body = TorrentRequestFillResponse),
     )
 )]
 pub async fn exec(
@@ -34,6 +34,7 @@ pub async fn exec(
         .pool
         .fill_torrent_request(
             torrent_request_fill.torrent_id,
+            torrent_request_fill.nzb_id,
             torrent_request_fill.torrent_request_id,
             user.sub,
         )

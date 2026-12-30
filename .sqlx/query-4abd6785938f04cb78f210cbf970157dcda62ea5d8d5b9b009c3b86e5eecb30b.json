@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n                SELECT\n                    tr.id, tr.title_group_id, tr.created_at, tr.updated_at, tr.created_by_id,\n                    tr.filled_by_user_id, tr.filled_by_torrent_id, tr.filled_at,\n                    tr.edition_name,\n                    tr.book_format AS \"book_format: BookFormat\",\n                    tr.source AS \"source: Vec<Source>\",\n                    tr.release_group, tr.description,\n                    tr.container,\n                    tr.features AS \"features: Vec<Features>\",\n                    (SELECT to_jsonb(m) FROM torrent_request_media_columns m WHERE m.id = tr.id)\n                        AS \"media!: TorrentRequestMedia\",\n                    u.id AS \"u_id!\", u.username AS \"u_username!\",\n                    u.warned AS \"u_warned!\", u.banned AS \"u_banned!\",\n                    fu.id AS \"fu_id?\", fu.username AS \"fu_username?\",\n                    fu.warned AS \"fu_warned?\", fu.banned AS \"fu_banned?\",\n                    COALESCE(SUM(trv.bounty_upload), 0)::BIGINT AS \"total_upload_bounty!: i64\",\n                    COALESCE(SUM(trv.bounty_bonus_points), 0)::BIGINT AS \"total_bonus_bounty!: i64\",\n                    COUNT(DISTINCT trv.created_by_id) AS \"user_votes_amount!\"\n                FROM torrent_requests tr\n                LEFT JOIN torrent_request_votes trv ON tr.id = trv.torrent_request_id\n                JOIN users u ON u.id = tr.created_by_id\n                LEFT JOIN users fu ON fu.id = tr.filled_by_user_id\n                WHERE tr.title_group_id = $1\n                GROUP BY tr.id, u.id, u.username, u.warned, u.banned,\n                         fu.id, fu.username, fu.warned, fu.banned\n                ORDER BY tr.id\n                ",
+  "query": "\n                SELECT\n                    tr.id, tr.title_group_id, tr.created_at, tr.updated_at, tr.created_by_id,\n                    tr.filled_by_user_id, tr.filled_by_torrent_id, tr.filled_by_nzb_id, tr.filled_at,\n                    tr.edition_name,\n                    tr.book_format AS \"book_format: BookFormat\",\n                    tr.source AS \"source: Vec<Source>\",\n                    tr.release_group, tr.description,\n                    tr.container,\n                    tr.features AS \"features: Vec<Features>\",\n                    (SELECT to_jsonb(m) FROM torrent_request_media_columns m WHERE m.id = tr.id)\n                        AS \"media!: TorrentRequestMedia\",\n                    u.id AS \"u_id!\", u.username AS \"u_username!\",\n                    u.warned AS \"u_warned!\", u.banned AS \"u_banned!\",\n                    fu.id AS \"fu_id?\", fu.username AS \"fu_username?\",\n                    fu.warned AS \"fu_warned?\", fu.banned AS \"fu_banned?\",\n                    COALESCE(SUM(trv.bounty_upload), 0)::BIGINT AS \"total_upload_bounty!: i64\",\n                    COALESCE(SUM(trv.bounty_bonus_points), 0)::BIGINT AS \"total_bonus_bounty!: i64\",\n                    COUNT(DISTINCT trv.created_by_id) AS \"user_votes_amount!\"\n                FROM torrent_requests tr\n                LEFT JOIN torrent_request_votes trv ON tr.id = trv.torrent_request_id\n                JOIN users u ON u.id = tr.created_by_id\n                LEFT JOIN users fu ON fu.id = tr.filled_by_user_id\n                WHERE tr.title_group_id = $1\n                GROUP BY tr.id, u.id, u.username, u.warned, u.banned,\n                         fu.id, fu.username, fu.warned, fu.banned\n                ORDER BY tr.id\n                ",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "filled_by_nzb_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "torrent_requests",
+            "name": "filled_by_nzb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "filled_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "edition_name",
         "type_info": "Text",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "book_format: BookFormat",
         "type_info": {
           "Custom": {
@@ -124,7 +135,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "source: Vec<Source>",
         "type_info": {
           "Custom": {
@@ -168,7 +179,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "release_group",
         "type_info": "Varchar",
         "origin": {
@@ -179,7 +190,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -190,7 +201,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "container",
         "type_info": "VarcharArray",
         "origin": {
@@ -201,7 +212,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "features: Vec<Features>",
         "type_info": {
           "Custom": {
@@ -236,13 +247,13 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "media!: TorrentRequestMedia",
         "type_info": "Jsonb",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "u_id!",
         "type_info": "Int4",
         "origin": {
@@ -253,7 +264,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "u_username!",
         "type_info": "Varchar",
         "origin": {
@@ -264,7 +275,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "u_warned!",
         "type_info": "Bool",
         "origin": {
@@ -275,7 +286,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "u_banned!",
         "type_info": "Bool",
         "origin": {
@@ -286,7 +297,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "fu_id?",
         "type_info": "Int4",
         "origin": {
@@ -297,7 +308,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "fu_username?",
         "type_info": "Varchar",
         "origin": {
@@ -308,7 +319,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "fu_warned?",
         "type_info": "Bool",
         "origin": {
@@ -319,7 +330,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "fu_banned?",
         "type_info": "Bool",
         "origin": {
@@ -330,19 +341,19 @@
         }
       },
       {
-        "ordinal": 24,
+        "ordinal": 25,
         "name": "total_upload_bounty!: i64",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 25,
+        "ordinal": 26,
         "name": "total_bonus_bounty!: i64",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "user_votes_amount!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -359,6 +370,7 @@
       false,
       false,
       false,
+      true,
       true,
       true,
       true,
@@ -383,5 +395,5 @@
       null
     ]
   },
-  "hash": "1486b62654d76963b4403d779eb1466a8796b8b28338a9f1c0042e32f3513669"
+  "hash": "4abd6785938f04cb78f210cbf970157dcda62ea5d8d5b9b009c3b86e5eecb30b"
 }

@@ -283,7 +283,7 @@ impl ConnectionPool {
                 r#"
                 SELECT
                     tr.id, tr.title_group_id, tr.created_at, tr.updated_at, tr.created_by_id,
-                    tr.filled_by_user_id, tr.filled_by_torrent_id, tr.filled_at,
+                    tr.filled_by_user_id, tr.filled_by_torrent_id, tr.filled_by_nzb_id, tr.filled_at,
                     tr.edition_name,
                     tr.book_format AS "book_format: BookFormat",
                     tr.source AS "source: Vec<Source>",
@@ -630,6 +630,7 @@ impl ConnectionPool {
                     created_by_id: row.created_by_id,
                     filled_by_user_id: row.filled_by_user_id,
                     filled_by_torrent_id: row.filled_by_torrent_id,
+                    filled_by_nzb_id: row.filled_by_nzb_id,
                     filled_at: row.filled_at,
                     edition_name: row.edition_name,
                     book_format: row.book_format,
@@ -1544,6 +1545,11 @@ impl ConnectionPool {
                   WHERE eg.title_group_id = tg.id AND t.deleted_at IS NULL
               )
               AND NOT EXISTS (
+                  SELECT 1 FROM nzb_releases n
+                  LEFT JOIN edition_groups ne ON ne.id = n.edition_group_id
+                  WHERE n.deleted_at IS NULL AND (n.title_group_id = tg.id OR ne.title_group_id = tg.id)
+              )
+              AND NOT EXISTS (
                   SELECT 1 FROM torrent_requests tr WHERE tr.title_group_id = tg.id
               )
             ORDER BY tg.created_at
@@ -1629,6 +1635,11 @@ impl ConnectionPool {
                   SELECT 1 FROM torrents t
                   JOIN edition_groups eg ON eg.id = t.edition_group_id
                   WHERE eg.title_group_id = tg.id AND t.deleted_at IS NULL
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM nzb_releases n
+                  LEFT JOIN edition_groups ne ON ne.id = n.edition_group_id
+                  WHERE n.deleted_at IS NULL AND (n.title_group_id = tg.id OR ne.title_group_id = tg.id)
               )
               AND NOT EXISTS (
                   SELECT 1 FROM torrent_requests tr WHERE tr.title_group_id = tg.id

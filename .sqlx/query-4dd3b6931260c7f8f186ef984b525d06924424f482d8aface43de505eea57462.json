@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                created_by_id,\n                created_at\n            FROM torrents\n            WHERE id = $1 AND deleted_at IS NULL\n            ",
+  "query": "\n                    SELECT uploaded_by_id, created_at FROM nzb_releases\n                    WHERE id = $1 AND deleted_at IS NULL AND status = 'approved'\n                    FOR SHARE\n                    ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "created_by_id",
+        "name": "uploaded_by_id",
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "torrents",
-            "name": "created_by_id"
+            "table": "nzb_releases",
+            "name": "uploaded_by_id"
           }
         }
       },
@@ -20,7 +20,7 @@
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "torrents",
+            "table": "nzb_releases",
             "name": "created_at"
           }
         }
@@ -28,7 +28,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int4"
+        "Int8"
       ]
     },
     "nullable": [
@@ -36,5 +36,5 @@
       false
     ]
   },
-  "hash": "9c3a3c913e17292e7e5b6b1d0fc55a46dd303afdf1aadef25aee77f422549c9b"
+  "hash": "4dd3b6931260c7f8f186ef984b525d06924424f482d8aface43de505eea57462"
 }

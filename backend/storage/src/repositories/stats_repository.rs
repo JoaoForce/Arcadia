@@ -33,7 +33,7 @@ impl ConnectionPool {
                 (SELECT COUNT(*) FROM peers WHERE active = TRUE AND seeder = TRUE)::BIGINT AS "seeders!",
                 (SELECT COUNT(*) FROM peers WHERE active = TRUE AND seeder = FALSE)::BIGINT AS "leechers!",
                 (SELECT COUNT(*) FROM torrent_requests)::BIGINT AS "torrent_requests!",
-                (SELECT COUNT(*) FROM torrent_requests WHERE filled_by_torrent_id IS NOT NULL)::BIGINT AS "torrent_requests_filled!",
+                (SELECT COUNT(*) FROM torrent_requests WHERE filled_at IS NOT NULL)::BIGINT AS "torrent_requests_filled!",
                 (SELECT COUNT(*) FROM torrent_activities WHERE completed_at IS NOT NULL)::BIGINT AS "snatches!",
                 (SELECT COUNT(*) FROM series)::BIGINT AS "series!",
                 (SELECT COUNT(*) FROM collage)::BIGINT AS "collages!",

@@ -5470,6 +5470,7 @@ export interface TorrentRequest {
     'edition_name'?: string | null;
     'features': Array<Features>;
     'filled_at'?: string | null;
+    'filled_by_nzb_id'?: number | null;
     'filled_by_torrent_id'?: number | null;
     'filled_by_user_id'?: number | null;
     'id': number;
@@ -5531,7 +5532,8 @@ export interface TorrentRequestCommentWithLocation {
     'title_group_name': string;
 }
 export interface TorrentRequestFill {
-    'torrent_id': number;
+    'nzb_id'?: number | null;
+    'torrent_id'?: number | null;
     'torrent_request_id': number;
 }
 export interface TorrentRequestFillResponse {
@@ -5655,7 +5657,8 @@ export interface TorrentRequestUnfill {
 }
 export interface TorrentRequestUnfillHierarchy {
     'filled_at': string;
-    'filled_by_torrent_id': number;
+    'filled_by_nzb_id'?: number | null;
+    'filled_by_torrent_id'?: number | null;
     'filled_by_user': UserLite;
     'id': number;
     'reason': string;
