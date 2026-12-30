@@ -902,6 +902,7 @@
     "confirm_delete_emoji": "Excluir este emoji também remove {n} reações. Continuar?"
   },
   "emoji_management": {
+    "no_image_selected": "Nenhuma imagem selecionada",
     "emoji_management": "Emojis & Reações",
     "description": "Escolha os emojis disponíveis para reações e a ordem de exibição. Desativar um emoji mantém as reações já registradas.",
     "order": "Ordem",
@@ -943,6 +944,7 @@
     "tags_on_title": "Tags no título",
     "no_applied_tags": "Nenhuma tag aplicada",
     "explanation": "Revise as tags aplicadas aos títulos, veja o responsável e remova associações incorretas.",
+    "by_user": "Tags por usuário",
     "user_applied_tags": "Tags aplicadas pelo usuário ({period})",
     "user_applied_tags_period": "Período",
     "exclude_title_group_creator": "Excluir o criador do título",

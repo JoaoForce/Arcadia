@@ -82,7 +82,7 @@
         @select="onImageSelected"
       >
         <template #filelabel="{ files }"
-          ><span v-if="files?.length">{{ files[0].name }}</span></template
+          ><span>{{ files?.[0]?.name ?? t('emoji_management.no_image_selected') }}</span></template
         >
       </FileUpload>
       <Button

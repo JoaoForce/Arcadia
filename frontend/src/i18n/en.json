@@ -1514,6 +1514,7 @@
     "confirm_delete_emoji": "Deleting this emoji also removes the {n} reactions using it. Continue?"
   },
   "emoji_management": {
+    "no_image_selected": "No image selected",
     "emoji_management": "Emoji management",
     "description": "Choose the emojis members can react to posts with, and the order they appear in the picker. Disabling an emoji hides it from the picker without removing the reactions already made with it.",
     "order": "Order",
@@ -1555,6 +1556,7 @@
     "tags_on_title": "Tags on title",
     "no_applied_tags": "No applied tags found",
     "explanation": "Every tag applied to a title group, with who applied it and when. Use it to review recent tagging and remove wrong tags. The period selector does not filter the list: it only sets the time range used to count how many tags each user applied, shown in the \"Tags applied by user\" column.",
+    "by_user": "Tags per user",
     "user_applied_tags": "Tags applied by user ({period})",
     "user_applied_tags_period": "Count tags applied by each user over:",
     "exclude_title_group_creator": "Only tags applied by someone other than the title creator (also excludes them from the tags applied by user count)",

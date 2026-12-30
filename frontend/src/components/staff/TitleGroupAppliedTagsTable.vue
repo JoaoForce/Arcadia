@@ -101,13 +101,7 @@
             <TimeAgo :date="slotProps.data.created_at" />
           </template>
         </Column>
-        <Column
-          class="desktop-only"
-          field="user_applied_tags_amount"
-          style="width: 10%"
-          :header="t('applied_tag.user_applied_tags', { period: t(`applied_tag.${period}`) })"
-          sortable
-        />
+        <Column class="desktop-only" field="user_applied_tags_amount" style="width: 15%" :header="t('applied_tag.by_user')" sortable />
         <Column class="desktop-only" field="title_group_tags_amount" style="width: 7%" :header="t('applied_tag.tags_on_title')" sortable>
           <template #body="slotProps">
             <span v-tooltip.top="slotProps.data.title_group.tags.join(', ')">{{ slotProps.data.title_group.tags.length }}</span>

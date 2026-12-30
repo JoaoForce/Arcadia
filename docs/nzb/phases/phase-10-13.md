@@ -35,3 +35,7 @@ All 16 staff sections opened under an administrator on the isolated preview. His
 ## 2026-12-30 — Staff dashboard visual review
 
 Inspected the 16 preview sections with an administrator in Edge. Fixed compressed table headers and subjects at desktop widths, wrapping of NZB release names and maintenance actions, unlabeled creation controls, empty states and missing translations. Check both empty and populated tables when reviewing these screens. Historical API paths must remain accurate.
+
+### Follow-up on the deployed dashboard
+
+Reviewed all 16 staff sections in Edge on the isolated preview. The file picker needs a nonempty localized fallback because an empty slot restores the PrimeVue English default. Keep the period visible in the tag filters and the approved host hint separate from its field label.

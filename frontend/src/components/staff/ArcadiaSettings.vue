@@ -139,8 +139,9 @@
 
       <FloatLabel>
         <Chips v-model="settings.approved_image_hosts" name="approved_image_hosts" separator="," size="small" style="width: min(100%, 40em)" />
-        <label>{{ t('arcadia_settings.approved_image_hosts') }} {{ t('arcadia_settings.approved_image_hosts_hint') }}</label>
+        <label>{{ t('arcadia_settings.approved_image_hosts') }}</label>
       </FloatLabel>
+      <small class="text-muted-color">{{ t('arcadia_settings.approved_image_hosts_hint') }}</small>
 
       <div class="mt-2 mb-2">
         <Checkbox
