@@ -43,3 +43,7 @@ Reviewed all 16 staff sections in Edge on the isolated preview. The file picker 
 ### Administrative conversation list
 
 Display localized titles for the exact request notices sent by the system account. Preserve stored subjects, search terms and all user-authored content. The dashboard regression test checks the sender and exact match.
+
+### Shared palette and contrast review
+
+Align dark surfaces, link colors, muted text, status indicators, and form borders with the charcoal reference. Respect the active light/dark scheme across the catalog, forum, dashboard, profile, and NZB forms. Run npm run test:unit -- --run src/palette.test.ts in frontend. Next, visually compare both themes in the internal browser on /staff-dashboard?tab=allConversations, /notifications?tab=mentions and the catalog. The browser was unavailable during this change. Verify alias discovery separately. On the isolated fixture the REST query for Frieren matched 20 releases, while Sousou no Frieren matched none.

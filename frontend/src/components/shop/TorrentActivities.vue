@@ -376,6 +376,6 @@ onMounted(() => {
 .empty-message {
   text-align: center;
   padding: 20px;
-  color: var(--text-color-secondary);
+  color: var(--p-text-muted-color);
 }
 </style>

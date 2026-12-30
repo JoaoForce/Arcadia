@@ -162,7 +162,7 @@ const onLeaveUserIcon = () => {
   padding: 0.45rem 0.95rem;
   border-radius: 0.55rem;
   background-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-size: 0.875rem;
   font-weight: 700;
   text-decoration: none;
@@ -221,8 +221,8 @@ const onLeaveUserIcon = () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--p-surface-800);
-  color: var(--p-surface-950);
+  background-color: var(--color-background-primary);
+  color: var(--p-text-color);
 }
 
 .avatar-cat {
@@ -264,7 +264,7 @@ const onLeaveUserIcon = () => {
 }
 
 .menu-row:hover {
-  background-color: var(--p-surface-700);
+  background-color: var(--color-hover);
 }
 
 .menu-btn {

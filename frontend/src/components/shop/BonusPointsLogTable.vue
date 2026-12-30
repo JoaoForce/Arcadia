@@ -233,14 +233,14 @@ onMounted(() => {
 .empty-message {
   text-align: center;
   padding: 20px;
-  color: var(--text-color-secondary);
+  color: var(--p-text-muted-color);
 }
 
 .positive {
-  color: var(--p-green-500);
+  color: var(--color-success);
 }
 
 .negative {
-  color: var(--p-red-500);
+  color: var(--color-danger);
 }
 </style>

@@ -145,7 +145,7 @@ const uploadFiles = (files: File[]) => {
 }
 
 .image-preview-item.uploaded .pi-check {
-  color: var(--p-green-500);
+  color: var(--color-success);
 }
 
 .image-preview-item.fade-out {

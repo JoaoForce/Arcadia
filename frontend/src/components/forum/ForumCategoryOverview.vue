@@ -193,7 +193,7 @@ const onSubCategoriesReordered = () => {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.75rem 1.15rem;
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -270,7 +270,7 @@ const onSubCategoriesReordered = () => {
   min-width: 2.1rem;
   padding: 0.15rem 0.5rem;
   border-radius: 0.4rem;
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   border: 1px solid var(--color-border);
   text-align: center;
   font-size: 0.82rem;

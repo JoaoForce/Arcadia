@@ -54,7 +54,7 @@ const { t } = useI18n()
 }
 
 .zero {
-  color: var(--p-red-500);
+  color: var(--color-danger);
   display: flex;
   align-items: center;
   justify-content: center;

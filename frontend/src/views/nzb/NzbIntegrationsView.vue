@@ -603,7 +603,7 @@ onMounted(() => {
 .int-btn.is-mint {
   background-color: var(--color-primary);
   border-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-weight: 700;
 }
 
@@ -667,7 +667,7 @@ onMounted(() => {
   padding: 0.65rem 0.9rem;
   border-radius: 0.65rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -719,7 +719,7 @@ onMounted(() => {
   margin-bottom: 1rem;
   border-radius: 0.7rem;
   border: 1px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
-  background-color: color-mix(in srgb, var(--color-primary) 12%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-background-secondary));
 }
 
 .fresh-key-label {
@@ -748,7 +748,7 @@ onMounted(() => {
   padding: 1.5rem 1rem;
   border-radius: 0.7rem;
   border: 1px dashed var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-muted-color);
   font-size: 0.88rem;
   text-align: center;
@@ -764,7 +764,7 @@ onMounted(() => {
   padding: 0.7rem 0.95rem;
   border-radius: 0.65rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -817,7 +817,7 @@ onMounted(() => {
   padding: 1rem;
   border-radius: 0.75rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
 }
 
 .guide-head {
@@ -863,13 +863,13 @@ onMounted(() => {
   padding: 0.38rem 0.75rem;
   border-radius: 0.5rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   font-size: 0.82rem;
 }
 
 .cat-chip.is-anime {
   border-color: var(--color-primary);
-  background-color: color-mix(in srgb, var(--color-primary) 12%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-background-secondary));
 }
 
 .cat-code {
@@ -892,7 +892,7 @@ onMounted(() => {
   padding: 0.35rem 0.7rem;
   border-radius: 0.45rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--color-secondary);
   font-size: 0.78rem;
   font-weight: 700;
@@ -909,7 +909,7 @@ onMounted(() => {
   padding: 1.1rem;
   border-radius: 0.75rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -973,7 +973,7 @@ onMounted(() => {
 .kind-pill {
   padding: 0.15rem 0.5rem;
   border-radius: 0.35rem;
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   border: 1px solid var(--color-border);
   font-size: 0.78rem;
   font-weight: 700;

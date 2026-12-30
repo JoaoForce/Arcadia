@@ -1491,7 +1491,7 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   align-items: center;
   gap: 0.5rem;
   padding: 0.65rem 1rem;
-  background-color: color-mix(in srgb, var(--color-primary) 17%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-primary) 17%, var(--color-background-secondary));
   border-bottom: 1px solid var(--color-border);
   color: var(--color-primary);
   font-size: 1.05rem;
@@ -1697,7 +1697,7 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   padding: 0.45rem 0.65rem;
   border-radius: 0.45rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-color);
   font-size: 0.82rem;
   font-weight: 600;
@@ -1853,7 +1853,7 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   margin: 0 1rem 1rem;
   border-radius: 0.6rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   overflow-x: auto;
 }
 
@@ -1970,7 +1970,7 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   border-radius: 0.55rem;
   border: 1px solid var(--color-primary);
   background-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
@@ -1992,7 +1992,7 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   padding: 0.7rem 1rem;
   border-radius: 0.55rem;
   border: 1px solid color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-color);
   font-size: 0.95rem;
   font-weight: 700;

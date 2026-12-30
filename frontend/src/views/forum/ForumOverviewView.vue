@@ -135,7 +135,7 @@ const onCategoriesReordered = () => {
 .forum-btn.is-mint {
   background-color: var(--color-primary);
   border-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-weight: 700;
 }
 
@@ -151,7 +151,7 @@ const onCategoriesReordered = () => {
   align-items: center;
   gap: 0.5rem;
   padding: 0.8rem 1.15rem;
-  background-color: color-mix(in srgb, var(--color-primary) 15%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-primary) 15%, var(--color-background-secondary));
   border-bottom: 1px solid var(--color-border);
   color: var(--color-primary);
 }

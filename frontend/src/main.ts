@@ -1,3 +1,4 @@
+import { charcoal, primary } from './palette'
 import { createApp, toRaw } from 'vue'
 import App from './App.vue'
 import { referrerPolicy } from './services/helpers'
@@ -27,41 +28,17 @@ app.config.globalProperties.$referrerPolicy = referrerPolicy
 
 const CustomThemePreset = definePreset(Aura, {
   semantic: {
-    // Aura's dark scheme uses 400 as the primary color, 300 on hover and 200 when active
-    primary: {
-      50: '#eefcf6',
-      100: '#d8f8eb',
-      200: '#b6f1d9',
-      300: '#8be9c2',
-      400: '#5fe1ab',
-      500: '#29d68e',
-      600: '#21b074',
-      700: '#22875d',
-      800: '#1b6a49',
-      900: '#15563b',
-      950: '#0c3122',
-    },
+    primary,
     colorScheme: {
+      light: {
+        primary: { color: '{primary.700}', hoverColor: '{primary.800}', activeColor: '{primary.900}', contrastColor: '{surface.0}' },
+        text: { mutedColor: '{surface.600}' },
+      },
       dark: {
-        // Deep charcoal-obsidian palette matching Arcadia NZB design prints
-        surface: {
-          0: '#ffffff',
-          50: '#f4f6f8',
-          100: '#e5e9ef',
-          200: '#cbd2dc',
-          300: '#9aa4b2',
-          400: '#6e7887',
-          500: '#4b5362',
-          600: '#2f3642',
-          700: '#222730',
-          800: '#111317',
-          900: '#171a20',
-          950: '#0b0d10',
-        },
-        content: {
-          background: '#171a20',
-          borderColor: '#262b35',
-        },
+        surface: charcoal,
+        content: { background: '{surface.900}', borderColor: '{surface.600}', hoverBackground: '{surface.700}' },
+        formField: { background: '{surface.800}', borderColor: '{surface.500}', hoverBorderColor: '{surface.400}', placeholderColor: '{surface.400}' },
+        text: { color: '{surface.50}', mutedColor: '{surface.400}', hoverMutedColor: '{surface.300}' },
       },
     },
   },
@@ -74,7 +51,7 @@ const CustomThemePreset = definePreset(Aura, {
             secondary: {
               background: '{surface.700}',
               hoverBackground: '{surface.600}',
-              activeBackground: '{surface.500}',
+              activeBackground: '{surface.600}',
               borderColor: '{surface.700}',
               hoverBorderColor: '{surface.600}',
               activeBorderColor: '{surface.500}',

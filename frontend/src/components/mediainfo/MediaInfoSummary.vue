@@ -57,7 +57,7 @@ const summary = computed<Summary>(() => normalizeMediaInfo(props.source))
   padding: 0.5rem 0.75rem;
   font-weight: 700;
   font-size: 1.125rem;
-  border-bottom: 1px solid var(--surface-700);
+  border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
 }
 
@@ -70,7 +70,7 @@ const summary = computed<Summary>(() => normalizeMediaInfo(props.source))
   border: 0;
 }
 :deep(.p-datatable .p-datatable-tbody > tr:not(:last-child) > td) {
-  border-bottom: 1px solid var(--surface-700);
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* Keep General/Video rows on one line */
@@ -86,7 +86,7 @@ const summary = computed<Summary>(() => normalizeMediaInfo(props.source))
   line-height: 1.35rem;
   white-space: normal;
   word-break: break-word;
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   border-radius: 7px;
 }
 </style>

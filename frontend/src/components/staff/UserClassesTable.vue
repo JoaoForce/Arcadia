@@ -27,8 +27,8 @@
           </template>
           <template #body="slotProps">
             <span v-if="slotProps.data.type === 'boolean'">
-              <i v-if="slotProps.data[userClass.name]" class="pi pi-check" style="color: var(--p-green-400)" />
-              <i v-else class="pi pi-times" style="color: var(--p-red-400)" />
+              <i v-if="slotProps.data[userClass.name]" class="pi pi-check" style="color: var(--color-success)" />
+              <i v-else class="pi pi-times" style="color: var(--color-danger)" />
             </span>
             <span v-else-if="slotProps.data.type === 'bytes'">
               {{ bytesToReadable(slotProps.data[userClass.name]) }}

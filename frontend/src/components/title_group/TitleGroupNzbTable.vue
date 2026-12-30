@@ -467,11 +467,11 @@ onMounted(() => {
 }
 
 .status-approved {
-  color: var(--p-green-400);
+  color: var(--color-success);
 }
 
 .status-pending {
-  color: var(--p-yellow-400);
+  color: var(--color-warning);
 }
 
 .slug-link {
@@ -506,7 +506,7 @@ onMounted(() => {
 }
 
 .grabs-count {
-  color: var(--p-green-400);
+  color: var(--color-success);
 }
 
 .nzb-expansion {
@@ -521,7 +521,7 @@ onMounted(() => {
 
 .nfo-pre {
   max-height: 22rem;
-  background-color: var(--color-background);
+  background-color: var(--color-background-inset);
 }
 
 @media (width < 768px) {

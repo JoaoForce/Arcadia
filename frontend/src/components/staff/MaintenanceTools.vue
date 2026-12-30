@@ -247,11 +247,11 @@ const deleteEmptyTitleGroupsTool = () =>
 }
 .empty-title-groups > * {
   cursor: pointer;
-  border: 2px solid var(--p-green-500);
+  border: 2px solid var(--color-success);
   border-radius: 12px;
 }
 .empty-title-groups .deselected {
-  border-color: var(--p-red-500);
+  border-color: var(--color-danger);
 }
 /* only the content is greyed out, so the red border stays visible */
 .empty-title-groups .deselected > * {

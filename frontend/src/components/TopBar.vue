@@ -56,7 +56,7 @@ function submitSearch() {
 <style scoped>
 #top-bar {
   width: 100%;
-  background-color: var(--p-surface-950);
+  background-color: var(--color-header);
   border-bottom: 1px solid var(--color-border);
   margin-bottom: 1.5rem;
 }

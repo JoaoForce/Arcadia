@@ -111,7 +111,7 @@ const gotResults = (collageSearchResponse: PaginatedResultsCollageSearchResult) 
   padding: 0.5rem 1rem;
   border-radius: 0.55rem;
   background-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-size: 0.88rem;
   font-weight: 700;
   text-decoration: none;

@@ -768,7 +768,7 @@ onUnmounted(() => {
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--p-surface-950) 80%, transparent) 0%,
-    color-mix(in srgb, var(--p-surface-950) 35%, transparent) 45%,
+    color-mix(in srgb, var(--p-surface-950) 72%, transparent) 45%,
     transparent 100%
   );
 }
@@ -777,7 +777,7 @@ onUnmounted(() => {
   font-size: 2.5rem;
   font-weight: 700;
   font-style: italic;
-  color: var(--p-text-color);
+  color: var(--p-surface-0);
   line-height: 1.05;
 }
 
@@ -785,7 +785,7 @@ onUnmounted(() => {
   margin-top: 0.25rem;
   font-size: 0.95rem;
   font-weight: 600;
-  color: var(--p-text-color);
+  color: var(--p-surface-0);
   opacity: 0.92;
 }
 
@@ -835,7 +835,7 @@ onUnmounted(() => {
   padding: 0.42rem 0.85rem;
   border-radius: 0.5rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-muted-color);
   font-size: 0.82rem;
   font-weight: 600;
@@ -871,7 +871,7 @@ onUnmounted(() => {
   padding: 1.65rem 1.5rem;
   border-radius: 0.8rem;
   border: 1.5px dashed var(--color-border);
-  background-color: color-mix(in srgb, var(--p-surface-900) 65%, transparent);
+  background-color: color-mix(in srgb, var(--color-background-secondary) 65%, transparent);
   text-align: center;
   cursor: pointer;
   transition:
@@ -882,7 +882,7 @@ onUnmounted(() => {
 .nzb-dropzone:hover,
 .nzb-dropzone.is-dragging {
   border-color: var(--color-primary);
-  background-color: color-mix(in srgb, var(--color-primary) 7%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-primary) 7%, var(--color-background-secondary));
 }
 
 .dropzone-cloud-icon {
@@ -903,7 +903,7 @@ onUnmounted(() => {
   padding: 0.7rem 1rem;
   border-radius: 0.65rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -947,7 +947,7 @@ onUnmounted(() => {
   height: 1.65rem;
   border-radius: 50%;
   background-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -957,7 +957,7 @@ onUnmounted(() => {
 }
 
 .file-check-circle.is-invalid {
-  background-color: var(--p-surface-700);
+  background-color: var(--color-hover);
   color: var(--p-text-color);
 }
 
@@ -1007,7 +1007,7 @@ onUnmounted(() => {
   padding: 0.65rem 1.45rem;
   border-radius: 0.55rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-color);
   font-size: 0.95rem;
   font-weight: 700;
@@ -1026,7 +1026,7 @@ onUnmounted(() => {
   border-radius: 0.55rem;
   border: 1px solid var(--color-primary);
   background-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
@@ -1049,7 +1049,7 @@ onUnmounted(() => {
   border-radius: 0.75rem;
   overflow: hidden;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
 }
 
 .preview-poster-img {
@@ -1075,7 +1075,7 @@ onUnmounted(() => {
   padding: 0.38rem 0.85rem;
   border-radius: 0.5rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-muted-color);
   font-size: 0.85rem;
   font-weight: 600;

@@ -174,8 +174,8 @@ const communityStatistics = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: color-mix(in srgb, var(--color-secondary) 22%, var(--p-surface-900));
-  color: var(--p-surface-950);
+  background-color: color-mix(in srgb, var(--color-secondary) 22%, var(--color-background-secondary));
+  color: var(--p-text-color);
 }
 
 .profile-avatar-placeholder svg {

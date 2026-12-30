@@ -355,7 +355,7 @@ watch(
   padding: 0.48rem 0.9rem;
   border-radius: 0.55rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-color);
   font-size: 0.84rem;
   font-weight: 600;
@@ -384,7 +384,7 @@ watch(
   padding: 0.85rem 1rem;
   border-radius: 0.7rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -457,12 +457,12 @@ watch(
 }
 
 .staff-nav-item:hover {
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-color);
 }
 
 .staff-nav-item.is-active {
-  background-color: color-mix(in srgb, var(--color-primary) 15%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-primary) 15%, var(--color-background-secondary));
   border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
   color: var(--color-primary);
   font-weight: 700;
@@ -495,7 +495,7 @@ watch(
   padding: 0.35rem 0.75rem;
   border-radius: 0.45rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-muted-color);
   font-size: 0.8rem;
   font-weight: 600;
@@ -505,7 +505,7 @@ watch(
 .mod-pill.is-active {
   border-color: var(--color-primary);
   color: var(--color-primary);
-  background-color: color-mix(in srgb, var(--color-primary) 14%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-primary) 14%, var(--color-background-secondary));
 }
 
 .mod-rel-link {

@@ -623,7 +623,7 @@ watch(apiKeysDialogVisible, (open) => {
   padding: 0.45rem 0.9rem;
   border-radius: 0.55rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-color);
   font-size: 0.85rem;
   font-weight: 600;
@@ -639,7 +639,7 @@ watch(apiKeysDialogVisible, (open) => {
 .nzb-pill-btn.is-mint {
   background-color: var(--color-primary);
   border-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-weight: 700;
 }
 
@@ -655,7 +655,7 @@ watch(apiKeysDialogVisible, (open) => {
   height: 2.1rem;
   border-radius: 0.45rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-color);
   display: inline-flex;
   align-items: center;
@@ -686,7 +686,7 @@ watch(apiKeysDialogVisible, (open) => {
   padding: 0.85rem 1rem;
   border-radius: 0.7rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -720,7 +720,7 @@ watch(apiKeysDialogVisible, (open) => {
   padding: 0.85rem 1rem;
   border-radius: 0.65rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -753,7 +753,7 @@ watch(apiKeysDialogVisible, (open) => {
   padding: 1.75rem 1rem;
   border-radius: 0.7rem;
   border: 1px dashed var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-muted-color);
   text-align: center;
   font-size: 0.9rem;
@@ -769,7 +769,7 @@ watch(apiKeysDialogVisible, (open) => {
   padding: 0.75rem 1rem;
   border-radius: 0.65rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

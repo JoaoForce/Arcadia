@@ -500,7 +500,7 @@ onMounted(() => {
   height: 2.15rem;
   border-radius: 0.45rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-800);
+  background-color: var(--color-background-primary);
   color: var(--p-text-muted-color);
   display: inline-flex;
   align-items: center;
@@ -511,7 +511,7 @@ onMounted(() => {
 .view-btn.is-active {
   background-color: var(--color-primary);
   border-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
 }
 
 .poster-grid {
@@ -561,7 +561,7 @@ onMounted(() => {
   aspect-ratio: 2 / 3;
   object-fit: cover;
   display: block;
-  background-color: var(--p-surface-800);
+  background-color: var(--color-background-primary);
 }
 
 .bookmark-btn {
@@ -574,7 +574,7 @@ onMounted(() => {
   border-radius: 0.45rem;
   border: 1px solid color-mix(in srgb, var(--p-surface-0) 16%, transparent);
   background-color: color-mix(in srgb, var(--p-surface-950) 76%, transparent);
-  color: var(--p-text-color);
+  color: var(--p-surface-0);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -582,8 +582,8 @@ onMounted(() => {
 }
 
 .bookmark-btn.is-saved {
-  color: var(--color-primary);
-  border-color: var(--color-primary);
+  color: var(--p-primary-400);
+  border-color: var(--p-primary-400);
 }
 
 .catalog-card-footer {

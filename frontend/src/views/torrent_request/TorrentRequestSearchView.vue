@@ -195,7 +195,7 @@ watch(
 .req-filter-btn.is-active {
   border-color: var(--color-secondary);
   color: var(--p-text-color);
-  background-color: color-mix(in srgb, var(--color-secondary) 18%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-secondary) 18%, var(--color-background-secondary));
 }
 
 .req-mint-btn {
@@ -205,7 +205,7 @@ watch(
   padding: 0.5rem 1rem;
   border-radius: 0.55rem;
   background-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-size: 0.88rem;
   font-weight: 700;
   text-decoration: none;

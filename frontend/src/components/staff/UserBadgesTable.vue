@@ -50,8 +50,8 @@
             </Column>
             <Column class="desktop-only" :header="t('user_badge.is_secret')" field="is_secret" sortable style="width: 80px">
               <template #body="{ data }">
-                <i v-if="data.is_secret" class="pi pi-check" style="color: var(--p-green-400)" />
-                <i v-else class="pi pi-times" style="color: var(--p-red-400)" />
+                <i v-if="data.is_secret" class="pi pi-check" style="color: var(--color-success)" />
+                <i v-else class="pi pi-times" style="color: var(--color-danger)" />
               </template>
             </Column>
             <Column style="width: 80px">
@@ -61,7 +61,7 @@
                   v-if="canDeleteBadge"
                   v-tooltip.top="t('general.delete')"
                   class="action pi pi-trash cursor-pointer ml-2"
-                  style="color: var(--p-red-500)"
+                  style="color: var(--color-danger)"
                   @click="confirmDeleteBadge(data)"
                 />
               </template>
@@ -101,7 +101,7 @@
                   v-if="canDeleteCategory"
                   v-tooltip.top="t('general.delete')"
                   class="action pi pi-trash cursor-pointer ml-2"
-                  style="color: var(--p-red-500)"
+                  style="color: var(--color-danger)"
                   @click="confirmDeleteCategory(data)"
                 />
               </template>

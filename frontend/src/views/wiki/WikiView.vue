@@ -232,13 +232,13 @@ watch(() => route.params.id, fetchWikiArticle, { immediate: true })
 
 .wiki-btn.is-active {
   border-color: var(--color-secondary);
-  background-color: color-mix(in srgb, var(--color-secondary) 18%, var(--p-surface-900));
+  background-color: color-mix(in srgb, var(--color-secondary) 18%, var(--color-background-secondary));
 }
 
 .wiki-btn.is-mint {
   background-color: var(--color-primary);
   border-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-weight: 700;
 }
 
@@ -315,7 +315,7 @@ watch(() => route.params.id, fetchWikiArticle, { immediate: true })
   height: 1.9rem;
   border-radius: 0.4rem;
   border: 1px solid var(--color-border);
-  background-color: var(--p-surface-900);
+  background-color: var(--color-background-secondary);
   color: var(--p-text-color);
   cursor: pointer;
 }

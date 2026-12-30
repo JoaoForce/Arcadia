@@ -543,7 +543,7 @@ onMounted(() => {
 
 .hero-eyebrow {
   display: inline-block;
-  color: var(--color-primary);
+  color: var(--p-primary-400);
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -555,19 +555,19 @@ onMounted(() => {
   font-size: 2.6rem;
   font-weight: 800;
   line-height: 1.08;
-  color: var(--p-text-color);
+  color: var(--p-surface-0);
 }
 
 .hero-subtitle {
   margin: 0.25rem 0 0;
   font-size: 1.15rem;
   font-weight: 700;
-  color: var(--p-text-color);
+  color: var(--p-surface-0);
 }
 
 .hero-synopsis {
   margin: 0.5rem 0 1rem;
-  color: var(--p-text-muted-color);
+  color: var(--p-surface-100);
   font-size: 0.9rem;
   line-height: 1.45;
   display: -webkit-box;
@@ -583,7 +583,7 @@ onMounted(() => {
   padding: 0.55rem 1.15rem;
   border-radius: 0.55rem;
   background-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-size: 0.9rem;
   font-weight: 700;
   text-decoration: none;
@@ -657,7 +657,7 @@ onMounted(() => {
 .day-pill.is-active {
   background-color: var(--color-primary);
   border-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-weight: 700;
 }
 

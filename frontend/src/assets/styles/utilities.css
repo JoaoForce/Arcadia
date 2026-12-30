@@ -10,16 +10,16 @@
   margin-bottom: 0.5rem;
 }
 .warning {
-  color: var(--p-orange-400);
+  color: var(--color-warning);
 }
 .danger {
-  color: var(--p-red-400);
+  color: var(--color-danger);
 }
 .no-color {
   color: unset;
 }
 .bg-unread {
-  background-color: color-mix(in srgb, var(--color-secondary) 15%, var(--p-surface-900)) !important;
+  background-color: color-mix(in srgb, var(--color-secondary) 15%, var(--color-background-secondary)) !important;
 }
 .pre-style {
   font-family: monospace !important;

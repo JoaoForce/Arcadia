@@ -131,7 +131,7 @@ const revoke = () => {
   right: -6px;
   background-color: var(--color-background-secondary);
   border-radius: 50%;
-  color: var(--p-red-500);
+  color: var(--color-danger);
   cursor: pointer;
   font-size: 1.1rem;
   display: none;

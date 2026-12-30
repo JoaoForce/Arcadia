@@ -278,12 +278,12 @@ const onSubCategoryDeleted = () => {
   padding: 0.45rem 0.95rem;
   border-radius: 0.55rem;
   background-color: var(--color-primary);
-  color: var(--p-surface-950);
+  color: var(--p-primary-contrast-color);
   font-size: 0.86rem;
   font-weight: 700;
   text-decoration: none;
   i {
-    color: var(--p-surface-950);
+    color: var(--p-primary-contrast-color);
     margin: 0;
   }
 }
