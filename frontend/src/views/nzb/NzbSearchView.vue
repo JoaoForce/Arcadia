@@ -179,7 +179,7 @@
             />
             <div class="nzb-card-badges flex justify-content-between align-items-start gap-1">
               <Tag :value="categoryLabel(item.newznab_category_id)" severity="secondary" class="nzb-badge-cat" />
-              <Tag v-if="item.resolution" :value="item.resolution" severity="info" class="nzb-badge-res" />
+              <span v-if="item.resolution" class="nzb-res-pill">{{ item.resolution }}</span>
             </div>
           </RouterLink>
           <div class="p-2 flex flex-column gap-1 flex-1">
@@ -501,8 +501,17 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nzb-badge-res {
+.nzb-res-pill {
   flex-shrink: 0;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.38rem;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+  background-color: color-mix(in srgb, var(--p-surface-950) 84%, transparent);
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .line-clamp-title {
   display: -webkit-box;

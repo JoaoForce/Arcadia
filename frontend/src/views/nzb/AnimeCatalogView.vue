@@ -587,7 +587,8 @@ function canonicalGenreSlug(tag: string): string | null {
     special: 'especial',
     movie: 'filme',
   }
-  return mapSlug[low] ?? low
+  const mapped = mapSlug[low] ?? low
+  return mapped in TAG_LABELS_PT ? mapped : null
 }
 
 function formatCatalogTagsDisplay(tags: string[]): string {

@@ -8,7 +8,7 @@
     <Message v-else-if="errorMsg" severity="error">{{ errorMsg }}</Message>
     <template v-else-if="detail">
       <div class="flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-        <div class="flex align-items-start gap-3 flex-1 min-w-0">
+        <div class="flex align-items-start gap-3 flex-1 detail-title-col">
           <RouterLink
             v-if="detail.release.cover_url && detail.release.title_group_id"
             :to="`/title-group/${detail.release.title_group_id}?nzbId=${detail.release.id}`"
@@ -605,6 +605,13 @@ onMounted(() => {
 <style scoped>
 .nzb-detail {
   overflow-wrap: anywhere;
+}
+.detail-title-col {
+  min-width: min(100%, 22rem);
+}
+.nzb-detail h1 {
+  font-size: 1.5rem;
+  line-height: 1.25;
 }
 .nzb-detail h3,
 .nzb-detail dt {
