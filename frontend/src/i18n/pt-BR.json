@@ -383,6 +383,9 @@
     "permissions_match_any": "Qualquer uma"
   },
   "conversation": {
+    "request_filled": "Seu pedido foi atendido",
+    "request_reopened": "Um pedido que você atendeu foi reaberto",
+    "request_deleted": "Um pedido em que você votou foi excluído",
     "involving_user": "Participante",
     "messages_amount": "Mensagens",
     "subject": "Assunto",

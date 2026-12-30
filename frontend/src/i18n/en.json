@@ -504,6 +504,9 @@
     }
   },
   "conversation": {
+    "request_filled": "Your request has been filled",
+    "request_reopened": "A request you filled has been reopened",
+    "request_deleted": "A request you voted on has been deleted",
     "start_conversation": "Start a conversation with {0}",
     "mass_message": "Message all matching users",
     "mass_message_placeholder_hint": "Use {'{'}username{'}'} in the message to insert each recipient's username.",

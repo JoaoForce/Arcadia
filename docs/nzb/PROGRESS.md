@@ -47,3 +47,7 @@ Inspected the 16 preview sections with an administrator in Edge. Fixed compresse
 ### Follow-up on the deployed dashboard
 
 Reviewed all 16 staff sections in Edge on the isolated preview. The file picker needs a nonempty localized fallback because an empty slot restores the PrimeVue English default. Keep the period visible in the tag filters and the approved host hint separate from its field label.
+
+### Administrative conversation list
+
+Display localized titles for the exact request notices sent by the system account. Preserve stored subjects, search terms and all user-authored content. The dashboard regression test checks the sender and exact match.

@@ -127,3 +127,15 @@ export const staffDashboardTabs: StaffDashboardTab[] = [
 
 export const visibleStaffDashboardTabs = (userPermissions: UserPermission[]) =>
   staffDashboardTabs.filter((tab) => tab.permissions.some((p) => userPermissions.includes(p)))
+
+// Account 1 sends the request notifications in torrent_request_repository.rs.
+const requestSubjects = new Map([
+  ['Your request has been filled', 'conversation.request_filled'],
+  ['A request you filled has been reopened', 'conversation.request_reopened'],
+  ['A torrent request you filled has been unfilled', 'conversation.request_reopened'],
+  ['A torrent request you voted on has been deleted', 'conversation.request_deleted'],
+])
+export function staffConversationSubject(senderId: number, subject: string, translate: (key: string) => string): string {
+  const key = senderId === 1 ? requestSubjects.get(subject) : undefined
+  return key ? translate(key) : subject
+}
