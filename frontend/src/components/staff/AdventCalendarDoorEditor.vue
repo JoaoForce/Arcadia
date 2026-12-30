@@ -37,7 +37,7 @@
     </FloatLabel>
 
     <div class="rewards">
-      <div v-for="rewardName in rewardNames" :key="rewardName" class="reward-row">
+      <div v-for="rewardName in visibleRewards" :key="rewardName" class="reward-row">
         <div class="checkbox-row reward-type">
           <Checkbox
             :modelValue="door[maxKey(rewardName)] > 0"
@@ -89,6 +89,7 @@
 <script setup lang="ts">
 import { Checkbox, FloatLabel, InputNumber, InputText, Select, Textarea } from 'primevue'
 import { computed, reactive, useId } from 'vue'
+import { legacyTracker } from '@/services/legacy'
 import { useI18n } from 'vue-i18n'
 import BBCodeEditor from '@/components/community/BBCodeEditor.vue'
 import { AdventCalendarRewardDistribution, type UserCreatedAdventCalendarDoor } from '@/services/api-schema'
@@ -114,6 +115,7 @@ const durationMinutes = computed({
 })
 
 const rewardNames = ['upload', 'download_removed', 'freeleech_tokens', 'invitations', 'bonus_points'] as const
+const visibleRewards = rewardNames.filter((name) => legacyTracker || name === 'invitations' || name === 'bonus_points')
 type RewardName = (typeof rewardNames)[number]
 const minKey = (rewardName: RewardName) => `${rewardName}_min` as const
 const maxKey = (rewardName: RewardName) => `${rewardName}_max` as const

@@ -23,7 +23,9 @@ export const mainNavItems = (permissions: UserPermission[]) => {
     { label: t('nav.rules'), icon: 'pi pi-book', route: '/wiki/article/1' },
     { label: t('nav.wiki'), icon: 'pi pi-info-circle', route: '/wiki/article/2' },
     { label: t('nav.tags'), icon: 'pi pi-tags', route: '/title-group-tags' },
-    ...(visibleStaffDashboardTabs(permissions).length > 0 ? [{ label: t('nav.staff_dashboard'), icon: 'pi pi-shield', route: '/staff-dashboard' }] : []),
+    ...(permissions.includes('moderate_nzb') || visibleStaffDashboardTabs(permissions).length > 0
+      ? [{ label: t('nav.staff_dashboard'), icon: 'pi pi-shield', route: '/staff-dashboard' }]
+      : []),
   ]
 }
 

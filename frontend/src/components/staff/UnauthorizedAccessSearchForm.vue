@@ -38,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import { visibleSetting } from '@/services/legacy'
 import { ref, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -54,10 +55,12 @@ const props = defineProps<{
 }>()
 
 const permissionOptions = ref(
-  Object.entries(UserPermission).map(([, value]) => ({
-    label: value,
-    value: value,
-  })),
+  Object.entries(UserPermission)
+    .filter(([, value]) => visibleSetting(value))
+    .map(([, value]) => ({
+      label: t('user_permissions.' + value),
+      value: value,
+    })),
 )
 
 const fromDateModel = ref<Date>(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000))

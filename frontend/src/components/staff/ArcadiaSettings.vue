@@ -31,51 +31,53 @@
         {{ $form.user_class_name_on_signup.error.message }}
       </Message>
 
-      <FloatLabel>
-        <InputNumber v-model="settings.global_download_factor" name="global_download_factor" :min="0" :step="1" size="small" />
-        <label>{{ t('arcadia_settings.global_download_factor') }}</label>
-      </FloatLabel>
-      <Message v-if="$form.global_download_factor?.invalid" severity="error" size="small" variant="simple">
-        {{ $form.global_download_factor.error.message }}
-      </Message>
+      <template v-if="legacyTracker">
+        <FloatLabel>
+          <InputNumber v-model="settings.global_download_factor" name="global_download_factor" :min="0" :step="1" size="small" />
+          <label>{{ t('arcadia_settings.global_download_factor') }}</label>
+        </FloatLabel>
+        <Message v-if="$form.global_download_factor?.invalid" severity="error" size="small" variant="simple">
+          {{ $form.global_download_factor.error.message }}
+        </Message>
 
-      <FloatLabel>
-        <InputNumber v-model="settings.global_upload_factor" name="global_upload_factor" :min="0" :step="1" size="small" />
-        <label>{{ t('arcadia_settings.global_upload_factor') }}</label>
-      </FloatLabel>
-      <Message v-if="$form.global_upload_factor?.invalid" severity="error" size="small" variant="simple">
-        {{ $form.global_upload_factor.error.message }}
-      </Message>
+        <FloatLabel>
+          <InputNumber v-model="settings.global_upload_factor" name="global_upload_factor" :min="0" :step="1" size="small" />
+          <label>{{ t('arcadia_settings.global_upload_factor') }}</label>
+        </FloatLabel>
+        <Message v-if="$form.global_upload_factor?.invalid" severity="error" size="small" variant="simple">
+          {{ $form.global_upload_factor.error.message }}
+        </Message>
 
-      <FloatLabel>
-        <InputNumber
-          v-model="settings.global_snatch_bonus_points_cost_factor"
-          name="global_snatch_bonus_points_cost_factor"
-          :min="0"
-          :max="32767"
-          :step="1"
-          size="small"
-        />
-        <label>{{ t('arcadia_settings.global_snatch_bonus_points_cost_factor') }}</label>
-      </FloatLabel>
-      <Message v-if="$form.global_snatch_bonus_points_cost_factor?.invalid" severity="error" size="small" variant="simple">
-        {{ $form.global_snatch_bonus_points_cost_factor.error.message }}
-      </Message>
+        <FloatLabel>
+          <InputNumber
+            v-model="settings.global_snatch_bonus_points_cost_factor"
+            name="global_snatch_bonus_points_cost_factor"
+            :min="0"
+            :max="32767"
+            :step="1"
+            size="small"
+          />
+          <label>{{ t('arcadia_settings.global_snatch_bonus_points_cost_factor') }}</label>
+        </FloatLabel>
+        <Message v-if="$form.global_snatch_bonus_points_cost_factor?.invalid" severity="error" size="small" variant="simple">
+          {{ $form.global_snatch_bonus_points_cost_factor.error.message }}
+        </Message>
 
-      <FloatLabel>
-        <InputNumber
-          v-model="settings.global_snatch_bonus_points_reward_factor"
-          name="global_snatch_bonus_points_reward_factor"
-          :min="0"
-          :max="32767"
-          :step="1"
-          size="small"
-        />
-        <label>{{ t('arcadia_settings.global_snatch_bonus_points_reward_factor') }}</label>
-      </FloatLabel>
-      <Message v-if="$form.global_snatch_bonus_points_reward_factor?.invalid" severity="error" size="small" variant="simple">
-        {{ $form.global_snatch_bonus_points_reward_factor.error.message }}
-      </Message>
+        <FloatLabel>
+          <InputNumber
+            v-model="settings.global_snatch_bonus_points_reward_factor"
+            name="global_snatch_bonus_points_reward_factor"
+            :min="0"
+            :max="32767"
+            :step="1"
+            size="small"
+          />
+          <label>{{ t('arcadia_settings.global_snatch_bonus_points_reward_factor') }}</label>
+        </FloatLabel>
+        <Message v-if="$form.global_snatch_bonus_points_reward_factor?.invalid" severity="error" size="small" variant="simple">
+          {{ $form.global_snatch_bonus_points_reward_factor.error.message }}
+        </Message>
+      </template>
 
       <FloatLabel>
         <InputText v-model="settings.logo_subtitle" name="logo_subtitle" :min="0" :step="1" size="small" />
@@ -97,44 +99,46 @@
         <BonusPointsEndpointEditor v-model="settings.bonus_points_per_endpoint" :bpDecimalPlaces="bpDecimalPlaces" />
       </div>
 
-      <div class="mt-2 mb-2">
-        <Checkbox
-          v-model="settings.reward_bonus_points_per_seeding_client"
-          name="reward_bonus_points_per_seeding_client"
-          :binary="true"
-          inputId="reward_bonus_points_per_seeding_client"
-          class="mr-1"
-        />
-        <label for="reward_bonus_points_per_seeding_client">{{ t('arcadia_settings.reward_bonus_points_per_seeding_client') }}</label>
-      </div>
+      <template v-if="legacyTracker">
+        <div class="mt-2 mb-2">
+          <Checkbox
+            v-model="settings.reward_bonus_points_per_seeding_client"
+            name="reward_bonus_points_per_seeding_client"
+            :binary="true"
+            inputId="reward_bonus_points_per_seeding_client"
+            class="mr-1"
+          />
+          <label for="reward_bonus_points_per_seeding_client">{{ t('arcadia_settings.reward_bonus_points_per_seeding_client') }}</label>
+        </div>
 
-      <div class="mt-2 mb-2">
-        <Checkbox
-          v-model="settings.charge_bonus_points_on_resnatch"
-          name="charge_bonus_points_on_resnatch"
-          :binary="true"
-          inputId="charge_bonus_points_on_resnatch"
-          class="mr-1"
-        />
-        <label for="charge_bonus_points_on_resnatch">{{ t('arcadia_settings.charge_bonus_points_on_resnatch') }}</label>
-      </div>
+        <div class="mt-2 mb-2">
+          <Checkbox
+            v-model="settings.charge_bonus_points_on_resnatch"
+            name="charge_bonus_points_on_resnatch"
+            :binary="true"
+            inputId="charge_bonus_points_on_resnatch"
+            class="mr-1"
+          />
+          <label for="charge_bonus_points_on_resnatch">{{ t('arcadia_settings.charge_bonus_points_on_resnatch') }}</label>
+        </div>
 
-      <div class="mt-2 mb-2">
-        <Checkbox v-model="settings.uploads_disabled" name="uploads_disabled" :binary="true" inputId="uploads_disabled" class="mr-1" />
-        <label for="uploads_disabled">{{ t('arcadia_settings.uploads_disabled') }}</label>
-      </div>
-      <BBCodeEditor
-        ref="uploadsDisabledMessageEditor"
-        v-if="settings.uploads_disabled"
-        :label="t('arcadia_settings.uploads_disabled_message')"
-        :initialValue="settings.uploads_disabled_message ?? ''"
-        :rows="3"
-        @valueChange="(val) => (settings!.uploads_disabled_message = val || null)"
-        class="mb-2"
-      />
+        <div class="mt-2 mb-2">
+          <Checkbox v-model="settings.uploads_disabled" name="uploads_disabled" :binary="true" inputId="uploads_disabled" class="mr-1" />
+          <label for="uploads_disabled">{{ t('arcadia_settings.uploads_disabled') }}</label>
+        </div>
+        <BBCodeEditor
+          ref="uploadsDisabledMessageEditor"
+          v-if="settings.uploads_disabled"
+          :label="t('arcadia_settings.uploads_disabled_message')"
+          :initialValue="settings.uploads_disabled_message ?? ''"
+          :rows="3"
+          @valueChange="(val) => (settings!.uploads_disabled_message = val || null)"
+          class="mb-2"
+        />
+      </template>
 
       <FloatLabel>
-        <Chips v-model="settings.approved_image_hosts" name="approved_image_hosts" separator="," size="small" style="width: 40em" />
+        <Chips v-model="settings.approved_image_hosts" name="approved_image_hosts" separator="," size="small" style="width: min(100%, 40em)" />
         <label>{{ t('arcadia_settings.approved_image_hosts') }} {{ t('arcadia_settings.approved_image_hosts_hint') }}</label>
       </FloatLabel>
 
@@ -151,12 +155,15 @@
 
       <FloatLabel>
         <MultiSelect
-          v-model="settings.displayed_top_bar_stats"
+          :modelValue="settings.displayed_top_bar_stats.filter(visibleSetting)"
+          @update:modelValue="(items) => (settings!.displayed_top_bar_stats = mergeSettings(settings!.displayed_top_bar_stats, items))"
           :options="
-            Object.entries(DisplayedTopBarStats).map(([key, value]) => ({
-              label: value,
-              value,
-            }))
+            Object.entries(DisplayedTopBarStats)
+              .filter(([, value]) => visibleSetting(value))
+              .map(([key, value]) => ({
+                label: optionLabel(value),
+                value,
+              }))
           "
           optionLabel="label"
           optionValue="value"
@@ -170,12 +177,15 @@
 
       <FloatLabel>
         <MultiSelect
-          v-model="settings.displayable_user_stats"
+          :modelValue="settings.displayable_user_stats.filter(visibleSetting)"
+          @update:modelValue="(items) => (settings!.displayable_user_stats = mergeSettings(settings!.displayable_user_stats, items))"
           :options="
-            Object.entries(DisplayableUserStats).map(([_, value]) => ({
-              label: value,
-              value,
-            }))
+            Object.entries(DisplayableUserStats)
+              .filter(([, value]) => visibleSetting(value))
+              .map(([_, value]) => ({
+                label: optionLabel(value),
+                value,
+              }))
           "
           optionLabel="label"
           optionValue="value"
@@ -192,7 +202,7 @@
           v-model="settings.torrent_request_vote_currencies"
           :options="
             Object.entries(TorrentRequestVoteCurrency).map(([_, value]) => ({
-              label: value,
+              label: optionLabel(value),
               value,
             }))
           "
@@ -287,7 +297,7 @@
       </ContentContainer>
 
       <ContentContainer class="settings-section" :containerTitle="t('arcadia_settings.title_group_rating_settings')">
-        <div class="mb-2">
+        <div v-if="legacyTracker" class="mb-2">
           <Checkbox
             v-model="settings.title_group_rating_requires_snatch_or_seeding"
             name="title_group_rating_requires_snatch_or_seeding"
@@ -312,7 +322,7 @@
           </Column>
           <Column :header="t('arcadia_settings.icon_url')">
             <template #body="{ data }">
-              <InputText v-model="data.icon_url" size="small" style="width: 30em" />
+              <InputText v-model="data.icon_url" size="small" style="width: min(100%, 30em)" />
             </template>
           </Column>
           <Column style="width: 4em">
@@ -358,21 +368,29 @@
           <label>{{ t('arcadia_settings.invitation_expiration_days') }}</label>
         </FloatLabel>
 
-        <FloatLabel>
-          <InputNumber v-model="settings.default_user_uploaded_on_registration" name="default_user_uploaded_on_registration" :min="0" :step="1" size="small" />
-          <label>{{ t('arcadia_settings.default_user_uploaded_on_registration') }}</label>
-        </FloatLabel>
+        <template v-if="legacyTracker">
+          <FloatLabel>
+            <InputNumber
+              v-model="settings.default_user_uploaded_on_registration"
+              name="default_user_uploaded_on_registration"
+              :min="0"
+              :step="1"
+              size="small"
+            />
+            <label>{{ t('arcadia_settings.default_user_uploaded_on_registration') }}</label>
+          </FloatLabel>
 
-        <FloatLabel>
-          <InputNumber
-            v-model="settings.default_user_downloaded_on_registration"
-            name="default_user_downloaded_on_registration"
-            :min="0"
-            :step="1"
-            size="small"
-          />
-          <label>{{ t('arcadia_settings.default_user_downloaded_on_registration') }}</label>
-        </FloatLabel>
+          <FloatLabel>
+            <InputNumber
+              v-model="settings.default_user_downloaded_on_registration"
+              name="default_user_downloaded_on_registration"
+              :min="0"
+              :step="1"
+              size="small"
+            />
+            <label>{{ t('arcadia_settings.default_user_downloaded_on_registration') }}</label>
+          </FloatLabel>
+        </template>
 
         <FloatLabel>
           <InputNumber v-model="displayDefaultBonusPointsOnRegistration" name="default_user_bonus_points_on_registration" :min="0" :step="1" size="small" />
@@ -396,7 +414,7 @@
             name="inactive_user_ban_after_days"
             :min="1"
             :step="1"
-            style="width: 30em"
+            style="width: min(100%, 30em)"
             size="small"
             showButtons
           />
@@ -444,7 +462,14 @@
 
       <ContentContainer v-if="legacyTracker" class="settings-section" :containerTitle="t('hit_and_run.hit_and_run', 2)">
         <FloatLabel>
-          <InputNumber v-model="settings.seed_time_requirement_hours" name="seed_time_requirement_hours" :min="1" :step="1" size="small" style="width: 30em" />
+          <InputNumber
+            v-model="settings.seed_time_requirement_hours"
+            name="seed_time_requirement_hours"
+            :min="1"
+            :step="1"
+            size="small"
+            style="width: min(100%, 30em)"
+          />
           <label>{{ t('arcadia_settings.seed_time_requirement_hours') }}</label>
         </FloatLabel>
         <FloatLabel>
@@ -454,7 +479,7 @@
             :min="1"
             :step="1"
             size="small"
-            style="width: 30em"
+            style="width: min(100%, 30em)"
           />
           <label>{{ t('arcadia_settings.hit_and_run_notification_after_hours') }}</label>
         </FloatLabel>
@@ -465,7 +490,7 @@
             :min="1"
             :step="1"
             size="small"
-            style="width: 30em"
+            style="width: min(100%, 30em)"
           />
           <label>{{ t('arcadia_settings.hit_and_run_confirmation_after_hours') }}</label>
         </FloatLabel>
@@ -476,7 +501,7 @@
             :min="1"
             :step="1"
             size="small"
-            style="width: 30em"
+            style="width: min(100%, 30em)"
           />
           <label>{{ t('arcadia_settings.hit_and_run_warning_threshold') }}</label>
         </FloatLabel>
@@ -487,7 +512,7 @@
             :min="1"
             :step="1"
             size="small"
-            style="width: 30em"
+            style="width: min(100%, 30em)"
           />
           <label>{{ t('arcadia_settings.hit_and_run_warning_duration_days') }}</label>
         </FloatLabel>
@@ -511,7 +536,13 @@
         </div>
 
         <FloatLabel>
-          <Chips v-model="settings.irc_webchat_default_channels" name="irc_webchat_default_channels" separator="," size="small" style="width: 40em" />
+          <Chips
+            v-model="settings.irc_webchat_default_channels"
+            name="irc_webchat_default_channels"
+            separator=","
+            size="small"
+            style="width: min(100%, 40em)"
+          />
           <label>{{ t('arcadia_settings.irc_webchat_default_channels') }}</label>
         </FloatLabel>
       </ContentContainer>
@@ -519,12 +550,15 @@
       <ContentContainer class="settings-section" :containerTitle="t('arcadia_settings.shop_settings')">
         <FloatLabel>
           <MultiSelect
-            v-model="settings.available_shop_items"
+            :modelValue="settings.available_shop_items.filter(visibleSetting)"
+            @update:modelValue="(items) => (settings!.available_shop_items = mergeSettings(settings!.available_shop_items, items))"
             :options="
-              Object.entries(AvailableShopItem).map(([_, value]) => ({
-                label: value,
-                value,
-              }))
+              Object.entries(AvailableShopItem)
+                .filter(([, value]) => visibleSetting(value))
+                .map(([_, value]) => ({
+                  label: optionLabel(value),
+                  value,
+                }))
             "
             optionLabel="label"
             optionValue="value"
@@ -576,7 +610,7 @@
 </template>
 
 <script setup lang="ts">
-import { legacyTracker } from '@/services/legacy'
+import { legacyTracker, visibleSetting, mergeSettings } from '@/services/legacy'
 import { FloatLabel, InputNumber, Checkbox, Button, Message, Select, InputText, Chips, DatePicker, MultiSelect, Textarea, DataTable, Column } from 'primevue'
 import BBCodeEditor from '@/components/community/BBCodeEditor.vue'
 import ShopDiscountTiersEditor from '@/components/staff/ShopDiscountTiersEditor.vue'
@@ -602,7 +636,8 @@ import { rawToDisplayBp, displayToRawBp, formatDateToLocalString, parseDateStrin
 import { showToast } from '@/main'
 import ContentContainer from '../ContentContainer.vue'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
+const optionLabel = (value: string) => (te('adminOptions.' + value) ? t('adminOptions.' + value) : value.replaceAll('_', ' '))
 
 const settings = ref<ArcadiaSettings>()
 const cssSheets = ref<CssSheet[]>([])
@@ -680,7 +715,7 @@ const resolver = ({ values }: FormResolverOptions) => {
     errors.global_snatch_bonus_points_reward_factor = [{ message: t('error.field_required') }]
   }
 
-  if (settings.value?.hit_and_run_warning_threshold && !settings.value.hit_and_run_warning_message?.trim()) {
+  if (legacyTracker && settings.value?.hit_and_run_warning_threshold && !settings.value.hit_and_run_warning_message?.trim()) {
     errors.hit_and_run_warning_message = [{ message: t('error.field_required') }]
   }
 
@@ -713,10 +748,10 @@ const saveSettings = async ({ valid }: FormSubmitEvent) => {
     if (!settings.value.custom_footer?.trim()) {
       settings.value.custom_footer = null
     }
-    if (!settings.value.uploads_disabled_message?.trim()) {
+    if (legacyTracker && !settings.value.uploads_disabled_message?.trim()) {
       settings.value.uploads_disabled_message = null
     }
-    if (!settings.value.automated_message_on_torrent_marked_trumpable?.trim()) {
+    if (legacyTracker && !settings.value.automated_message_on_torrent_marked_trumpable?.trim()) {
       settings.value.automated_message_on_torrent_marked_trumpable = null
     }
 
@@ -741,6 +776,28 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.arcadia-settings :deep(.p-floatlabel) {
+  margin-block: 1.5rem;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.arcadia-settings :deep(.p-floatlabel > label) {
+  position: static;
+  display: block;
+  order: -1;
+  transform: none;
+  margin: 0;
+  margin-bottom: 0.5rem;
+  color: var(--p-text-color);
+  line-height: 1.4;
+  white-space: normal;
+  font-weight: 600;
+}
+.arcadia-settings :deep(.p-floatlabel > *) {
+  max-width: 100%;
+  min-width: 0;
+}
 .settings-section {
   margin-top: 1rem;
 }

@@ -20,7 +20,7 @@
         </Column>
         <Column class="desktop-only" field="item_type" :header="t('user_edit_log.item_type')" sortable style="width: 10em">
           <template #body="slotProps">
-            {{ slotProps.data.item_type }}
+            {{ slotProps.data.item_type === 'torrent_request' ? t('torrent_request.request') : slotProps.data.item_type }}
           </template>
         </Column>
         <Column class="desktop-only" field="item_id" :header="t('user_edit_log.item_id')" style="width: 7em">
@@ -37,7 +37,8 @@
         <Column field="edits" :header="t('user_edit_log.edits')">
           <template #body="slotProps">
             <div class="md:hidden muted">
-              <UsernameEnriched :user="slotProps.data.edited_by" /> · {{ slotProps.data.item_type }}
+              <UsernameEnriched :user="slotProps.data.edited_by" /> ·
+              {{ slotProps.data.item_type === 'torrent_request' ? t('torrent_request.request') : slotProps.data.item_type }}
               <RouterLink
                 v-if="getItemLink(slotProps.data.item_type, slotProps.data.item_id)"
                 :to="getItemLink(slotProps.data.item_type, slotProps.data.item_id)!"

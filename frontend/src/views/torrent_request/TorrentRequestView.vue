@@ -29,7 +29,12 @@
               class="pi pi-pen-to-square"
               @click="editTitleGroupDialogVisible = true"
             /> -->
-            <i @click="uploadTorrent" v-tooltip.top="t('torrent.upload_torrent')" class="pi pi-upload" />
+            <i
+              v-if="!torrentRequestAndAssociatedData.torrent_request.filled_at"
+              @click="uploadTorrent"
+              v-tooltip.top="t('torrent.upload_torrent')"
+              class="pi pi-upload"
+            />
             <i
               v-if="canUnfillTorrentRequest"
               @click="unfillTorrentRequestDialogVisible = true"
@@ -109,6 +114,7 @@ import { computed, ref, watch } from 'vue'
 import { Dialog } from 'primevue'
 import BBCodeRenderer from '@/components/community/BBCodeRenderer.vue'
 import DeleteTorrentRequestDialog from '@/components/torrent_request/DeleteTorrentRequestDialog.vue'
+import { legacyTracker } from '@/services/legacy'
 import UnfillTorrentRequestDialog from '@/components/torrent_request/UnfillTorrentRequestDialog.vue'
 import TorrentRequestUnfillsTable from '@/components/torrent_request/TorrentRequestUnfillsTable.vue'
 import TitleGroupSidebar from '@/components/title_group/TitleGroupSidebar.vue'
@@ -187,7 +193,7 @@ const uploadTorrent = () => {
         titleGroupStore.original_release_date_only_year_known = titleGroupLite.original_release_date_only_year_known
         titleGroupStore.edition_groups = titleGroupLite.edition_groups
       }
-      router.push({ path: '/nzb/upload' })
+      router.push({ path: '/nzb/upload', query: { request: torrentRequestAndAssociatedData.value?.torrent_request.id } })
     })
   }
 }
@@ -245,7 +251,8 @@ const commentDeleted = (commentId: number) => {
 const filled = (torrentId: number, fillerIsUploader: boolean) => {
   if (torrentRequestAndAssociatedData.value) {
     torrentRequestAndAssociatedData.value.torrent_request.filled_at = new Date().toISOString()
-    torrentRequestAndAssociatedData.value.torrent_request.filled_by_torrent_id = torrentId
+    if (legacyTracker) torrentRequestAndAssociatedData.value.torrent_request.filled_by_torrent_id = torrentId
+    else torrentRequestAndAssociatedData.value.torrent_request.filled_by_nzb_id = torrentId
     torrentRequestAndAssociatedData.value.filled_by_user = {
       id: userStore.id,
       username: userStore.username,
@@ -257,7 +264,6 @@ const filled = (torrentId: number, fillerIsUploader: boolean) => {
         return accumulator + currentObject.bounty_upload
       }, 0) / (fillerIsUploader ? 1 : 2)
     userStore.uploaded += totalBountyUpload
-    userStore.real_uploaded += totalBountyUpload
     userStore.bonus_points +=
       torrentRequestAndAssociatedData.value.votes.reduce((accumulator, currentObject) => {
         return accumulator + currentObject.bounty_bonus_points

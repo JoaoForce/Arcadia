@@ -1,5 +1,10 @@
 <template>
-  <div id="staff-dashboard" class="staff-page flex flex-column gap-4">
+  <section v-if="!canModerateNzb && !tabs.length" class="staff-hero-card">
+    <h1 class="staff-mint-heading">{{ pt ? 'Acesso restrito' : 'Restricted access' }}</h1>
+    <p>{{ pt ? 'Sua conta não tem acesso às ferramentas de administração.' : 'Your account does not have access to staff tools.' }}</p>
+    <RouterLink to="/anime">{{ pt ? 'Voltar ao catálogo' : 'Back to catalog' }}</RouterLink>
+  </section>
+  <div v-else id="staff-dashboard" class="staff-page flex flex-column gap-4">
     <header class="staff-hero-card">
       <div class="staff-hero-top">
         <div>
@@ -103,7 +108,7 @@
             </div>
           </div>
 
-          <DataTable :value="modReleases" :loading="modLoading" size="small" striped-rows tableStyle="table-layout: fixed">
+          <DataTable class="moderation-table" :value="modReleases" :loading="modLoading" size="small" striped-rows tableStyle="table-layout: fixed">
             <template #empty>
               <div class="py-3 text-center opacity-70">
                 {{ pt ? 'Nenhum release NZB encontrado neste filtro.' : 'No NZB releases found for this filter.' }}
@@ -118,7 +123,7 @@
             <Column field="uploaded_by_username" :header="t('nzb.uploaded_by')" style="width: 9rem" />
             <Column field="status" :header="t('nzb.status')" style="width: 9rem">
               <template #body="{ data }">
-                <Tag :value="data.status" :severity="statusSeverity(data.status)" />
+                <Tag :value="modStatuses.find((st) => st.value === data.status)?.label ?? data.status" :severity="statusSeverity(data.status)" />
               </template>
             </Column>
             <Column header="" style="width: 12.5rem">
@@ -275,37 +280,20 @@ function moderateRow(id: number, status: NzbReleaseStatus) {
 
 const tabChanged = (tab: string | number) => {
   const next = String(tab)
-  currentTab.value = next
   router.push({ query: { tab: next } })
-  if (next === 'nzbModeration') {
-    loadModerationQueue()
-  }
 }
 
 onMounted(() => {
-  loadStats()
-  if (router.currentRoute.value.query.tab) {
-    currentTab.value = routeValue(router.currentRoute.value.query.tab)
-  } else if (canModerateNzb.value) {
-    currentTab.value = 'nzbModeration'
-  } else {
-    currentTab.value = tabs.value[0]?.value ?? ''
-  }
-  if (currentTab.value === 'nzbModeration') {
-    loadModerationQueue()
-  }
+  if (canModerateNzb.value || tabs.value.length) loadStats()
 })
-
 watch(
   () => router.currentRoute.value.query.tab,
-  (newTab) => {
-    if (newTab) {
-      currentTab.value = routeValue(newTab)
-      if (currentTab.value === 'nzbModeration') {
-        loadModerationQueue()
-      }
-    }
+  (value) => {
+    const requested = value ? routeValue(value) : ''
+    currentTab.value = tabs.value.some((tab) => tab.value === requested) ? requested : canModerateNzb.value ? 'nzbModeration' : (tabs.value[0]?.value ?? '')
+    if (currentTab.value === 'nzbModeration' && canModerateNzb.value) loadModerationQueue()
   },
+  { immediate: true },
 )
 </script>
 
@@ -523,5 +511,84 @@ watch(
 
 .mod-rel-link:hover {
   color: var(--color-primary);
+}
+
+.staff-page,
+.staff-content-card,
+.staff-nav-card,
+.staff-kpi-box {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.staff-content-card :deep(.p-datatable-table-container) {
+  overflow-x: auto;
+}
+.staff-content-card :deep(.p-inputnumber-input) {
+  min-width: 0;
+  width: 100%;
+}
+.staff-content-card :deep(.line) {
+  flex-wrap: wrap;
+}
+.staff-content-card :deep(.p-floatlabel) {
+  min-width: 0;
+  max-width: 100%;
+}
+.staff-content-card :deep(.p-inputtext) {
+  max-width: 100%;
+}
+@media (width < 768px) {
+  .staff-content-card,
+  .staff-hero-card,
+  .staff-kpi-box {
+    padding: 0.85rem;
+  }
+  .staff-nav-card {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .moderation-table :deep(thead) {
+    display: none;
+  }
+  .moderation-table :deep(tr) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding-block: 0.5rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .moderation-table :deep(td) {
+    width: auto !important;
+    border: none;
+    padding: 0.5rem;
+  }
+  .moderation-table :deep(td:first-child),
+  .moderation-table :deep(td:last-child) {
+    width: 100% !important;
+  }
+  .moderation-table :deep(td:last-child > div) {
+    flex-wrap: wrap;
+  }
+  .staff-nav-item {
+    flex: none;
+  }
+  .staff-mint-heading {
+    font-size: 1.45rem;
+  }
+  .staff-content-card :deep(.p-datatable:not(.moderation-table) th) {
+    overflow-wrap: normal;
+  }
+  .staff-content-card :deep(.user-badges-table table) {
+    min-width: 22rem;
+  }
+  .staff-content-card :deep(.arcadia-settings table) {
+    min-width: 40rem;
+  }
+  .staff-content-card :deep(.tool) {
+    flex-wrap: wrap;
+  }
+  .staff-content-card :deep(.tool-info) {
+    min-width: 0;
+  }
 }
 </style>

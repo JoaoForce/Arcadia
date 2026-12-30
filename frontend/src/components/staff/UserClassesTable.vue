@@ -38,7 +38,7 @@
               {{ slotProps.data[userClass.name].toFixed(2) }}
             </span>
             <div v-else-if="slotProps.data.type === 'array'" class="permissions-list">
-              <div v-for="permission in slotProps.data[userClass.name]" :key="permission">
+              <div v-for="permission in slotProps.data[userClass.name].filter(visibleSetting)" :key="permission">
                 {{ t(`user_permissions.${permission}`) }}
               </div>
             </div>
@@ -59,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import { visibleSetting } from '@/services/legacy'
 import { ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Column, DataTable, Dialog } from 'primevue'
@@ -144,11 +145,13 @@ const buildTableRows = () => {
     { key: 'new_permissions', label: t('user_class.new_permissions'), type: 'array' },
   ]
 
-  tableRows.value = attributes.map((attr): TableRow => ({
-    attribute: attr.label,
-    type: attr.type,
-    ...Object.fromEntries(userClasses.value.map((uc) => [uc.name, uc[attr.key]])),
-  }))
+  tableRows.value = attributes
+    .filter((attr) => visibleSetting(attr.key))
+    .map((attr): TableRow => ({
+      attribute: attr.label,
+      type: attr.type,
+      ...Object.fromEntries(userClasses.value.map((uc) => [uc.name, uc[attr.key]])),
+    }))
   tableRows.value.push({
     attribute: t('user_class.allowed_forum_items'),
     type: 'forum_items',

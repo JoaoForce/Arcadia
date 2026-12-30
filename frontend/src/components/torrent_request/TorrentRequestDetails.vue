@@ -31,8 +31,11 @@
         </tr>
       </tbody>
     </table>
-    <div v-if="torrentRequest.filled_by_torrent_id" class="filled-info">
-      <RouterLink :to="`/torrent/${torrentRequest.filled_by_torrent_id}`">{{ t('torrent_request.filled') }}</RouterLink>
+    <div v-if="torrentRequest.filled_at" class="filled-info">
+      <RouterLink v-if="torrentRequest.filled_by_nzb_id" :to="'/nzb/' + torrentRequest.filled_by_nzb_id"
+        >{{ t('torrent_request.filled') }} · NZB #{{ torrentRequest.filled_by_nzb_id }}</RouterLink
+      >
+      <RouterLink v-else :to="`/torrent/${torrentRequest.filled_by_torrent_id}`">{{ t('torrent_request.filled') }}</RouterLink>
       <span><TimeAgo :date="torrentRequest.filled_at!" /> {{ t('general.by') }} <UsernameEnriched :user="filledByUser" /></span>
     </div>
     <template v-else>
@@ -40,17 +43,25 @@
         <span class="font-bold">{{ t('torrent_request.new_vote') }}</span>
         <TorrentRequestVoteInputs showVoteBtn @vote="vote" :loading="newVoteLoading" />
       </div>
-      <div v-if="legacyTracker" class="fill-request">
-        <span class="font-bold">{{ t('torrent_request.fill_request') }}</span>
-        <InputText v-model="fillLink" :placeholder="t('torrent.permalink')" size="small" style="width: 30em" />
-        <Button :label="t('torrent_request.fill')" :loading="fillLoading" @click="fill" size="small" />
-      </div>
-      <p v-else class="request-note">{{ t('communityUi.request_note') }}</p>
+      <form class="fill-request" @submit.prevent="fill">
+        <label for="request-release" class="font-bold">{{ t('torrent_request.fill_request') }}</label>
+        <InputText
+          id="request-release"
+          v-model.trim="fillLink"
+          required
+          :placeholder="legacyTracker ? t('torrent.permalink') : t('communityUi.nzb_link')"
+          size="small"
+        />
+        <Button type="submit" :label="t('torrent_request.fill')" :loading="fillLoading" :disabled="!fillLink" size="small" />
+      </form>
+      <p v-if="!legacyTracker" class="request-note">{{ t('communityUi.request_note') }}</p>
     </template>
   </ContentContainer>
 </template>
 
 <script lang="ts" setup>
+import { useRoute } from 'vue-router'
+import { parseReleaseId } from '@/services/requestRelease'
 import { legacyTracker } from '@/services/legacy'
 import ContentContainer from '../ContentContainer.vue'
 import { useI18n } from 'vue-i18n'
@@ -110,7 +121,8 @@ const emit = defineEmits<{
 const userStore = useUserStore()
 const publicArcadiaSettings = usePublicArcadiaSettingsStore()
 const newVoteLoading = ref(false)
-const fillLink = ref('')
+const route = useRoute()
+const fillLink = ref(!legacyTracker && typeof route.query.nzb === 'string' ? route.query.nzb : '')
 const fillLoading = ref(false)
 
 const vote = async (newVote: UserCreatedTorrentRequestVote) => {
@@ -127,23 +139,18 @@ const vote = async (newVote: UserCreatedTorrentRequestVote) => {
 }
 
 const fill = () => {
-  const url = new URL(fillLink.value, window.location.origin)
-  const torrentIdParam = url.searchParams.get('torrentId')
-  if (!torrentIdParam) {
-    showToast('', t('torrent_request.invalid_fill_link'), 'error', 3000, true, 'tr')
-    return
-  }
-  const torrentId = parseInt(torrentIdParam)
-  if (isNaN(torrentId)) {
+  if (fillLoading.value) return
+  const releaseId = parseReleaseId(fillLink.value, window.location.origin, legacyTracker)
+  if (!releaseId) {
     showToast('', t('torrent_request.invalid_fill_link'), 'error', 3000, true, 'tr')
     return
   }
 
   fillLoading.value = true
-  fillTorrentRequest({ torrent_id: torrentId, torrent_request_id: props.torrentRequest.id })
+  fillTorrentRequest({ ...(legacyTracker ? { torrent_id: releaseId } : { nzb_id: releaseId }), torrent_request_id: props.torrentRequest.id })
     .then((data) => {
       showToast('', t('torrent_request.fill_successful'), 'success', 3000, true, 'tr')
-      emit('filled', torrentId, data.filler_is_uploader)
+      emit('filled', releaseId, data.filler_is_uploader)
     })
     .finally(() => (fillLoading.value = false))
 }
@@ -175,6 +182,10 @@ table {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+}
+.fill-request input {
+  min-width: 0;
+  flex: 1 1 15rem;
 }
 .fill-request {
   margin-top: 1rem;

@@ -268,7 +268,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Accordion, AccordionContent, AccordionHeader, AccordionPanel, Button, InputText, Message, Select } from 'primevue'
 import defaultCover from '@/assets/default_cover'
@@ -297,6 +297,7 @@ import { NEWZNAB_CATEGORIES, batchImportNzbs, uploadSingleNzb, type NzbImportJob
 const { t, locale } = useI18n()
 const pt = computed(() => locale.value === 'pt-BR')
 const router = useRouter()
+const route = useRoute()
 const titleGroupStore = useTitleGroupStore()
 const editionGroupStore = useEditionGroupStore()
 const categoryOptions = [...NEWZNAB_CATEGORIES]
@@ -657,7 +658,10 @@ function submitSingle() {
 
   uploadSingleNzb(form)
     .then((created) => {
-      if (tgId !== 0) {
+      const request = route.query.request
+      if (typeof request === 'string' && /^[1-9]\d*$/.test(request)) {
+        router.push({ path: '/requests/' + request, query: { nzb: created.id } })
+      } else if (tgId !== 0) {
         const query = meta.season !== 'PACK' && meta.episode !== 'ALL' ? '?view=episodes' : ''
         router.push(`/title-group/${tgId}${query}`)
       } else {

@@ -23,3 +23,7 @@
 2026-12-29 — Notifications: grouped navigation with mobile selector and localized mentions empty state. Verify /notifications?tab=mentions at 390px and desktop, switch to forum replies, then use browser Back. Check unread links with a browser fixture before exercising read actions.
 
 2026-12-29 — [NZB community UI audit](../COMMUNITY_UI_REVIEW.md). Next check the privileged settings and historical events with dedicated fixtures. Keep legacy IDs distinct from NZB release IDs.
+
+## 2026-12-30 — NZB request completion and staff UI
+
+Backend fd6542ce adds native request fill, reversal, history and NZB safeguards for empty-title cleanup. The default UI accepts a release link or ID and asks for confirmation after upload. Staff screens separate legacy controls and keep stored permissions intact. Local verification covered 31 Rust integration tests and the 16 dashboard modules in Portuguese and English. See docs/nzb/COMMUNITY_UI_REVIEW.md for reproduction steps and metadata limits. Next step for broader criteria support is to add structured audio channels and sampling to NZB ingest before allowing those matches.

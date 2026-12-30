@@ -26,7 +26,7 @@
         v-model="badge.badge_type"
         :options="[
           { value: UserBadgeType.Manual, label: t('user_badge.type_manual') },
-          { value: UserBadgeType.TorrentsUploaded, label: t('user_badge.type_torrents_uploaded') },
+          ...(legacyTracker ? [{ value: UserBadgeType.TorrentsUploaded, label: t('user_badge.type_torrents_uploaded') }] : []),
           { value: UserBadgeType.ForumPosts, label: t('user_badge.type_forum_posts') },
           { value: UserBadgeType.ForumThreads, label: t('user_badge.type_forum_threads') },
           { value: UserBadgeType.AdventCalendarDoors, label: t('user_badge.type_advent_calendar_doors') },
@@ -151,6 +151,7 @@
 <script setup lang="ts">
 import { FloatLabel, InputText, InputNumber, Textarea, Checkbox, Button, Select, MultiSelect } from 'primevue'
 import { ref, computed, onMounted, toRaw, watch } from 'vue'
+import { legacyTracker } from '@/services/legacy'
 import { useI18n } from 'vue-i18n'
 import {
   createUserBadge,

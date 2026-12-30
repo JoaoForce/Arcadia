@@ -143,6 +143,7 @@
 <script setup lang="ts">
 import TimeAgo from '@/components/TimeAgo.vue'
 import { ref, computed, onMounted } from 'vue'
+import { legacyTracker } from '@/services/legacy'
 import { useI18n } from 'vue-i18n'
 import { Column, DataTable, Dialog, Button, Tabs, TabList, Tab, TabPanels, TabPanel } from 'primevue'
 import {
@@ -187,7 +188,7 @@ const deletingBadge = ref(false)
 const deletingCategory = ref(false)
 
 const isFullBadge = (b: UserBadgeListItem): b is UserBadge => 'name' in b
-const visibleBadges = computed(() => badges.value.filter(isFullBadge))
+const visibleBadges = computed(() => badges.value.filter(isFullBadge).filter((badge) => legacyTracker || badge.badge_type !== 'torrents_uploaded'))
 // the category name is not part of the badge, so its column sorts with `categoryNameOf`, which stands for `category` in the url
 const categoryNameOf = (badge: UserBadge) => categories.value.find((category) => category.id === badge.category_id)?.name ?? ''
 
