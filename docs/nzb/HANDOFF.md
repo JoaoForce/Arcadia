@@ -142,3 +142,6 @@ Display localized titles for the exact request notices sent by the system accoun
 ### Shared palette and contrast review
 
 Align dark surfaces, link colors, muted text, status indicators, and form borders with the charcoal reference. Respect the active light/dark scheme across the catalog, forum, dashboard, profile, and NZB forms. Run npm run test:unit -- --run src/palette.test.ts in frontend. Next, visually compare both themes in the internal browser on /staff-dashboard?tab=allConversations, /notifications?tab=mentions and the catalog. The browser was unavailable during this change. Verify alias discovery separately. On the isolated fixture the REST query for Frieren matched 20 releases, while Sousou no Frieren matched none.
+
+### Discovery, release quality and observability
+Migration 20261230181500 adds staff availability observations and a recent index. REST and Newznab share ranked title/alias matching and codec equivalents. GET /api/nzb adds is_batch, release_group and needs_review. GET /api/nzb/integration-events requires ManageNzbIntegrations and omits raw errors. Run cargo test -p arcadia-api --test it test_nzb. The frontend health check uses the internal HTTP listener.

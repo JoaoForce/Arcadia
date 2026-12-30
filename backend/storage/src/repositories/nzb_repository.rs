@@ -3,11 +3,11 @@ use crate::{
     models::{
         nzb::{
             NewNzbRelease, NzbAnimeWatchlistRow, NzbDownloadHistoryRow, NzbDownloadPayload,
-            NzbImportJobRow, NzbImportJobStatus, NzbIntegrationRow, NzbModerationEventRow,
-            NzbPushTargetRow, NzbReleaseAttributeRow, NzbReleaseDetail, NzbReleaseFileRow,
-            NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse, NzbStatsResponse,
-            NzbVerifiedMedia, SearchNzbQuery, UpdateNzbReleaseRequest, UpsertAnimeWatchlistRequest,
-            UpsertNzbIntegrationRequest,
+            NzbImportJobRow, NzbImportJobStatus, NzbIntegrationEvent, NzbIntegrationRow,
+            NzbModerationEventRow, NzbPushTargetRow, NzbReleaseAttributeRow, NzbReleaseDetail,
+            NzbReleaseFileRow, NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse,
+            NzbStatsResponse, NzbVerifiedMedia, SearchNzbQuery, UpdateNzbReleaseRequest,
+            UpsertAnimeWatchlistRequest, UpsertNzbIntegrationRequest,
         },
         user::APIKeyScope,
     },
@@ -402,6 +402,8 @@ impl ConnectionPool {
                 r.mal_id,
                 r.kitsu_id,
                 r.created_at,
+                r.availability, r.availability_checked_at,
+                COALESCE(tg.name_aliases, ARRAY[]::text[]) AS "title_aliases!",
                 r.updated_at
             FROM nzb_releases r
             JOIN users u ON u.id = r.uploaded_by_id
@@ -595,17 +597,20 @@ impl ConnectionPool {
             r#"
             SELECT COUNT(*)::BIGINT AS "total!"
             FROM nzb_releases r
+            LEFT JOIN nzb_title_matches($2) m ON m.title_id = r.title_group_id
             WHERE r.deleted_at IS NULL
               AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)
               AND ($2::TEXT IS NULL OR (
-                    r.search_vector @@ plainto_tsquery('simple', $2)
+                    m.title_id IS NOT NULL OR r.search_vector @@ plainto_tsquery('simple', $2)
                     OR r.release_name ILIKE $3 ESCAPE '\'
                     OR COALESCE(r.clean_title, '') ILIKE $3 ESCAPE '\'
               ))
               AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))
               AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)
               AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))
-              AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))
+              AND ($8::TEXT IS NULL OR LOWER(r.video_codec) = LOWER($8)
+                   OR (LOWER($8) IN ('h.265','hevc') AND LOWER(r.video_codec) IN ('h.265','hevc'))
+                   OR (LOWER($8) IN ('h.264','avc') AND LOWER(r.video_codec) IN ('h.264','avc')))
               AND ($9::BOOL IS NULL OR r.dual_audio = $9)
               AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))
               AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))
@@ -618,6 +623,12 @@ impl ConnectionPool {
               AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))
               AND ($19::INT IS NULL OR r.title_group_id = $19)
               AND ($20::INT[] IS NULL OR r.title_group_id = ANY($20))
+              AND ($21::bool IS NULL OR r.is_batch = $21)
+              AND ($22::text IS NULL OR lower(r.release_group) = lower($22))
+              AND ($23::bool IS NOT TRUE OR r.parse_ambiguous OR r.is_semantic_duplicate
+                   OR r.title_group_id IS NULL OR r.edition_group_id IS NULL
+                   OR r.availability IN ('partial', 'unavailable')
+                   OR (r.segment_count = 1 AND r.total_size_bytes > 1000000000))
             "#,
             status as Option<NzbReleaseStatus>,
             q,
@@ -639,6 +650,9 @@ impl ConnectionPool {
             max_age_days,
             query.title_group_id,
             title_group_ids.as_deref(),
+            query.is_batch,
+            query.release_group.as_deref().map(str::trim).filter(|v| !v.is_empty()),
+            query.needs_review,
         )
         .fetch_one(&self.pool)
         .await?;
@@ -699,21 +713,26 @@ impl ConnectionPool {
                 r.mal_id,
                 r.kitsu_id,
                 r.created_at,
+                r.availability, r.availability_checked_at,
+                COALESCE(tg.name_aliases, ARRAY[]::text[]) AS "title_aliases!",
                 r.updated_at
             FROM nzb_releases r
             JOIN users u ON u.id = r.uploaded_by_id
             LEFT JOIN title_groups tg ON tg.id = r.title_group_id
+            LEFT JOIN nzb_title_matches($2) m ON m.title_id = r.title_group_id
             WHERE r.deleted_at IS NULL
               AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)
               AND ($2::TEXT IS NULL OR (
-                    r.search_vector @@ plainto_tsquery('simple', $2)
+                    m.title_id IS NOT NULL OR r.search_vector @@ plainto_tsquery('simple', $2)
                     OR r.release_name ILIKE $3 ESCAPE '\'
                     OR COALESCE(r.clean_title, '') ILIKE $3 ESCAPE '\'
               ))
               AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))
               AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)
               AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))
-              AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))
+              AND ($8::TEXT IS NULL OR LOWER(r.video_codec) = LOWER($8)
+                   OR (LOWER($8) IN ('h.265','hevc') AND LOWER(r.video_codec) IN ('h.265','hevc'))
+                   OR (LOWER($8) IN ('h.264','avc') AND LOWER(r.video_codec) IN ('h.264','avc')))
               AND ($9::BOOL IS NULL OR r.dual_audio = $9)
               AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))
               AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))
@@ -726,8 +745,20 @@ impl ConnectionPool {
               AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))
               AND ($19::INT IS NULL OR r.title_group_id = $19)
               AND ($20::INT[] IS NULL OR r.title_group_id = ANY($20))
-            ORDER BY r.created_at DESC, r.id DESC
-            LIMIT $21 OFFSET $22
+              AND ($21::bool IS NULL OR r.is_batch = $21)
+              AND ($22::text IS NULL OR lower(r.release_group) = lower($22))
+              AND ($23::bool IS NOT TRUE OR r.parse_ambiguous OR r.is_semantic_duplicate
+                   OR r.title_group_id IS NULL OR r.edition_group_id IS NULL
+                   OR r.availability IN ('partial', 'unavailable')
+                   OR (r.segment_count = 1 AND r.total_size_bytes > 1000000000))
+            ORDER BY CASE WHEN $2 IS NULL THEN 0
+                          WHEN lower(r.release_name) = lower($2) OR lower(r.clean_title) = lower($2) THEN 4
+                          WHEN m.relevance = 3 THEN 3
+                          WHEN r.search_vector @@ plainto_tsquery('simple', $2) THEN 2
+                          ELSE COALESCE(m.relevance, 1) END DESC,
+                     CASE WHEN $17 IS NOT NULL THEN r.is_batch END,
+                     r.created_at DESC, r.id DESC
+            LIMIT $24 OFFSET $25
             "#,
             status as Option<NzbReleaseStatus>,
             q,
@@ -749,6 +780,9 @@ impl ConnectionPool {
             max_age_days,
             query.title_group_id,
             title_group_ids.as_deref(),
+            query.is_batch,
+            query.release_group.as_deref().map(str::trim).filter(|v| !v.is_empty()),
+            query.needs_review,
             limit,
             offset,
         )
@@ -1027,6 +1061,8 @@ impl ConnectionPool {
                 kitsu_id = CASE WHEN $16::TEXT[] @> ARRAY['kitsu_id'] THEN NULL ELSE COALESCE($14, kitsu_id) END,
                 parse_ambiguous = COALESCE($15, parse_ambiguous),
                 verified_media = COALESCE($17::jsonb, verified_media),
+                availability = COALESCE($18::text, availability),
+                availability_checked_at = CASE WHEN $18 IS NULL THEN availability_checked_at ELSE NOW() END,
                 updated_at = NOW()
             WHERE id = $1 AND deleted_at IS NULL
             RETURNING id
@@ -1048,6 +1084,7 @@ impl ConnectionPool {
             req.parse_ambiguous,
             &clear_fields,
             verified,
+            req.availability.as_ref().map(AsRef::<str>::as_ref),
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -1220,6 +1257,8 @@ impl ConnectionPool {
                 r.mal_id,
                 r.kitsu_id,
                 r.created_at,
+                r.availability, r.availability_checked_at,
+                COALESCE(tg.name_aliases, ARRAY[]::text[]) AS "title_aliases!",
                 r.updated_at
             FROM nzb_releases r
             JOIN users u ON u.id = r.uploaded_by_id
@@ -1522,6 +1561,18 @@ impl ConnectionPool {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    pub async fn recent_nzb_integration_events(&self) -> Result<Vec<NzbIntegrationEvent>> {
+        Ok(sqlx::query_as!(
+            NzbIntegrationEvent,
+            "SELECT e.id, i.display_name, e.event_type, e.succeeded, e.http_status,
+                    e.duration_ms, e.created_at FROM nzb_integration_events e
+             JOIN nzb_integrations i ON i.id = e.integration_id
+             ORDER BY e.id DESC LIMIT 50"
+        )
+        .fetch_all(&self.pool)
+        .await?)
     }
 
     pub async fn record_nzb_integration_event(

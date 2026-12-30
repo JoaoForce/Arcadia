@@ -26,6 +26,10 @@ pub enum NzbImportJobStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
 pub struct NzbReleaseSummary {
+    pub availability: Option<String>,
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub availability_checked_at: Option<DateTime<Utc>>,
+    pub title_aliases: Vec<String>,
     pub id: i64,
     pub guid: String,
     pub title_group_id: Option<i32>,
@@ -199,6 +203,9 @@ pub struct NewNzbRelease {
 
 #[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
 pub struct SearchNzbQuery {
+    pub is_batch: Option<bool>,
+    pub release_group: Option<String>,
+    pub needs_review: Option<bool>,
     pub q: Option<String>,
     pub category_id: Option<i32>,
     /// Optional comma-separated list of Newznab category IDs (e.g. `5040,5070`).
@@ -232,6 +239,16 @@ pub struct NzbSearchResponse {
     pub items: Vec<NzbReleaseSummary>,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema, strum::AsRefStr)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum AvailabilityObservation {
+    Available,
+    Partial,
+    Unavailable,
+    Unknown,
+}
+
 /// Technical facts recorded by moderators, independently from imported NZB XML.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -251,6 +268,7 @@ pub struct NzbVerifiedMedia {
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct UpdateNzbReleaseRequest {
+    pub availability: Option<AvailabilityObservation>,
     /// When supplied, replaces the verified technical facts as a unit.
     pub verified_media: Option<NzbVerifiedMedia>,
     pub clean_title: Option<String>,
@@ -419,4 +437,16 @@ fn default_watchlist_status() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NzbIntegrationEvent {
+    pub id: i64,
+    pub display_name: String,
+    pub event_type: String,
+    pub succeeded: bool,
+    pub http_status: Option<i16>,
+    pub duration_ms: Option<i32>,
+    #[schema(value_type = String, format = DateTime)]
+    pub created_at: DateTime<Utc>,
 }

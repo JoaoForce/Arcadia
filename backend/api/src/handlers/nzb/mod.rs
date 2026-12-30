@@ -17,10 +17,10 @@ use arcadia_common::{
 use arcadia_storage::models::{
     nzb::{
         ModerateNzbReleaseRequest, NewNzbRelease, NewNzbReleaseFile, NzbAnimeWatchlistRow,
-        NzbDownloadHistoryRow, NzbImportJobRow, NzbImportJobStatus, NzbIntegrationRow,
-        NzbPushTargetRow, NzbReleaseDetail, NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse,
-        NzbStatsResponse, SearchNzbQuery, UpdateNzbReleaseRequest, UpsertAnimeWatchlistRequest,
-        UpsertNzbIntegrationRequest,
+        NzbDownloadHistoryRow, NzbImportJobRow, NzbImportJobStatus, NzbIntegrationEvent,
+        NzbIntegrationRow, NzbPushTargetRow, NzbReleaseDetail, NzbReleaseStatus, NzbReleaseSummary,
+        NzbSearchResponse, NzbStatsResponse, SearchNzbQuery, UpdateNzbReleaseRequest,
+        UpsertAnimeWatchlistRequest, UpsertNzbIntegrationRequest,
     },
     user::UserPermission,
 };
@@ -115,6 +115,7 @@ pub fn config(cfg: &mut ServiceConfig) {
     cfg.service(resource("/history/uploads").route(get().to(upload_history)));
     cfg.service(resource("/history/downloads").route(get().to(download_history)));
     cfg.service(resource("/stats").route(get().to(stats)));
+    cfg.service(resource("/integration-events").route(get().to(integration_events)));
     cfg.service(resource("/push-targets").route(get().to(list_push_targets)));
     cfg.service(
         resource("/anime/watchlist")
@@ -939,6 +940,25 @@ pub async fn list_integrations(
         .require_permission(user.sub, &UserPermission::ManageNzbIntegrations, req.path())
         .await?;
     Ok(HttpResponse::Ok().json(arc.pool.list_nzb_integrations().await?))
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "Recent NZB integration events",
+    tag = "NZB",
+    path = "/api/nzb/integration-events",
+    security(("http" = ["Bearer"])),
+    responses((status = 200, description = "Redacted event history", body = Vec<NzbIntegrationEvent>))
+)]
+pub async fn integration_events(
+    arc: Data<Arcadia>,
+    req: HttpRequest,
+    user: Authdata,
+) -> Result<HttpResponse> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ManageNzbIntegrations, req.path())
+        .await?;
+    Ok(HttpResponse::Ok().json(arc.pool.recent_nzb_integration_events().await?))
 }
 
 #[utoipa::path(

@@ -519,11 +519,7 @@ impl ConnectionPool {
         .execute(&mut *tx)
         .await?;
 
-        let subject = if nzb_id.is_some() {
-            "A request you filled has been reopened"
-        } else {
-            "A torrent request you filled has been unfilled"
-        };
+        let subject = "A request you filled has been reopened";
         let message_content = format!(
             "[url=/requests/{torrent_request_id}]This request[/url] was reopened and the reward was reversed.\n\nReason: {reason}"
         );
@@ -712,7 +708,7 @@ impl ConnectionPool {
                 None => String::new(),
             };
             let message_content = format!(
-                "The torrent request for [b]{}[/b] you voted on has been deleted.\n\n{}{}",
+                "The request for [b]{}[/b] you voted on has been deleted.\n\n{}{}",
                 title_group_name, bounty_information, deletor_message
             );
 
@@ -720,7 +716,7 @@ impl ConnectionPool {
                 &mut tx,
                 1,
                 &recipients,
-                "A torrent request you voted on has been deleted",
+                "A request you voted on has been deleted",
                 &message_content,
                 true,
             )

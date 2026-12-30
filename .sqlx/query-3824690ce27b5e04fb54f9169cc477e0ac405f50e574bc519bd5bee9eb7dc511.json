@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                tg.name AS \"title_group_name?\",\n                NULLIF(tg.covers[1], '') AS \"cover_url?\",\n                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS \"uploaded_by_id!\",\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            LEFT JOIN title_groups tg ON tg.id = r.title_group_id\n            WHERE r.deleted_at IS NULL\n              AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)\n              AND ($2::TEXT IS NULL OR (\n                    r.search_vector @@ plainto_tsquery('simple', $2)\n                    OR r.release_name ILIKE $3 ESCAPE '\\'\n                    OR COALESCE(r.clean_title, '') ILIKE $3 ESCAPE '\\'\n              ))\n              AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))\n              AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)\n              AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))\n              AND ($8::TEXT IS NULL OR LOWER(COALESCE(r.video_codec, '')) = LOWER($8))\n              AND ($9::BOOL IS NULL OR r.dual_audio = $9)\n              AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))\n              AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))\n              AND ($12::TEXT IS NULL OR r.tmdb_id = $12)\n              AND ($13::TEXT IS NULL OR r.tvdb_id = $13)\n              AND ($14::TEXT IS NULL OR r.anilist_id = $14)\n              AND ($15::TEXT IS NULL OR r.mal_id = $15)\n              AND ($16::SMALLINT IS NULL OR r.season = $16)\n              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))\n              AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))\n              AND ($19::INT IS NULL OR r.title_group_id = $19)\n              AND ($20::INT[] IS NULL OR r.title_group_id = ANY($20))\n            ORDER BY r.created_at DESC, r.id DESC\n            LIMIT $21 OFFSET $22\n            ",
+  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                tg.name AS \"title_group_name?\",\n                NULLIF(tg.covers[1], '') AS \"cover_url?\",\n                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS \"uploaded_by_id!\",\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.availability, r.availability_checked_at,\n                COALESCE(tg.name_aliases, ARRAY[]::text[]) AS \"title_aliases!\",\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            LEFT JOIN title_groups tg ON tg.id = r.title_group_id\n            LEFT JOIN nzb_title_matches($2) m ON m.title_id = r.title_group_id\n            WHERE r.deleted_at IS NULL\n              AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)\n              AND ($2::TEXT IS NULL OR (\n                    m.title_id IS NOT NULL OR r.search_vector @@ plainto_tsquery('simple', $2)\n                    OR r.release_name ILIKE $3 ESCAPE '\\'\n                    OR COALESCE(r.clean_title, '') ILIKE $3 ESCAPE '\\'\n              ))\n              AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))\n              AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)\n              AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))\n              AND ($8::TEXT IS NULL OR LOWER(r.video_codec) = LOWER($8)\n                   OR (LOWER($8) IN ('h.265','hevc') AND LOWER(r.video_codec) IN ('h.265','hevc'))\n                   OR (LOWER($8) IN ('h.264','avc') AND LOWER(r.video_codec) IN ('h.264','avc')))\n              AND ($9::BOOL IS NULL OR r.dual_audio = $9)\n              AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))\n              AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))\n              AND ($12::TEXT IS NULL OR r.tmdb_id = $12)\n              AND ($13::TEXT IS NULL OR r.tvdb_id = $13)\n              AND ($14::TEXT IS NULL OR r.anilist_id = $14)\n              AND ($15::TEXT IS NULL OR r.mal_id = $15)\n              AND ($16::SMALLINT IS NULL OR r.season = $16)\n              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))\n              AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))\n              AND ($19::INT IS NULL OR r.title_group_id = $19)\n              AND ($20::INT[] IS NULL OR r.title_group_id = ANY($20))\n              AND ($21::bool IS NULL OR r.is_batch = $21)\n              AND ($22::text IS NULL OR lower(r.release_group) = lower($22))\n              AND ($23::bool IS NOT TRUE OR r.parse_ambiguous OR r.is_semantic_duplicate\n                   OR r.title_group_id IS NULL OR r.edition_group_id IS NULL\n                   OR r.availability IN ('partial', 'unavailable')\n                   OR (r.segment_count = 1 AND r.total_size_bytes > 1000000000))\n            ORDER BY CASE WHEN $2 IS NULL THEN 0\n                          WHEN lower(r.release_name) = lower($2) OR lower(r.clean_title) = lower($2) THEN 4\n                          WHEN m.relevance = 3 THEN 3\n                          WHEN r.search_vector @@ plainto_tsquery('simple', $2) THEN 2\n                          ELSE COALESCE(m.relevance, 1) END DESC,\n                     CASE WHEN $17 IS NOT NULL THEN r.is_batch END,\n                     r.created_at DESC, r.id DESC\n            LIMIT $24 OFFSET $25\n            ",
   "describe": {
     "columns": [
       {
@@ -559,6 +559,34 @@
       },
       {
         "ordinal": 52,
+        "name": "availability",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "availability"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "availability_checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "availability_checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 54,
+        "name": "title_aliases!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 55,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -603,6 +631,9 @@
         "Int4",
         "Int4",
         "Int4Array",
+        "Bool",
+        "Text",
+        "Bool",
         "Int8",
         "Int8"
       ]
@@ -660,8 +691,11 @@
       true,
       true,
       false,
+      true,
+      true,
+      null,
       false
     ]
   },
-  "hash": "4b2ff3796dca2cc0ce62f75964794c0c8fe4773369ede7b58c04ac4d94292542"
+  "hash": "3824690ce27b5e04fb54f9169cc477e0ac405f50e574bc519bd5bee9eb7dc511"
 }

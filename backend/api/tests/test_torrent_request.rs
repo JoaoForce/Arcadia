@@ -639,7 +639,7 @@ async fn test_filler_is_notified_when_their_fill_is_undone(pool: PgPool) {
         .results
         .iter()
         .find(|conversation| {
-            conversation.subject == "A torrent request you filled has been unfilled"
+            conversation.subject == "A request you filled has been reopened"
         })
         .expect("the filler did not receive the unfill message");
     assert_eq!(unfill_conversation.sender_id, 1);

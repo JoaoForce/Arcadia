@@ -848,6 +848,33 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     assert_eq!(tg_created.uploaded_by_id, 0);
     assert_eq!(tg_created.uploaded_by_username, "anonymous");
 
+    sqlx::query!(
+        "UPDATE title_groups SET name_aliases = ARRAY['Sousou no Frieren','Frieren'] WHERE id = 1"
+    )
+    .execute(&raw_pool)
+    .await
+    .unwrap();
+    for term in ["Sousou%20no%20Frieren", "Friren"] {
+        let alias_req = test::TestRequest::get()
+            .insert_header(auth_header(&user.token))
+            .uri(&format!(
+                "/api/nzb?q={term}&title_group_id=1&is_batch={}",
+                tg_created.is_batch
+            ))
+            .to_request();
+        let matches: NzbSearchResponse = call_and_read_body_json(&service, alias_req).await;
+        assert_eq!(matches.total, 1);
+        assert!(matches.items.iter().any(|item| item.id == tg_created.id));
+    }
+    let report = test::TestRequest::put()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}", tg_created.id))
+        .set_json(serde_json::json!({"availability":"partial"}))
+        .to_request();
+    let observed: NzbReleaseSummary = call_and_read_body_json(&service, report).await;
+    assert_eq!(observed.availability.as_deref(), Some("partial"));
+    assert!(observed.availability_checked_at.is_some());
+
     // Mismatched (title_group_id=1, edition_group_id=2) must fail with 400 Bad Request
     let mismatch_req = test::TestRequest::put()
         .insert_header(auth_header(&user.token))
