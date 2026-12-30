@@ -684,30 +684,45 @@ pub async fn reconcile_anime_catalog(
         let reparsed_season = reparsed.season.and_then(|v| i16::try_from(v).ok());
         let reparsed_ep = reparsed.episode.and_then(|v| i16::try_from(v).ok());
 
-        let hint = if let Some(ref aid) = rel.anidb_id {
-            format!("anidb:{aid}")
-        } else if let Some(ref al) = rel.anilist_id {
-            format!("anilist:{al}")
-        } else if let Some(ref mal) = rel.mal_id {
-            format!("mal:{mal}")
-        } else {
-            rel.release_name.clone()
+        // Fast-path: if release is already linked to a TitleGroup with stored anime metadata, pull IDs locally first
+        let local_tg_meta = match rel.title_group_id {
+            Some(tg_id) => arc
+                .pool
+                .get_title_anime_metadata(tg_id)
+                .await
+                .ok()
+                .flatten(),
+            None => None,
         };
 
-        let should_import_missing_tg = rel.title_group_id.is_none()
-            && (rel.anidb_id.is_some()
-                || rel.anilist_id.is_some()
-                || rel.mal_id.is_some()
-                || !reparsed.ambiguous);
+        let resolved_opt = if local_tg_meta.is_some() {
+            None
+        } else {
+            let hint = if let Some(ref aid) = rel.anidb_id {
+                format!("anidb:{aid}")
+            } else if let Some(ref al) = rel.anilist_id {
+                format!("anilist:{al}")
+            } else if let Some(ref mal) = rel.mal_id {
+                format!("mal:{mal}")
+            } else {
+                rel.release_name.clone()
+            };
 
-        let resolved_opt = resolve_and_optionally_import_anime(
-            &arc,
-            &hint,
-            should_import_missing_tg,
-            Some(user.sub),
-        )
-        .await
-        .ok();
+            let should_import_missing_tg = rel.title_group_id.is_none()
+                && (rel.anidb_id.is_some()
+                    || rel.anilist_id.is_some()
+                    || rel.mal_id.is_some()
+                    || !reparsed.ambiguous);
+
+            resolve_and_optionally_import_anime(
+                &arc,
+                &hint,
+                should_import_missing_tg,
+                Some(user.sub),
+            )
+            .await
+            .ok()
+        };
 
         let target_tg = if rel.title_group_id.is_none() {
             resolved_opt
@@ -724,14 +739,46 @@ pub async fn reconcile_anime_catalog(
             .map(|r| r.canonical_title.as_str())
             .or(new_clean_title.as_deref());
 
-        let ids = resolved_opt.as_ref().map(|r| &r.ids);
+        let next_anidb = local_tg_meta
+            .as_ref()
+            .and_then(|m| m.anidb_id.as_deref())
+            .or_else(|| {
+                resolved_opt
+                    .as_ref()
+                    .and_then(|r| r.ids.anidb_id.as_deref())
+            });
+        let next_anilist = local_tg_meta
+            .as_ref()
+            .and_then(|m| m.anilist_id.as_deref())
+            .or_else(|| {
+                resolved_opt
+                    .as_ref()
+                    .and_then(|r| r.ids.anilist_id.as_deref())
+            });
+        let next_mal = local_tg_meta
+            .as_ref()
+            .and_then(|m| m.mal_id.as_deref())
+            .or_else(|| resolved_opt.as_ref().and_then(|r| r.ids.mal_id.as_deref()));
+        let next_tvdb = local_tg_meta
+            .as_ref()
+            .and_then(|m| m.tvdb_id.as_deref())
+            .or_else(|| resolved_opt.as_ref().and_then(|r| r.ids.tvdb_id.as_deref()));
+        let next_tmdb = local_tg_meta
+            .as_ref()
+            .and_then(|m| m.tmdb_id.as_deref())
+            .or_else(|| resolved_opt.as_ref().and_then(|r| r.ids.tmdb_id.as_deref()));
+        let next_imdb = local_tg_meta
+            .as_ref()
+            .and_then(|m| m.imdb_id.as_deref())
+            .or_else(|| resolved_opt.as_ref().and_then(|r| r.ids.imdb_id.as_deref()));
+
         let changed = best_clean != rel.clean_title.as_deref()
             || target_tg.is_some()
-            || (rel.anidb_id.is_none() && ids.and_then(|i| i.anidb_id.as_ref()).is_some())
-            || (rel.anilist_id.is_none() && ids.and_then(|i| i.anilist_id.as_ref()).is_some())
-            || (rel.mal_id.is_none() && ids.and_then(|i| i.mal_id.as_ref()).is_some())
-            || (rel.tvdb_id.is_none() && ids.and_then(|i| i.tvdb_id.as_ref()).is_some())
-            || (rel.tmdb_id.is_none() && ids.and_then(|i| i.tmdb_id.as_ref()).is_some());
+            || (rel.anidb_id.is_none() && next_anidb.is_some())
+            || (rel.anilist_id.is_none() && next_anilist.is_some())
+            || (rel.mal_id.is_none() && next_mal.is_some())
+            || (rel.tvdb_id.is_none() && next_tvdb.is_some())
+            || (rel.tmdb_id.is_none() && next_tmdb.is_some());
 
         if changed {
             arc.pool
@@ -741,12 +788,12 @@ pub async fn reconcile_anime_catalog(
                     target_tg,
                     reparsed_season,
                     reparsed_ep,
-                    ids.and_then(|i| i.anidb_id.as_deref()),
-                    ids.and_then(|i| i.anilist_id.as_deref()),
-                    ids.and_then(|i| i.mal_id.as_deref()),
-                    ids.and_then(|i| i.tvdb_id.as_deref()),
-                    ids.and_then(|i| i.tmdb_id.as_deref()),
-                    ids.and_then(|i| i.imdb_id.as_deref()),
+                    next_anidb,
+                    next_anilist,
+                    next_mal,
+                    next_tvdb,
+                    next_tmdb,
+                    next_imdb,
                 )
                 .await?;
             updated_releases = updated_releases.saturating_add(1);

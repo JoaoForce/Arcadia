@@ -32,7 +32,7 @@ use crate::{
 };
 
 const DEFAULT_ANIDB_TITLES_MIRROR: &str =
-    "https://raw.githubusercontent.com/ScudLee/anime-lists/master/animetitles.xml";
+    "https://raw.githubusercontent.com/Anime-Lists/anime-lists/master/animetitles.xml";
 const FALLBACK_ANIDB_TITLES_GZ: &str = "https://anidb.net/api/anime-titles.xml.gz";
 const DEFAULT_FRIBB_ANIME_LISTS_URL: &str =
     "https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json";
@@ -44,9 +44,55 @@ const ANIDB_MIN_INTERVAL: Duration = Duration::from_millis(2500);
 const ANIDB_BAN_COOLDOWN: Duration = Duration::from_secs(12 * 3600);
 const MAX_DUMP_UNCOMPRESSED_BYTES: u64 = 32 * 1024 * 1024;
 
-const ANILIST_UNIFIED_QUERY: &str = r#"
-query ($id: Int, $malId: Int, $search: String) {
-  Media(id: $id, idMal: $malId, search: $search, type: ANIME) {
+const ANILIST_QUERY_BY_ID: &str = r#"
+query ($id: Int!) {
+  Media(id: $id, type: ANIME) {
+    id
+    idMal
+    format
+    episodes
+    averageScore
+    meanScore
+    siteUrl
+    title { romaji english native }
+    synonyms
+    description(asHtml: false)
+    genres
+    coverImage { extraLarge large }
+    bannerImage
+    startDate { year month day }
+    studios(isMain: true) { nodes { name } }
+    streamingEpisodes { title }
+  }
+}
+"#;
+
+const ANILIST_QUERY_BY_MAL: &str = r#"
+query ($malId: Int!) {
+  Media(idMal: $malId, type: ANIME) {
+    id
+    idMal
+    format
+    episodes
+    averageScore
+    meanScore
+    siteUrl
+    title { romaji english native }
+    synonyms
+    description(asHtml: false)
+    genres
+    coverImage { extraLarge large }
+    bannerImage
+    startDate { year month day }
+    studios(isMain: true) { nodes { name } }
+    streamingEpisodes { title }
+  }
+}
+"#;
+
+const ANILIST_QUERY_BY_SEARCH: &str = r#"
+query ($search: String!) {
+  Media(search: $search, type: ANIME) {
     id
     idMal
     format
@@ -173,6 +219,7 @@ pub struct AnimeHubState {
     titles_cache: Mutex<Option<(Arc<AniDbTitleIndex>, Instant)>>,
     cross_cache: Mutex<Option<(Arc<AnimeCrossMap>, Instant)>>,
     anidb_detail_cache: Mutex<HashMap<i64, (Arc<AniDbLiveDetail>, Instant)>>,
+    anilist_cache: Mutex<HashMap<String, (AniListUnifiedMedia, Instant)>>,
     anidb_banned_until: Mutex<Option<Instant>>,
     anidb_throttle: tokio::sync::Mutex<Option<Instant>>,
 }
@@ -183,6 +230,7 @@ impl Default for AnimeHubState {
             titles_cache: Mutex::new(None),
             cross_cache: Mutex::new(None),
             anidb_detail_cache: Mutex::new(HashMap::new()),
+            anilist_cache: Mutex::new(HashMap::new()),
             anidb_banned_until: Mutex::new(None),
             anidb_throttle: tokio::sync::Mutex::new(None),
         }
@@ -676,7 +724,7 @@ async fn load_anidb_titles_index(arc: &Arcadia) -> Result<Arc<AniDbTitleIndex>> 
         return Ok(Arc::new(AniDbTitleIndex::default()));
     }
     let disk_path = if custom_url.is_none() {
-        cache_file_path(arc, "animetitles.xml")
+        cache_file_path(arc, "animetitles-v2.xml")
     } else {
         None
     };
@@ -1007,7 +1055,7 @@ struct AniListMediaWrap {
     media: Option<AniListUnifiedMedia>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct AniListUnifiedMedia {
     id: i64,
     #[serde(rename = "idMal")]
@@ -1035,39 +1083,39 @@ struct AniListUnifiedMedia {
     streaming_episodes: Vec<AniListStreamingEp>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct AniListUnifiedTitle {
     romaji: Option<String>,
     english: Option<String>,
     native: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct AniListUnifiedCover {
     #[serde(rename = "extraLarge")]
     extra_large: Option<String>,
     large: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct AniListUnifiedDate {
     year: Option<i32>,
     month: Option<u32>,
     day: Option<u32>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct AniListUnifiedStudios {
     #[serde(default)]
     nodes: Vec<AniListStudioItem>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct AniListStudioItem {
     name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct AniListStreamingEp {
     title: Option<String>,
 }
@@ -1090,9 +1138,30 @@ async fn fetch_anilist_unified(
     mal_id: Option<i64>,
     search: Option<&str>,
 ) -> Option<AniListUnifiedMedia> {
-    if anilist_id.is_none() && mal_id.is_none() && search.is_none() {
-        return None;
+    let (cache_key, body) = if let Some(id) = anilist_id {
+        (
+            format!("id:{id}"),
+            serde_json::json!({ "query": ANILIST_QUERY_BY_ID, "variables": { "id": id } }),
+        )
+    } else if let Some(mid) = mal_id {
+        (
+            format!("mal:{mid}"),
+            serde_json::json!({ "query": ANILIST_QUERY_BY_MAL, "variables": { "malId": mid } }),
+        )
+    } else {
+        let q = search.map(str::trim).filter(|s| !s.is_empty())?;
+        (
+            format!("q:{}", q.to_ascii_lowercase()),
+            serde_json::json!({ "query": ANILIST_QUERY_BY_SEARCH, "variables": { "search": q } }),
+        )
+    };
+
+    if let Some((cached, at)) = arc.anime_hub.anilist_cache.lock().get(&cache_key)
+        && at.elapsed() < INDEX_CACHE_TTL
+    {
+        return Some(cached.clone());
     }
+
     let custom_endpoint = arc
         .api
         .anilist_graphql_url
@@ -1103,14 +1172,6 @@ async fn fetch_anilist_unified(
         return None;
     }
     let endpoint = custom_endpoint.unwrap_or(ANILIST_GRAPHQL_URL);
-    let body = serde_json::json!({
-        "query": ANILIST_UNIFIED_QUERY,
-        "variables": {
-            "id": anilist_id,
-            "malId": if anilist_id.is_none() { mal_id } else { None },
-            "search": if anilist_id.is_none() && mal_id.is_none() { search } else { None },
-        }
-    });
     let resp = arc
         .http_client
         .post(endpoint)
@@ -1123,7 +1184,17 @@ async fn fetch_anilist_unified(
         return None;
     }
     let env: AniListEnvelope = resp.json().await.ok()?;
-    env.data.and_then(|d| d.media)
+    let media = env.data.and_then(|d| d.media)?;
+    {
+        let mut guard = arc.anime_hub.anilist_cache.lock();
+        let now = Instant::now();
+        guard.insert(cache_key, (media.clone(), now));
+        guard.insert(format!("id:{}", media.id), (media.clone(), now));
+        if let Some(mid) = media.id_mal.filter(|&v| v > 0) {
+            guard.insert(format!("mal:{mid}"), (media.clone(), now));
+        }
+    }
+    Some(media)
 }
 
 fn enrich_cross_ids_from_map(cross_map: &AnimeCrossMap, ids: &mut AnimeCrossIds) -> Option<String> {

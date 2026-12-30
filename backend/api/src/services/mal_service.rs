@@ -165,6 +165,7 @@ type CacheKey = (MalRankingKind, usize);
 #[derive(Default)]
 pub struct MalRankingCache {
     entries: Mutex<HashMap<CacheKey, (Arc<FetchedMalRanking>, Instant)>>,
+    singles: Mutex<HashMap<i64, (MalAnimeMetadata, Instant)>>,
 }
 
 impl MalRankingCache {
@@ -178,6 +179,16 @@ impl MalRankingCache {
         self.entries
             .lock()
             .insert((kind, limit), (ranking, Instant::now()));
+    }
+
+    pub fn get_single(&self, mal_id: i64) -> Option<MalAnimeMetadata> {
+        let guard = self.singles.lock();
+        let (entry, stored_at) = guard.get(&mal_id)?;
+        (stored_at.elapsed() < MAL_CACHE_TTL).then(|| entry.clone())
+    }
+
+    pub fn insert_single(&self, mal_id: i64, item: MalAnimeMetadata) {
+        self.singles.lock().insert(mal_id, (item, Instant::now()));
     }
 }
 
@@ -340,6 +351,10 @@ pub async fn fetch_mal_top_ranking(
 }
 
 pub async fn fetch_mal_anime_by_id(arc: &Arcadia, mal_id: i64) -> Result<MalAnimeMetadata> {
+    if let Some(cached) = arc.mal_ranking_cache.get_single(mal_id) {
+        return Ok(cached);
+    }
+
     if let Some(client_id) = arc
         .api
         .mal_client_id
@@ -348,7 +363,10 @@ pub async fn fetch_mal_anime_by_id(arc: &Arcadia, mal_id: i64) -> Result<MalAnim
         .filter(|s| !s.is_empty())
     {
         match fetch_mal_v2_single(&arc.http_client, client_id, mal_id).await {
-            Ok(item) => return Ok(item),
+            Ok(item) => {
+                arc.mal_ranking_cache.insert_single(mal_id, item.clone());
+                return Ok(item);
+            }
             Err(Error::ExternalResourceNotFound(src)) => {
                 return Err(Error::ExternalResourceNotFound(src));
             }
@@ -364,7 +382,10 @@ pub async fn fetch_mal_anime_by_id(arc: &Arcadia, mal_id: i64) -> Result<MalAnim
         .filter(|s| !s.is_empty())
     {
         match fetch_jikan_single(&arc.http_client, jikan_base, mal_id).await {
-            Ok(item) => return Ok(item),
+            Ok(item) => {
+                arc.mal_ranking_cache.insert_single(mal_id, item.clone());
+                return Ok(item);
+            }
             Err(Error::ExternalResourceNotFound(src)) => {
                 return Err(Error::ExternalResourceNotFound(src));
             }
@@ -372,7 +393,9 @@ pub async fn fetch_mal_anime_by_id(arc: &Arcadia, mal_id: i64) -> Result<MalAnim
         }
     }
 
-    fetch_anilist_by_mal_id(&arc.http_client, mal_id).await
+    let item = fetch_anilist_by_mal_id(&arc.http_client, mal_id).await?;
+    arc.mal_ranking_cache.insert_single(mal_id, item.clone());
+    Ok(item)
 }
 
 // --- Official MyAnimeList API v2 ---
