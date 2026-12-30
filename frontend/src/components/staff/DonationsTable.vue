@@ -1,7 +1,7 @@
 <template>
   <div class="donations-table">
     <div class="actions text-center mb-3" v-if="userStore.permissions.includes('create_donation')" style="color: var(--p-text-color)">
-      <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('donation.create_donation')" @click="openDialog()" />
+      <button type="button" class="staff-create" @click="openDialog()"><i class="pi pi-plus" aria-hidden="true" /> {{ t('donation.create_donation') }}</button>
     </div>
     <DonationSearchForm v-if="initialForm" ref="searchFormRef" :loading :initialForm />
     <PaginatedResults
@@ -12,7 +12,8 @@
       :pageSize
       @changePage="searchFormRef.changePage($event.page)"
     >
-      <DataTable :value="donations" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort">
+      <DataTable :value="donations" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort"
+        ><template #empty>{{ t('stats.no_data') }}</template>
         <Column field="amount" :header="t('donation.amount')" sortable style="width: 11em">
           <template #body="slotProps">
             {{ slotProps.data.amount.toFixed(2) }}

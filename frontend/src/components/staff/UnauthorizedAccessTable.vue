@@ -9,7 +9,8 @@
       :pageSize
       @changePage="searchFormRef.changePage($event.page)"
     >
-      <DataTable :value="records" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort">
+      <DataTable :value="records" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort"
+        ><template #empty>{{ t('stats.no_data') }}</template>
         <Column field="user.username" sortField="username" :header="t('user.user')" sortable style="width: 12em">
           <template #body="slotProps">
             <UsernameEnriched :user="slotProps.data.user" />

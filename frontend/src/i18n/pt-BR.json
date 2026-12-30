@@ -383,6 +383,8 @@
     "permissions_match_any": "Qualquer uma"
   },
   "conversation": {
+    "involving_user": "Participante",
+    "messages_amount": "Mensagens",
     "subject": "Assunto",
     "correspondent": "Participante",
     "message": "Mensagem | Mensagens",
@@ -750,6 +752,7 @@
     "paranoia_uploads_anonymity_warning": "Alterar anonimato das publicações"
   },
   "css_sheet": {
+    "create_sheet": "Criar tema CSS",
     "css_sheet": "Tema CSS | Temas CSS"
   },
   "user_class": {
@@ -1096,6 +1099,7 @@
     "interval": "Intervalo"
   },
   "user_permissions": {
+    "rate_title_groups": "Avaliar títulos",
     "upload_nzb": "Publicar releases NZB",
     "download_nzb": "Baixar releases NZB",
     "moderate_nzb": "Moderar releases NZB",

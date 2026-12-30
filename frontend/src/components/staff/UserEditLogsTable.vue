@@ -12,7 +12,8 @@
       <div v-if="canDelete && records.length > 0" class="delete-all-container">
         <i class="pi pi-trash cursor-pointer" v-tooltip.top="t('user_edit_log.delete_all')" @click="deleteAllDialogVisible = true" />
       </div>
-      <DataTable :value="records" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort">
+      <DataTable :value="records" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort"
+        ><template #empty>{{ t('stats.no_data') }}</template>
         <Column class="desktop-only" field="edited_by.username" sortField="edited_by" :header="t('user_edit_log.edited_by')" sortable style="width: 12em">
           <template #body="slotProps">
             <UsernameEnriched :user="slotProps.data.edited_by" />

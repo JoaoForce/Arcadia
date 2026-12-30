@@ -1,7 +1,9 @@
 <template>
   <div class="user-classes-table">
     <div class="actions text-center mb-3" style="color: var(--p-text-color)">
-      <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('user_class.create_user_class')" @click="openDialog()" />
+      <button type="button" class="staff-create" @click="openDialog()">
+        <i class="pi pi-plus" aria-hidden="true" /> {{ t('user_class.create_user_class') }}
+      </button>
     </div>
     <div class="overflow-hidden" style="max-width: 100%">
       <DataTable :value="tableRows" :loading="loading" scrollable scrollHeight="80vh" size="small" class="flipped-table" tableStyle="table-layout: fixed">

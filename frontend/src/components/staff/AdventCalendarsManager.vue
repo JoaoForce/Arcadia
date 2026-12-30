@@ -1,7 +1,7 @@
 <template>
   <div class="advent-calendars-manager">
     <div class="text-center mb-3">
-      <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('advent_calendar.add_new')" @click="openEditor()" />
+      <button type="button" class="staff-create" @click="openEditor()"><i class="pi pi-plus" aria-hidden="true" /> {{ t('advent_calendar.add_new') }}</button>
     </div>
     <DataTable
       :value="calendars"
@@ -12,6 +12,7 @@
       @sort="(event) => onSort({ ...event, sortField: event.sortField === calendarEnd ? 'ends_at' : event.sortField })"
       tableStyle="table-layout: fixed"
     >
+      <template #empty>{{ t('stats.no_data') }}</template>
       <Column :header="t('general.name')" field="name" sortable>
         <template #body="slotProps">
           {{ slotProps.data.name }}

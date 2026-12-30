@@ -80,7 +80,7 @@
         </button>
       </nav>
 
-      <section class="staff-content-card">
+      <section ref="contentCard" class="staff-content-card">
         <!-- BUILT-IN NZB MODERATION QUEUE -->
         <div v-if="currentTab === 'nzbModeration' && canModerateNzb" class="flex flex-column gap-3">
           <div class="flex flex-wrap justify-content-between align-items-center gap-2">
@@ -123,7 +123,7 @@
             <Column field="uploaded_by_username" :header="t('nzb.uploaded_by')" style="width: 9rem" />
             <Column field="status" :header="t('nzb.status')" style="width: 9rem">
               <template #body="{ data }">
-                <Tag :value="modStatuses.find((st) => st.value === data.status)?.label ?? data.status" :severity="statusSeverity(data.status)" />
+                <Tag :value="t('nzb.states.' + data.status)" :severity="statusSeverity(data.status)" />
               </template>
             </Column>
             <Column header="" style="width: 12.5rem">
@@ -188,6 +188,7 @@ const pt = computed(() => locale.value === 'pt-BR')
 const userStore = useUserStore()
 const router = useRouter()
 
+const contentCard = ref<HTMLElement | null>(null)
 const currentTab = ref('')
 const nzbStats = ref<NzbStatsResponse | null>(null)
 
@@ -280,7 +281,12 @@ function moderateRow(id: number, status: NzbReleaseStatus) {
 
 const tabChanged = (tab: string | number) => {
   const next = String(tab)
-  router.push({ query: { tab: next } })
+  router.push({ query: { tab: next } }).then(() => {
+    const card = contentCard.value
+    if (card && (card.getBoundingClientRect().top < 0 || card.getBoundingClientRect().top > window.innerHeight * 0.75)) {
+      card.scrollIntoView({ block: 'start' })
+    }
+  })
 }
 
 onMounted(() => {
@@ -506,7 +512,7 @@ watch(
   color: var(--p-text-color);
   font-weight: 700;
   text-decoration: none;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .mod-rel-link:hover {
@@ -519,6 +525,47 @@ watch(
 .staff-kpi-box {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.staff-content-card {
+  scroll-margin-top: 1rem;
+}
+.staff-content-card :deep(.p-datatable:not(.moderation-table, .flipped-table) table) {
+  table-layout: auto !important;
+}
+.staff-content-card :deep(.staff-conversations td:first-child) {
+  min-width: 12rem;
+}
+.staff-content-card :deep(th) {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.staff-content-card :deep(.p-datatable-column-title) {
+  min-width: min-content;
+}
+.staff-content-card :deep(.p-datatable-empty-message td) {
+  color: var(--p-text-muted-color);
+  padding: 1.25rem;
+  text-align: center;
+}
+.staff-content-card :deep(.tool .p-button) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.staff-content-card :deep(.staff-create) {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--color-primary);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.staff-content-card :deep(.staff-create:hover) {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
 }
 .staff-content-card :deep(.p-datatable-table-container) {
   overflow-x: auto;
@@ -574,9 +621,6 @@ watch(
   }
   .staff-mint-heading {
     font-size: 1.45rem;
-  }
-  .staff-content-card :deep(.p-datatable:not(.moderation-table) th) {
-    overflow-wrap: normal;
   }
   .staff-content-card :deep(.user-badges-table table) {
     min-width: 22rem;

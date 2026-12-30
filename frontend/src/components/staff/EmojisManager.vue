@@ -11,6 +11,7 @@
       :rowClass="(emoji) => (emoji.enabled ? '' : 'emoji-disabled')"
       tableStyle="table-layout: fixed"
     >
+      <template #empty>{{ t('stats.no_data') }}</template>
       <Column :header="t('arcadia_settings.emoji_preview')" style="width: 6em">
         <template #body="slotProps">
           <img
@@ -79,7 +80,11 @@
         :chooseLabel="t('arcadia_settings.emoji_image')"
         :chooseButtonProps="{ size: 'small' }"
         @select="onImageSelected"
-      />
+      >
+        <template #filelabel="{ files }"
+          ><span v-if="files?.length">{{ files[0].name }}</span></template
+        >
+      </FileUpload>
       <Button
         v-if="unicodeCharacter.trim() || image"
         icon="pi pi-times"

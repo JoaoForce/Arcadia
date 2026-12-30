@@ -8,7 +8,9 @@
       <TabPanels>
         <TabPanel value="badges">
           <div class="actions" v-if="canCreateBadge">
-            <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('user_badge.create_user_badge')" @click="openBadgeDialog()" />
+            <button type="button" class="staff-create" @click="openBadgeDialog()">
+              <i class="pi pi-plus" aria-hidden="true" /> {{ t('user_badge.create_user_badge') }}
+            </button>
           </div>
           <DataTable
             :value="visibleBadges"
@@ -19,6 +21,7 @@
             @sort="(event) => badgesSort.onSort({ ...event, sortField: event.sortField === categoryNameOf ? 'category' : event.sortField })"
             tableStyle="table-layout: fixed"
           >
+            <template #empty>{{ t('stats.no_data') }}</template>
             <Column :header="t('user_badge.image_url')" style="width: 80px">
               <template #body="{ data }">
                 <img v-if="data.image_url" :src="data.image_url" class="badge-thumb" :alt="data.name" />
@@ -68,7 +71,9 @@
 
         <TabPanel value="categories">
           <div class="actions" v-if="canCreateCategory">
-            <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('user_badge.create_user_badge_category')" @click="openCategoryDialog()" />
+            <button type="button" class="staff-create" @click="openCategoryDialog()">
+              <i class="pi pi-plus" aria-hidden="true" /> {{ t('user_badge.create_user_badge_category') }}
+            </button>
           </div>
           <DataTable
             :value="categories"
@@ -79,7 +84,7 @@
             :sortOrder="categoriesSort.sortOrder.value"
             @sort="categoriesSort.onSort"
             tableStyle="table-layout: fixed"
-          >
+            ><template #empty>{{ t('stats.no_data') }}</template>
             <Column field="name" :header="t('general.name')" sortable />
             <Column field="created_at" :header="t('general.created_at')" sortable style="width: 8em">
               <template #body="{ data }"><TimeAgo :date="data.created_at" /></template>

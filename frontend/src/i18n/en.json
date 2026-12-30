@@ -1273,6 +1273,7 @@
     "badge_revoked_success": "Badge revoked successfully"
   },
   "user_permissions": {
+    "rate_title_groups": "Rate titles",
     "create_user_class": "Create a new user class",
     "edit_user_class": "Edit user class",
     "delete_user_class": "Delete user class",

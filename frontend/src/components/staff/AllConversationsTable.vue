@@ -33,6 +33,7 @@
     >
       <div class="card">
         <DataTable
+          class="staff-conversations"
           :value="searchResults"
           size="small"
           :sortField="searchForm.order_by_column"

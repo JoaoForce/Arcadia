@@ -39,3 +39,7 @@ Backend fd6542ce adds native request fill, reversal, history and NZB safeguards 
 ## 2026-12-30 — Preview QA for staff and requests
 
 All 16 staff sections opened under an administrator on the isolated preview. Historical denied paths were preserved as audit evidence. A synthetic request paid 50 BP to the NZB uploader and 50 BP to the member who filled it. The request actions now support keyboard use, reopening has a visible label, and the client refreshes balances after reversal. Verify the history link, counter and both balances after reopening, then refund the test vote during cleanup.
+
+## 2026-12-30 — Staff dashboard visual review
+
+Inspected the 16 preview sections with an administrator in Edge. Fixed compressed table headers and subjects at desktop widths, wrapping of NZB release names and maintenance actions, unlabeled creation controls, empty states and missing translations. Check both empty and populated tables when reviewing these screens. Historical API paths must remain accurate.

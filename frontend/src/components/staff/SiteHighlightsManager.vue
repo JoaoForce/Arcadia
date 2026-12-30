@@ -1,9 +1,10 @@
 <template>
   <div class="site-highlights-manager">
     <div class="text-center mb-3" style="color: var(--p-text-color)">
-      <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('site_highlights.add_new')" @click="openDialog()" />
+      <button type="button" class="staff-create" @click="openDialog()"><i class="pi pi-plus" aria-hidden="true" /> {{ t('site_highlights.add_new') }}</button>
     </div>
-    <DataTable :value="highlights" size="small" dataKey="id" :sortField :sortOrder @sort="onSort" tableStyle="table-layout: fixed">
+    <DataTable :value="highlights" size="small" dataKey="id" :sortField :sortOrder @sort="onSort" tableStyle="table-layout: fixed"
+      ><template #empty>{{ t('stats.no_data') }}</template>
       <Column :header="t('site_highlights.alias')" field="alias" sortable>
         <template #body="slotProps">
           {{ slotProps.data.alias }}

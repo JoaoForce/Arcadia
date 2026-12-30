@@ -9,7 +9,8 @@
   >
     <template #empty>
       <SkeletonList v-if="loading" :count="10" height="2.5rem" class="gap-2" />
-    </template>
+      <span v-else>{{ t('stats.no_data') }}</span></template
+    >
     <Column :header="t('conversation.subject')" field="subject" sortable>
       <template #body="slotProps">
         <RouterLink :to="`/staff-pm/${slotProps.data.id}`" @click="isPMReadOrResolved(slotProps.data) ? null : (notificationsStore.staff_pm_messages -= 1)">
