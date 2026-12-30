@@ -1,5 +1,5 @@
 <template>
-  <ContentContainer>
+  <ContentContainer class="nzb-detail">
     <div v-if="loading" class="p-3 flex flex-column gap-3">
       <Skeleton height="2.5rem" width="60%" />
       <Skeleton height="7rem" />
@@ -30,7 +30,7 @@
             </div>
             <div class="flex flex-wrap gap-1 mt-2">
               <Tag :value="categoryLabel(detail.release.newznab_category_id)" severity="info" />
-              <Tag :value="detail.release.status" :severity="detail.release.status === 'approved' ? 'success' : 'warn'" />
+              <Tag :value="t('nzb.states.' + detail.release.status)" :severity="detail.release.status === 'approved' ? 'success' : 'warn'" />
               <Tag v-if="detail.release.resolution" :value="detail.release.resolution" />
               <Tag v-if="detail.release.video_codec" :value="detail.release.video_codec" severity="secondary" />
               <Tag v-if="detail.release.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
@@ -85,6 +85,15 @@
         </div>
       </div>
 
+      <section v-if="verifiedFacts.length" class="surface-card p-3 border-round mb-3">
+        <h3 class="mt-0">{{ t('nzb.verified_media') }}</h3>
+        <dl class="grid m-0">
+          <div v-for="fact in verifiedFacts" :key="fact.key" class="col-12 md:col-6">
+            <dt class="font-semibold">{{ t('nzb.' + fact.key) }}</dt>
+            <dd class="m-0 mt-1">{{ fact.text }}</dd>
+          </div>
+        </dl>
+      </section>
       <div v-if="canModerate" class="surface-card p-3 border-round mb-3">
         <h3 class="mt-0">{{ t('nzb.moderate') }}</h3>
         <div class="flex flex-wrap gap-2 align-items-center">
@@ -118,11 +127,13 @@
       <template v-if="detail.moderation_events.length > 0">
         <h3>{{ t('nzb.moderation_log') }}</h3>
         <DataTable :value="detail.moderation_events" striped-rows tableStyle="table-layout: fixed">
-          <Column field="action" header="Action" />
-          <Column field="actor_username" :header="t('nzb.uploaded_by')" />
-          <Column field="new_status" :header="t('nzb.status')" />
+          <Column field="action" :header="t('nzb.action')" />
+          <Column field="actor_username" :header="t('nzb.moderator')" />
+          <Column field="new_status" :header="t('nzb.status')"
+            ><template #body="{ data }">{{ data.new_status ? t('nzb.states.' + data.new_status) : '—' }}</template></Column
+          >
           <Column field="reason" :header="t('nzb.reason')" />
-          <Column field="created_at" :header="t('nzb.uploaded_at')" />
+          <Column field="created_at" :header="t('nzb.event_date')" />
         </DataTable>
       </template>
 
@@ -155,7 +166,7 @@
               <InputText id="edit-episode" v-model="editForm.episode" class="w-full" />
             </div>
             <div class="col-4">
-              <label for="edit-abs-ep" class="block text-sm mb-1">Abs Ep</label>
+              <label for="edit-abs-ep" class="block text-sm mb-1">{{ t('nzb.absolute_episode') }}</label>
               <InputText id="edit-abs-ep" v-model="editForm.absolute_episode" class="w-full" />
             </div>
             <div class="col-6">
@@ -175,6 +186,36 @@
               <InputText id="edit-anilist" v-model="editForm.anilist_id" class="w-full" />
             </div>
           </div>
+          <fieldset class="media-fields">
+            <legend>{{ t('nzb.verified_media') }}</legend>
+            <small>{{ t('nzb.verify_hint') }}</small>
+            <label for="verified-source">{{ t('nzb.source') }}</label>
+            <Select inputId="verified-source" v-model="verified.source" :options="Object.values(Source)" showClear />
+            <label for="verified-container">{{ t('nzb.container') }}</label>
+            <InputText id="verified-container" v-model="verified.container" maxlength="32" pattern="[A-Za-z0-9\-]+" placeholder="MKV" />
+            <template v-for="(options, key) in technicalOptions" :key="key">
+              <label :for="'verified-' + key">{{ t('nzb.' + key) }}</label>
+              <MultiSelect
+                :inputId="'verified-' + key"
+                :modelValue="verified[key]"
+                @update:modelValue="(values) => (verified[key] = values ?? [])"
+                :options="[...options]"
+                filter
+                showClear
+                display="chip"
+              />
+            </template>
+            <template v-for="key in measurements" :key="key">
+              <label :for="'verified-' + key">{{ t('nzb.' + key) }}</label>
+              <InputNumber
+                :inputId="'verified-' + key"
+                v-model="verified[key]"
+                :min="key === 'log_score' ? 0 : 1"
+                :max="key === 'log_score' ? 100 : 65535"
+                :useGrouping="false"
+              />
+            </template>
+          </fieldset>
           <div class="flex justify-content-end gap-2">
             <Button type="button" :label="t('general.cancel')" severity="secondary" @click="editDialogVisible = false" />
             <Button type="submit" :label="t('nzb.save')" icon="pi pi-save" :loading="savingMeta" />
@@ -186,11 +227,12 @@
 </template>
 
 <script setup lang="ts">
+import { AudioChannels, AudioCodec, AudioBitrateSampling, Features, Language, Source, type NzbVerifiedMedia } from '@/services/api-schema'
 import { isAxiosError } from 'axios'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Column, DataTable, Dialog, InputText, Message, Select, Skeleton, Tag } from 'primevue'
+import { Button, Column, DataTable, Dialog, InputNumber, InputText, MultiSelect, Message, Select, Skeleton, Tag } from 'primevue'
 import ContentContainer from '@/components/ContentContainer.vue'
 import defaultCover from '@/assets/default_cover'
 import { bytesToReadable } from '@/services/helpers'
@@ -227,6 +269,21 @@ const editDialogVisible = ref(false)
 const editErrorMsg = ref('')
 const savingMeta = ref(false)
 
+const verifiedFacts = computed(() =>
+  Object.entries(detail.value?.verified_media ?? {})
+    .filter(([, value]) => (Array.isArray(value) ? value.length : value != null))
+    .map(([key, value]) => ({ key, text: Array.isArray(value) ? value.join(', ') : String(value) })),
+)
+const verified = ref<NzbVerifiedMedia>({})
+const technicalOptions = {
+  audio_channels: Object.values(AudioChannels),
+  audio_codec: Object.values(AudioCodec),
+  audio_bitrate_sampling: Object.values(AudioBitrateSampling),
+  features: Object.values(Features),
+  languages: Object.values(Language),
+  subtitle_languages: Object.values(Language),
+}
+const measurements = ['width', 'height', 'log_score'] as const
 const editForm = reactive({
   clean_title: '',
   newznab_category_id: 5070,
@@ -313,6 +370,16 @@ function openEditDialog() {
   if (!detail.value) return
   editErrorMsg.value = ''
   const r = detail.value.release
+  const media = detail.value.verified_media
+  verified.value = {
+    ...media,
+    audio_channels: [...(media?.audio_channels ?? [])],
+    audio_codec: [...(media?.audio_codec ?? [])],
+    audio_bitrate_sampling: [...(media?.audio_bitrate_sampling ?? [])],
+    features: [...(media?.features ?? [])],
+    languages: [...(media?.languages ?? [])],
+    subtitle_languages: [...(media?.subtitle_languages ?? [])],
+  }
   editForm.clean_title = r.clean_title ?? ''
   editForm.newznab_category_id = r.newznab_category_id
   editForm.title_group_id = r.title_group_id !== null ? String(r.title_group_id) : ''
@@ -369,6 +436,10 @@ function saveMetadata() {
     editErrorMsg.value = err instanceof Error ? err.message : t('general.error')
     return
   }
+  if ((verified.value.width == null) !== (verified.value.height == null)) {
+    editErrorMsg.value = t('nzb.both_dimensions')
+    return
+  }
   savingMeta.value = true
   updateNzbRelease(detail.value.release.id, {
     clean_title: optText('clean_title', editForm.clean_title),
@@ -382,6 +453,7 @@ function saveMetadata() {
     tvdb_id: optText('tvdb_id', editForm.tvdb_id),
     imdb_id: optText('imdb_id', editForm.imdb_id),
     anilist_id: optText('anilist_id', editForm.anilist_id),
+    verified_media: { ...verified.value, container: verified.value.container?.trim() || null },
     clear_fields: clearFields,
   })
     .then(() => {
@@ -428,6 +500,45 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.nzb-detail {
+  overflow-wrap: anywhere;
+}
+.nzb-detail h3,
+.nzb-detail dt {
+  color: var(--color-primary);
+}
+.nzb-detail :deep(.p-datatable-table) {
+  min-width: 32rem;
+}
+.nzb-detail :deep(.p-datatable-table-container) {
+  overflow-x: auto;
+}
+.nzb-detail :deep(.p-inputtext) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.media-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  padding: 1rem;
+}
+.media-fields legend {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+.media-fields :deep(.p-multiselect-label) {
+  flex-wrap: wrap;
+}
+.media-fields :deep(input) {
+  min-width: 0;
+  width: 100%;
+}
+
 .detail-cover-link {
   flex-shrink: 0;
   width: 5.5rem;

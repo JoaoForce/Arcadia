@@ -43,6 +43,7 @@
         <span class="font-bold">{{ t('torrent_request.new_vote') }}</span>
         <TorrentRequestVoteInputs showVoteBtn @vote="vote" :loading="newVoteLoading" />
       </div>
+      <p v-if="moderatedFields.length" role="status" class="request-note">{{ t('communityUi.moderated_criteria', [moderatedFields.join(', ')]) }}</p>
       <form class="fill-request" @submit.prevent="fill">
         <label for="request-release" class="font-bold">{{ t('torrent_request.fill_request') }}</label>
         <InputText
@@ -61,7 +62,7 @@
 
 <script lang="ts" setup>
 import { useRoute } from 'vue-router'
-import { parseReleaseId } from '@/services/requestRelease'
+import { moderatedNzbCriteria, parseReleaseId } from '@/services/requestRelease'
 import { legacyTracker } from '@/services/legacy'
 import ContentContainer from '../ContentContainer.vue'
 import { useI18n } from 'vue-i18n'
@@ -93,6 +94,9 @@ const requirements = computed(() => {
   const values: Record<string, unknown> = { ...props.torrentRequest, ...props.torrentRequest.media }
   return [
     'book_format',
+    'release_group',
+    'languages',
+    'subtitle_languages',
     'audio_bitrate_sampling',
     'audio_channels',
     'audio_codec',
@@ -118,6 +122,9 @@ const emit = defineEmits<{
   filled: [number, boolean]
 }>()
 
+const moderatedFields = computed(() =>
+  legacyTracker ? [] : moderatedNzbCriteria({ ...props.torrentRequest.media }).map((key) => t('torrent_request.acceptable_' + key)),
+)
 const userStore = useUserStore()
 const publicArcadiaSettings = usePublicArcadiaSettingsStore()
 const newVoteLoading = ref(false)

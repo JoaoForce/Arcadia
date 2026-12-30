@@ -3014,12 +3014,26 @@ export interface NzbReleaseAttributeRow {
     'id': number;
 }
 export interface NzbReleaseDetail {
+    'verified_media': NzbVerifiedMedia;
     'attributes': Array<NzbReleaseAttributeRow>;
     'files': Array<NzbReleaseFileRow>;
     'meta': any;
     'moderation_events': Array<NzbModerationEventRow>;
     'nfo_content'?: string | null;
     'release': NzbReleaseSummary;
+}
+export interface NzbVerifiedMedia {
+    'audio_bitrate_sampling'?: Array<AudioBitrateSampling>;
+    'audio_channels'?: Array<AudioChannels>;
+    'audio_codec'?: Array<AudioCodec>;
+    'container'?: string | null;
+    'features'?: Array<Features>;
+    'height'?: number | null;
+    'languages'?: Array<Language>;
+    'log_score'?: number | null;
+    'source'?: Source | null;
+    'subtitle_languages'?: Array<Language>;
+    'width'?: number | null;
 }
 export interface NzbReleaseFileRow {
     'filename'?: string | null;
@@ -5865,6 +5879,7 @@ export interface UpdateConversationsReadStatusForm {
     'read': boolean;
 }
 export interface UpdateNzbReleaseRequest {
+    'verified_media'?: NzbVerifiedMedia | null;
     'absolute_episode'?: number | null;
     'anilist_id'?: string | null;
     'clean_title'?: string | null;

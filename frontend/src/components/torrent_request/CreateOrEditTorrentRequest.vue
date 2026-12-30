@@ -250,6 +250,7 @@
             {{ $form.description.error?.message }}
           </Message>
         </div>
+        <Message v-if="moderatedFields.length" severity="warn" class="mt-3">{{ t('communityUi.moderated_criteria', [moderatedFields.join(', ')]) }}</Message>
         <div class="bounty-section">
           <span class="font-bold">{{ t('torrent_request.bounty') }}</span> <TorrentRequestVoteInputs ref="torrentRequestVoteInputsRef" />
         </div>
@@ -272,6 +273,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { legacyTracker } from '@/services/legacy'
+import { moderatedNzbCriteria } from '@/services/requestRelease'
 import FloatLabel from 'primevue/floatlabel'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
@@ -337,6 +340,13 @@ const isLogRequired = ref(false)
 
 const creatingTorrentRequest = ref(false)
 const titleGroupStore = ref(useTitleGroupStore())
+const moderatedFields = computed(() =>
+  legacyTracker
+    ? []
+    : moderatedNzbCriteria({ ...torrentRequestForm.value, minimum_log_score: isLogRequired.value ? 0 : undefined }).map((key) =>
+        t('torrent_request.acceptable_' + key),
+      ),
+)
 const mediaKind = computed(() => getMediaKind(titleGroupStore.value.content_type, torrentRequestForm.value.book_format))
 
 const { t } = useI18n()

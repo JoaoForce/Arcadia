@@ -81,11 +81,12 @@ const savePermissions = () => {
 
 <style scoped>
 .edit-permissions {
-  width: 80vw;
+  width: min(80vw, 58rem);
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  align-items: center;
+  align-items: stretch;
 }
 .permissions-select {
   min-width: 0;
@@ -94,5 +95,18 @@ const savePermissions = () => {
 .permissions-select :deep(.p-multiselect-label) {
   display: flex;
   flex-wrap: wrap;
+}
+.permissions-select :deep(.p-chip) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.permissions-select :deep(.p-chip-label) {
+  min-width: 0;
+  white-space: normal;
+}
+.permissions-select :deep(.p-chip-remove-icon) {
+  flex-shrink: 0;
 }
 </style>

@@ -12,3 +12,11 @@ export function parseReleaseId(value: string, origin: string, legacy: boolean): 
   }
   return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : null
 }
+
+// Keep this list aligned with the fail-closed checks for moderator-verified NZB metadata.
+export function moderatedNzbCriteria(media: Record<string, unknown>): string[] {
+  return ['audio_channels', 'audio_bitrate_sampling', 'minimum_log_score', 'video_resolution_other_x', 'video_resolution_other_y'].filter((field) => {
+    const value = media[field]
+    return Array.isArray(value) ? value.length > 0 : value != null
+  })
+}

@@ -259,4 +259,17 @@ h3 {
   margin: 0;
   font-size: 1.2rem;
 }
+.permissions-select :deep(.p-chip) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.permissions-select :deep(.p-chip-label) {
+  min-width: 0;
+  white-space: normal;
+}
+.permissions-select :deep(.p-chip-remove-icon) {
+  flex-shrink: 0;
+}
 </style>

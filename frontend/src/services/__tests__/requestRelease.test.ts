@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseReleaseId } from '../requestRelease'
+import { moderatedNzbCriteria, parseReleaseId } from '../requestRelease'
 import { mergeSettings, visibleSetting } from '../legacy'
 
 const origin = 'https://example.test'
@@ -15,4 +15,12 @@ it('retains hidden permissions while editing request and NZB permissions', () =>
     'upload_nzb',
   ])
   expect(['required_ratio', 'freeleech_tokens', 'view_foreign_hit_and_runs', 'seeding_size', 'max_snatches_per_day'].some(visibleSetting)).toBe(false)
+})
+
+it('flags moderator-verified metadata including a required zero-score log', () => {
+  expect(moderatedNzbCriteria({ audio_channels: ['2.0'], minimum_log_score: 0, video_resolution_other_x: null })).toEqual([
+    'audio_channels',
+    'minimum_log_score',
+  ])
+  expect(moderatedNzbCriteria({ audio_channels: [], languages: ['Japanese'] })).toEqual([])
 })

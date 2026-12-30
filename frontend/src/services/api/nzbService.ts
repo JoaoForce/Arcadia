@@ -89,6 +89,7 @@ export interface NzbModerationEventRow {
 }
 
 export interface NzbReleaseDetail {
+  verified_media: import('@/services/api-schema').NzbVerifiedMedia
   release: NzbReleaseSummary
   meta: Record<string, string[]>
   nfo_content: string | null
@@ -98,6 +99,7 @@ export interface NzbReleaseDetail {
 }
 
 export interface UpdateNzbReleaseRequest {
+  verified_media?: import('@/services/api-schema').NzbVerifiedMedia
   clean_title?: string | null
   newznab_category_id?: number | null
   title_group_id?: number | null

@@ -100,7 +100,31 @@
     "catalog_link_optional": "Título e Edição no Catálogo (opcional — AniList, TMDB, TVDB, MusicBrainz, OpenLibrary)",
     "clear_catalog_link": "Desvincular título",
     "title_group_id": "ID do Título",
-    "edition_group_id": "ID da Edição"
+    "edition_group_id": "ID da Edição",
+    "verified_media": "Dados técnicos verificados",
+    "verify_hint": "Preencha apenas o que puder confirmar no release. Os pedidos usam estes dados durante a validação.",
+    "container": "Contêiner",
+    "width": "Largura em pixels",
+    "height": "Altura em pixels",
+    "log_score": "Nota do log (0 a 100)",
+    "both_dimensions": "Informe a largura e a altura juntas.",
+    "absolute_episode": "Episódio absoluto",
+    "source": "Fonte",
+    "audio_codec": "Codec de áudio",
+    "audio_channels": "Canais de áudio",
+    "audio_bitrate_sampling": "Taxa de bits e amostragem",
+    "features": "Recursos",
+    "languages": "Idiomas",
+    "subtitle_languages": "Legendas",
+    "action": "Ação",
+    "moderator": "Moderador",
+    "event_date": "Data",
+    "states": {
+      "approved": "Aprovado",
+      "pending": "Pendente",
+      "rejected": "Rejeitado",
+      "flagged_duplicate": "Possível duplicata"
+    }
   },
   "general": {
     "are_you_sure": "Tem certeza?",
@@ -524,7 +548,13 @@
     "unfill_successful": "Pedido reaberto",
     "unfill": "Reabertura | Reaberturas",
     "unfilled_by": "Reaberto por",
-    "unfilled_at": "Reaberto em"
+    "unfilled_at": "Reaberto em",
+    "acceptable_release_group": "Grupo de release",
+    "acceptable_languages": "Idiomas",
+    "acceptable_subtitle_languages": "Legendas",
+    "acceptable_minimum_log_score": "Pontuação mínima do log",
+    "acceptable_video_resolution_other_x": "Largura personalizada",
+    "acceptable_video_resolution_other_y": "Altura personalizada"
   },
   "statistics": {
     "community_stats": "Estatísticas da Comunidade",
@@ -1181,7 +1211,8 @@
     "release": "Release",
     "request_note": "Use um NZB aprovado que atenda aos requisitos. Na primeira hora, apenas quem enviou o NZB pode concluir o pedido.",
     "load_error": "Não foi possível carregar as estatísticas.",
-    "stats": "Estatísticas"
+    "stats": "Estatísticas",
+    "moderated_criteria": "A moderação precisa confirmar estes dados no NZB antes da conclusão — {0}."
   },
   "error": {
     "missing_page": "Confira o endereço ou volte para o catálogo.",
