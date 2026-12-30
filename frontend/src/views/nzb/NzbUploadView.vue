@@ -72,13 +72,21 @@
 
           <div class="mal-import-box">
             <label for="mal-quick-input" class="field-label">
-              {{ pt ? 'Importar metadados do MyAnimeList (1 clique)' : 'Import MyAnimeList metadata (1-click)' }}
+              {{
+                pt
+                  ? 'Resolver metadados e nome (AniDB, AniList, MyAnimeList ou arquivo .nzb)'
+                  : 'Resolve metadata & title (AniDB, AniList, MyAnimeList, or .nzb name)'
+              }}
             </label>
             <div class="mal-import-row">
               <InputText
                 id="mal-quick-input"
                 v-model="malQuickInput"
-                :placeholder="pt ? 'https://myanimelist.net/anime/60022 ou ID numérico' : 'https://myanimelist.net/anime/60022 or numeric ID'"
+                :placeholder="
+                  pt
+                    ? 'https://anidb.net/anime/17861, anilist.co, myanimelist.net ou nome .nzb'
+                    : 'https://anidb.net/anime/17861, anilist.co, myanimelist.net, or .nzb filename'
+                "
                 class="flex-1"
                 @keydown.enter.prevent="onQuickImportMal"
               />
@@ -87,17 +95,19 @@
                 size="small"
                 icon="pi pi-download"
                 :loading="malImporting"
-                :label="pt ? 'Importar do MAL' : 'Import from MAL'"
+                :label="pt ? 'Resolver & Importar' : 'Resolve & Import'"
                 @click="onQuickImportMal"
               />
             </div>
-            <div v-if="importedMalMeta" class="mal-imported-strip mt-2">
-              <span class="mal-imported-badge">
-                ★ {{ importedMalMeta.score !== null ? importedMalMeta.score.toFixed(2) : 'MAL' }} · #{{ importedMalMeta.mal_id }} ·
-                {{ importedMalMeta.media_type }}
-              </span>
-              <span v-if="importedMalMeta.aliases.length > 0" class="text-xs opacity-80">
-                {{ pt ? 'Aliases:' : 'Aliases:' }} {{ importedMalMeta.aliases.slice(0, 3).join(' · ') }}
+            <div v-if="resolvedAnimeMeta" class="mal-imported-strip mt-2">
+              <span v-if="resolvedAnimeMeta.mal_score !== null" class="mal-imported-badge"> ★ {{ resolvedAnimeMeta.mal_score.toFixed(2) }} MAL </span>
+              <span v-if="resolvedAnimeMeta.anidb_score !== null" class="mal-imported-badge"> ★ {{ resolvedAnimeMeta.anidb_score.toFixed(2) }} AniDB </span>
+              <span v-if="resolvedAnimeMeta.ids.anidb_id" class="provider-id-chip">AniDB #{{ resolvedAnimeMeta.ids.anidb_id }}</span>
+              <span v-if="resolvedAnimeMeta.ids.anilist_id" class="provider-id-chip">AniList #{{ resolvedAnimeMeta.ids.anilist_id }}</span>
+              <span v-if="resolvedAnimeMeta.ids.mal_id" class="provider-id-chip">MAL #{{ resolvedAnimeMeta.ids.mal_id }}</span>
+              <span class="provider-id-chip">{{ resolvedAnimeMeta.format_kind }}</span>
+              <span v-if="resolvedAnimeMeta.aliases.length > 0" class="text-xs opacity-80">
+                {{ pt ? 'Aliases:' : 'Aliases:' }} {{ resolvedAnimeMeta.aliases.slice(0, 3).join(' · ') }}
               </span>
             </div>
           </div>
@@ -180,12 +190,16 @@
 
                   <div class="fields-row-two">
                     <div>
-                      <label for="single-mal" class="field-label">MyAnimeList ID / URL</label>
-                      <InputText id="single-mal" v-model="single.mal_id" placeholder="60022" class="w-full" />
+                      <label for="single-anidb" class="field-label">AniDB ID / URL</label>
+                      <InputText id="single-anidb" v-model="single.anidb_id" placeholder="17861" class="w-full" />
                     </div>
                     <div>
                       <label for="single-anilist" class="field-label">AniList ID / URL</label>
                       <InputText id="single-anilist" v-model="single.anilist_id" placeholder="154587" class="w-full" />
+                    </div>
+                    <div>
+                      <label for="single-mal" class="field-label">MyAnimeList ID / URL</label>
+                      <InputText id="single-mal" v-model="single.mal_id" placeholder="60022" class="w-full" />
                     </div>
                     <div>
                       <label for="single-tmdb" class="field-label">TMDB ID / URL</label>
@@ -193,11 +207,11 @@
                     </div>
                     <div>
                       <label for="single-tvdb" class="field-label">TVDB ID</label>
-                      <InputText id="single-tvdb" v-model="single.tvdb_id" class="w-full" />
+                      <InputText id="single-tvdb" v-model="single.tvdb_id" placeholder="424536" class="w-full" />
                     </div>
                     <div>
                       <label for="single-imdb" class="field-label">IMDb ID</label>
-                      <InputText id="single-imdb" v-model="single.imdb_id" class="w-full" />
+                      <InputText id="single-imdb" v-model="single.imdb_id" placeholder="tt22248376" class="w-full" />
                     </div>
                   </div>
 
@@ -288,15 +302,18 @@
       <aside class="upload-preview-card">
         <div class="flex align-items-center justify-content-between gap-2 mb-3">
           <h2 class="preview-mint-heading m-0">{{ pt ? 'Prévia' : 'Preview' }}</h2>
-          <span v-if="importedMalMeta" class="mal-preview-score"> ★ {{ importedMalMeta.score !== null ? importedMalMeta.score.toFixed(2) : 'MAL' }} MAL </span>
+          <span v-if="resolvedAnimeMeta?.mal_score != null" class="mal-preview-score"> ★ {{ resolvedAnimeMeta.mal_score.toFixed(2) }} MAL </span>
         </div>
         <div class="preview-poster-wrap">
           <img :src="previewPoster" :alt="selectedAnimeTitle" class="preview-poster-img" @error="onImgError" />
         </div>
         <div class="preview-release-title">{{ previewDisplayTitle }}</div>
-        <div v-if="importedMalMeta" class="text-xs opacity-75 mt-1">
-          MAL #{{ importedMalMeta.mal_id }} · {{ importedMalMeta.media_type }}
-          <template v-if="importedMalMeta.studios.length > 0"> · {{ importedMalMeta.studios[0] }}</template>
+        <div v-if="resolvedAnimeMeta" class="text-xs opacity-75 mt-1">
+          <template v-if="resolvedAnimeMeta.ids.anidb_id">AniDB #{{ resolvedAnimeMeta.ids.anidb_id }} · </template>
+          <template v-if="resolvedAnimeMeta.ids.anilist_id">AniList #{{ resolvedAnimeMeta.ids.anilist_id }} · </template>
+          <template v-if="resolvedAnimeMeta.ids.mal_id">MAL #{{ resolvedAnimeMeta.ids.mal_id }} · </template>
+          {{ resolvedAnimeMeta.format_kind }}
+          <template v-if="resolvedAnimeMeta.studios.length > 0"> · {{ resolvedAnimeMeta.studios[0] }}</template>
         </div>
         <div class="preview-status-pill" :class="{ 'is-validated': Boolean(singleFile && fileValidated) }">
           <i :class="singleFile && fileValidated ? 'pi pi-check' : 'pi pi-info-circle'" aria-hidden="true" />
@@ -338,10 +355,10 @@ import {
 import {
   NEWZNAB_CATEGORIES,
   batchImportNzbs,
-  importMalAnime,
+  resolveAnimeMetadata,
   uploadSingleNzb,
-  type ImportMalAnimeResponse,
   type NzbImportJobRow,
+  type ResolvedAnimeMetadata,
 } from '@/services/api/nzbService'
 
 const { t, locale } = useI18n()
@@ -388,6 +405,7 @@ const meta = reactive({
 const single = reactive({
   release_name: '',
   category_id: 5070,
+  anidb_id: '',
   mal_id: '',
   anilist_id: '',
   tmdb_id: '',
@@ -397,7 +415,7 @@ const single = reactive({
 
 const malQuickInput = ref('')
 const malImporting = ref(false)
-const importedMalMeta = ref<ImportMalAnimeResponse | null>(null)
+const resolvedAnimeMeta = ref<ResolvedAnimeMetadata | null>(null)
 
 const seasonOptions = [
   { label: '01', value: '01' },
@@ -446,6 +464,9 @@ const selectedAnimeTitle = computed(() => {
   if (hydratedSelectedTg.value && hydratedSelectedTg.value.title_group.id === selectedTitleGroupId.value) {
     return cleanShortTitle(hydratedSelectedTg.value.title_group.name)
   }
+  if (resolvedAnimeMeta.value && (selectedTitleGroupId.value === 0 || resolvedAnimeMeta.value.title_group_id === selectedTitleGroupId.value)) {
+    return cleanShortTitle(resolvedAnimeMeta.value.canonical_title)
+  }
   if (activeLiteTg.value) return cleanShortTitle(activeLiteTg.value.name)
   if (titleGroupStore.id !== 0 && titleGroupStore.name) return cleanShortTitle(titleGroupStore.name)
   return 'Frieren'
@@ -456,6 +477,9 @@ const selectedAnimeTagline = computed(() => {
   if (full && full.id === selectedTitleGroupId.value && full.tagline) {
     return full.tagline
   }
+  if (resolvedAnimeMeta.value?.display_title_pt) {
+    return resolvedAnimeMeta.value.display_title_pt
+  }
   if (selectedAnimeTitle.value.toLowerCase() === 'frieren') {
     return 'e a Jornada para o Além'
   }
@@ -465,8 +489,8 @@ const selectedAnimeTagline = computed(() => {
 const previewPoster = computed(() => {
   const full = hydratedSelectedTg.value?.title_group
   if (full && full.id === selectedTitleGroupId.value && full.covers[0]) return full.covers[0]
-  if (importedMalMeta.value?.title_group_id === selectedTitleGroupId.value && importedMalMeta.value.cover_url) {
-    return importedMalMeta.value.cover_url
+  if (resolvedAnimeMeta.value?.cover_url && (selectedTitleGroupId.value === 0 || resolvedAnimeMeta.value.title_group_id === selectedTitleGroupId.value)) {
+    return resolvedAnimeMeta.value.cover_url
   }
   if (activeLiteTg.value?.covers[0]) return activeLiteTg.value.covers[0]
   return defaultCover
@@ -475,8 +499,8 @@ const previewPoster = computed(() => {
 const previewBanner = computed(() => {
   const full = hydratedSelectedTg.value?.title_group
   if (full && full.id === selectedTitleGroupId.value && full.screenshots[0]) return full.screenshots[0]
-  if (importedMalMeta.value?.title_group_id === selectedTitleGroupId.value && importedMalMeta.value.banner_url) {
-    return importedMalMeta.value.banner_url
+  if (resolvedAnimeMeta.value?.banner_url && (selectedTitleGroupId.value === 0 || resolvedAnimeMeta.value.title_group_id === selectedTitleGroupId.value)) {
+    return resolvedAnimeMeta.value.banner_url
   }
   return previewPoster.value
 })
@@ -555,6 +579,13 @@ function inspectAndApplyFile(file: File | null) {
   if (matchedTg) {
     selectedTitleGroupId.value = matchedTg.id
     hydrateTitleGroup(matchedTg.id)
+  } else {
+    malQuickInput.value = fname
+    resolveAnimeMetadata(fname, false)
+      .then((resolved) => {
+        applyResolvedAnimeToForm(resolved)
+      })
+      .catch(() => {})
   }
 
   // Validate header bytes (gzip 1f 8b or XML <nzb / <?xml / <!DOCTYPE)
@@ -628,10 +659,62 @@ function hydrateTitleGroup(tgId: number) {
 }
 
 function onAnimeChanged() {
-  if (importedMalMeta.value && importedMalMeta.value.title_group_id !== selectedTitleGroupId.value) {
-    importedMalMeta.value = null
+  if (resolvedAnimeMeta.value && resolvedAnimeMeta.value.title_group_id !== selectedTitleGroupId.value) {
+    resolvedAnimeMeta.value = null
   }
   hydrateTitleGroup(selectedTitleGroupId.value)
+}
+
+function applyResolvedAnimeToForm(resolved: ResolvedAnimeMetadata) {
+  resolvedAnimeMeta.value = resolved
+  if (resolved.ids.anidb_id) single.anidb_id = resolved.ids.anidb_id
+  if (resolved.ids.anilist_id) single.anilist_id = resolved.ids.anilist_id
+  if (resolved.ids.mal_id) single.mal_id = resolved.ids.mal_id
+  if (resolved.ids.tmdb_id) single.tmdb_id = resolved.ids.tmdb_id
+  if (resolved.ids.tvdb_id) single.tvdb_id = resolved.ids.tvdb_id
+  if (resolved.ids.imdb_id) single.imdb_id = resolved.ids.imdb_id
+
+  if (resolved.parsed_season !== null) {
+    const s = String(resolved.parsed_season).padStart(2, '0')
+    if (seasonOptions.some((o) => o.value === s)) meta.season = s
+  }
+  if (resolved.parsed_episode !== null) {
+    const e = String(resolved.parsed_episode).padStart(2, '0')
+    if (episodeOptions.some((o) => o.value === e)) meta.episode = e
+  }
+  const fmtLow = resolved.format_kind.toLowerCase()
+  if (fmtLow === 'especial' || fmtLow === 'special' || fmtLow === 'filme' || fmtLow === 'movie') {
+    meta.season = 'PACK'
+    if (resolved.parsed_episode === null) meta.episode = '01'
+  }
+
+  if (resolved.title_group_id) {
+    selectedTitleGroupId.value = resolved.title_group_id
+    getTitleGroup(resolved.title_group_id)
+      .then((full) => {
+        hydratedSelectedTg.value = full
+        if (!catalogTitles.value.some((tg) => tg.id === full.title_group.id)) {
+          searchTorrents({
+            page: 1,
+            page_size: 50,
+            title_group_include_empty_groups: true,
+            order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt,
+            order_by_direction: OrderByDirection.Asc,
+          })
+            .then((res) => {
+              catalogTitles.value = res.results
+            })
+            .catch(() => {})
+        }
+        titleGroupStore.id = full.title_group.id
+        titleGroupStore.name = full.title_group.name
+        titleGroupStore.content_type = full.title_group.content_type
+        titleGroupStore.original_release_date = full.title_group.original_release_date
+        titleGroupStore.original_release_date_only_year_known = full.title_group.original_release_date_only_year_known
+        titleGroupStore.edition_groups = full.edition_groups
+      })
+      .catch(() => {})
+  }
 }
 
 function onQuickImportMal() {
@@ -639,42 +722,10 @@ function onQuickImportMal() {
   if (!raw || malImporting.value) return
   malImporting.value = true
   errorMsg.value = ''
-  importMalAnime(raw)
-    .then((imported) => {
-      importedMalMeta.value = imported
-      single.mal_id = String(imported.mal_id)
-      if (imported.anilist_id) {
-        single.anilist_id = String(imported.anilist_id)
-      }
-      if (imported.media_type.toLowerCase() === 'special' || imported.media_type.toLowerCase() === 'movie') {
-        meta.season = 'PACK'
-        meta.episode = '01'
-      }
-      selectedTitleGroupId.value = imported.title_group_id
-      getTitleGroup(imported.title_group_id)
-        .then((full) => {
-          hydratedSelectedTg.value = full
-          if (!catalogTitles.value.some((tg) => tg.id === full.title_group.id)) {
-            searchTorrents({
-              page: 1,
-              page_size: 50,
-              title_group_include_empty_groups: true,
-              order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt,
-              order_by_direction: OrderByDirection.Asc,
-            })
-              .then((res) => {
-                catalogTitles.value = res.results
-              })
-              .catch(() => {})
-          }
-          titleGroupStore.id = full.title_group.id
-          titleGroupStore.name = full.title_group.name
-          titleGroupStore.content_type = full.title_group.content_type
-          titleGroupStore.original_release_date = full.title_group.original_release_date
-          titleGroupStore.original_release_date_only_year_known = full.title_group.original_release_date_only_year_known
-          titleGroupStore.edition_groups = full.edition_groups
-        })
-        .catch(() => {})
+  const query = /^\d+$/.test(raw) ? `mal:${raw}` : raw
+  resolveAnimeMetadata(query, true)
+    .then((resolved) => {
+      applyResolvedAnimeToForm(resolved)
     })
     .catch((err) => {
       errorMsg.value = err instanceof Error ? err.message : t('general.error')
@@ -765,6 +816,7 @@ function submitSingle() {
       form.append('edition_group_id', String(egId))
     }
   }
+  if (single.anidb_id.trim()) form.append('anidb_id', single.anidb_id.trim())
   if (single.mal_id.trim()) form.append('mal_id', single.mal_id.trim())
   if (single.anilist_id.trim()) form.append('anilist_id', single.anilist_id.trim())
   if (single.tmdb_id.trim()) form.append('tmdb_id', single.tmdb_id.trim())
@@ -821,8 +873,20 @@ onMounted(() => {
   }
 
   const malQuery = route.query.mal
-  if (typeof malQuery === 'string' && malQuery.trim()) {
-    malQuickInput.value = malQuery.trim()
+  const anidbQuery = route.query.anidb
+  const anilistQuery = route.query.anilist
+  const resolveQuery = route.query.resolve
+  if (typeof anidbQuery === 'string' && anidbQuery.trim()) {
+    malQuickInput.value = anidbQuery.trim().startsWith('http') ? anidbQuery.trim() : `anidb:${anidbQuery.trim()}`
+    onQuickImportMal()
+  } else if (typeof anilistQuery === 'string' && anilistQuery.trim()) {
+    malQuickInput.value = anilistQuery.trim().startsWith('http') ? anilistQuery.trim() : `anilist:${anilistQuery.trim()}`
+    onQuickImportMal()
+  } else if (typeof malQuery === 'string' && malQuery.trim()) {
+    malQuickInput.value = malQuery.trim().startsWith('http') ? malQuery.trim() : `mal:${malQuery.trim()}`
+    onQuickImportMal()
+  } else if (typeof resolveQuery === 'string' && resolveQuery.trim()) {
+    malQuickInput.value = resolveQuery.trim()
     onQuickImportMal()
   }
 
@@ -1237,5 +1301,15 @@ onUnmounted(() => {
   color: var(--p-amber-400);
   font-size: 0.78rem;
   font-weight: 800;
+}
+
+.provider-id-chip {
+  padding: 0.16rem 0.52rem;
+  border-radius: 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 42%, var(--color-border));
+  background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-background-secondary));
+  color: var(--color-primary);
+  font-size: 0.76rem;
+  font-weight: 700;
 }
 </style>

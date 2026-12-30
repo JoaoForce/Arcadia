@@ -46,11 +46,13 @@ pub struct ParsedReleaseName {
 /// Parses an anime or general media release name without discarding the original string.
 pub fn parse_release_name(raw: &str) -> ParsedReleaseName {
     let original = raw.trim().to_owned();
-    let lower = original.to_ascii_lowercase();
+    let unwrapped = unwrap_usenet_subject(&original);
+    let folded = fold_styled_unicode(&unwrapped);
+    let lower = folded.to_ascii_lowercase();
     let mut ambiguity_reasons = Vec::new();
 
     // Strip known container extension for token parsing only.
-    let without_ext = strip_media_extension(&original);
+    let without_ext = strip_media_extension(&folded);
 
     // Leading `[Group]` is the standard anime convention; fallback to trailing `-GROUP`.
     let (release_group, after_group) = extract_release_group(without_ext);
@@ -139,7 +141,9 @@ pub fn parse_release_name(raw: &str) -> ParsedReleaseName {
 }
 
 fn strip_media_extension(s: &str) -> &str {
-    for ext in [".nzb.gz", ".nzb", ".mkv", ".mp4", ".avi", ".m2ts", ".iso"] {
+    for ext in [
+        ".nzb.gz", ".nzb", ".mkv", ".mp4", ".avi", ".m2ts", ".iso", ".cbz", ".cbr", ".epub", ".pdf",
+    ] {
         if s.len() > ext.len()
             && s.get(s.len().saturating_sub(ext.len())..)
                 .is_some_and(|tail| tail.eq_ignore_ascii_case(ext))
@@ -148,6 +152,152 @@ fn strip_media_extension(s: &str) -> &str {
         }
     }
     s
+}
+
+/// Unwraps a quoted filename from a raw Usenet/yEnc subject (`[01/12] - "Show - 01.mkv" yEnc (1/50)`)
+/// when `<meta type="title">` was absent in the NZB header.
+fn unwrap_usenet_subject(raw: &str) -> String {
+    let lower = raw.to_ascii_lowercase();
+    if (lower.contains(" yenc") || raw.starts_with('['))
+        && let Some(first_q) = raw.find('"')
+        && let Some(rest) = raw.get(first_q.saturating_add(1)..)
+        && let Some(end_q) = rest.find('"')
+        && let Some(inner) = rest.get(..end_q)
+    {
+        let candidate = inner.trim();
+        if candidate.len() >= 4 {
+            return candidate.to_owned();
+        }
+    }
+    raw.to_owned()
+}
+
+/// Folds mathematical styled Unicode (`𝟐𝟎𝐭𝐡`), fullwidth ASCII, and Roman numeral glyphs into standard text.
+pub fn fold_styled_unicode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        let code = u32::from(ch);
+        if (0xFF01..=0xFF5E).contains(&code)
+            && let Some(ascii) = char::from_u32(code - 0xFEE0)
+        {
+            out.push(ascii);
+            continue;
+        }
+        if let Some(digit) = fold_math_digit(code) {
+            out.push(digit);
+            continue;
+        }
+        if let Some(alpha) = fold_math_alpha(code) {
+            out.push(alpha);
+            continue;
+        }
+        match ch {
+            'Ⅰ' => out.push('I'),
+            'Ⅱ' => out.push_str("II"),
+            'Ⅲ' => out.push_str("III"),
+            'Ⅳ' => out.push_str("IV"),
+            'Ⅴ' => out.push('V'),
+            'Ⅵ' => out.push_str("VI"),
+            'Ⅶ' => out.push_str("VII"),
+            'Ⅷ' => out.push_str("VIII"),
+            'Ⅸ' => out.push_str("IX"),
+            'Ⅹ' => out.push('X'),
+            'Ⅺ' => out.push_str("XI"),
+            'Ⅻ' => out.push_str("XII"),
+            '’' | '‘' | '´' | '`' => out.push('\''),
+            '“' | '”' => out.push('"'),
+            '\u{3000}' => out.push(' '),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn fold_math_digit(code: u32) -> Option<char> {
+    for base in [0x1D7CEu32, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6] {
+        if (base..base + 10).contains(&code) {
+            return char::from_u32(u32::from(b'0') + (code - base));
+        }
+    }
+    None
+}
+
+fn fold_math_alpha(code: u32) -> Option<char> {
+    for (upper_base, lower_base) in [
+        (0x1D400u32, 0x1D41Au32), // Bold
+        (0x1D434, 0x1D44E),       // Italic
+        (0x1D468, 0x1D482),       // Bold Italic
+        (0x1D5A0, 0x1D5BA),       // Sans-Serif
+        (0x1D5D4, 0x1D5EE),       // Sans-Serif Bold
+        (0x1D608, 0x1D622),       // Sans-Serif Italic
+        (0x1D63C, 0x1D656),       // Sans-Serif Bold Italic
+        (0x1D670, 0x1D68A),       // Monospace
+    ] {
+        if (upper_base..upper_base + 26).contains(&code) {
+            return char::from_u32(u32::from(b'A') + (code - upper_base));
+        }
+        if (lower_base..lower_base + 26).contains(&code) {
+            return char::from_u32(u32::from(b'a') + (code - lower_base));
+        }
+    }
+    None
+}
+
+/// Canonical lookup key for matching broken/abbreviated Usenet anime names against AniDB/AniList/MAL titles.
+pub fn normalize_anime_lookup_key(raw: &str) -> String {
+    let folded = fold_styled_unicode(raw);
+    let mut out = String::with_capacity(folded.len());
+    let mut prev_space = true;
+    for ch in folded.chars() {
+        match ch {
+            'Ψ' | 'ψ' => {
+                out.push_str("psi");
+                prev_space = false;
+            }
+            '×' => {
+                if !prev_space {
+                    out.push(' ');
+                }
+                out.push('x');
+                out.push(' ');
+                prev_space = true;
+            }
+            c if c.is_alphanumeric() => {
+                for lc in c.to_lowercase() {
+                    out.push(lc);
+                }
+                prev_space = false;
+            }
+            '\'' => {}
+            _ => {
+                if !prev_space {
+                    out.push(' ');
+                    prev_space = true;
+                }
+            }
+        }
+    }
+    out.trim().to_owned()
+}
+
+/// Filters out corrupted synonyms (such as full-paragraph synopses mistakenly placed in external DB synonym lists).
+pub fn is_valid_title_alias(candidate: &str) -> bool {
+    let trimmed = candidate.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 95 {
+        return false;
+    }
+    if trimmed.contains('\n')
+        || trimmed.contains("<br")
+        || trimmed.contains("http://")
+        || trimmed.contains("https://")
+    {
+        return false;
+    }
+    let word_count = trimmed.split_whitespace().count();
+    if word_count > 14 {
+        return false;
+    }
+    !(word_count >= 9 && (trimmed.ends_with('.') || trimmed.contains(", and ")))
 }
 
 fn extract_release_group(s: &str) -> (Option<String>, &str) {
@@ -448,7 +598,19 @@ fn detect_numbering(
             && (1..=99).contains(&s)
         {
             season = Some(s);
-            is_batch = true;
+            if episode.is_none() && absolute_episode.is_none() {
+                is_batch = true;
+            }
+            continue;
+        }
+        // Anime ordinal season markers: `2nd Season`, `3rd Season`, `4th Season`.
+        if season.is_none()
+            && let Some(ord) = parse_ordinal_season(token)
+            && tokens
+                .get(idx + 1)
+                .is_some_and(|next| matches!(next.as_str(), "season" | "temporada" | "cour"))
+        {
+            season = Some(ord);
             continue;
         }
         // Standalone season pack e.g. `S01` or `S02`
@@ -473,11 +635,40 @@ fn detect_numbering(
                     is_batch = true;
                     episode = Some(ep);
                     episode_end = end;
+                } else if season.is_some() {
+                    episode = Some(ep);
+                    is_batch = false;
                 } else {
                     absolute_episode = Some(ep);
                 }
                 revision = revision.or(rev);
                 break;
+            }
+        }
+    }
+
+    // Check special/OVA numbered tokens (`OVA 01`, `SP 02`, `Special 1`, `OVA01`, `SP01`).
+    if episode.is_none() && absolute_episode.is_none() {
+        for (idx, token) in tokens.iter().enumerate() {
+            if matches!(token.as_str(), "ova" | "oad" | "ona" | "sp" | "special")
+                && let Some(next) = tokens.get(idx + 1)
+                && let Some((ep, rev)) = parse_ep_and_rev(next)
+                && ep <= 99
+            {
+                episode = Some(ep);
+                revision = revision.or(rev);
+                break;
+            }
+            for prefix in ["ova", "oad", "ona", "sp"] {
+                if let Some(rest) = token.strip_prefix(prefix)
+                    && !rest.is_empty()
+                    && let Some((ep, rev)) = parse_ep_and_rev(rest)
+                    && ep <= 99
+                {
+                    episode = Some(ep);
+                    revision = revision.or(rev);
+                    break;
+                }
             }
         }
     }
@@ -611,6 +802,25 @@ fn detect_year(tokens: &[String]) -> Option<u16> {
         .find(|&y| (1950..=2035).contains(&y))
 }
 
+fn parse_ordinal_season(token: &str) -> Option<u16> {
+    for suffix in ["st", "nd", "rd", "th"] {
+        if let Some(num) = token.strip_suffix(suffix)
+            && (1..=2).contains(&num.len())
+            && num.chars().all(|c| c.is_ascii_digit())
+            && let Ok(s) = num.parse::<u16>()
+            && (1..=99).contains(&s)
+        {
+            return Some(s);
+        }
+    }
+    match token {
+        "second" => Some(2),
+        "third" => Some(3),
+        "fourth" => Some(4),
+        _ => None,
+    }
+}
+
 fn build_clean_title(
     after_group: &str,
     season: Option<u16>,
@@ -618,13 +828,14 @@ fn build_clean_title(
     absolute_episode: Option<u16>,
     year: Option<u16>,
 ) -> String {
-    let normalized = after_group.replace(['.', '_'], " ");
+    let normalized = strip_trailing_crc(after_group).replace(['.', '_'], " ");
+    let words: Vec<&str> = normalized.split_whitespace().collect();
     let mut parts = Vec::new();
-    for word in normalized.split_whitespace() {
+    for (idx, &word) in words.iter().enumerate() {
         let lower = word.to_ascii_lowercase();
         let trimmed = lower.trim_matches(['[', ']', '(', ')', '-']);
         if trimmed.is_empty() {
-            if !parts.is_empty() && absolute_episode.is_some() {
+            if !parts.is_empty() && (absolute_episode.is_some() || episode.is_some()) {
                 break;
             }
             continue;
@@ -638,6 +849,18 @@ fn build_clean_title(
             break;
         }
         if season.is_some()
+            && parse_ordinal_season(trimmed).is_some()
+            && words.get(idx + 1).is_some_and(|next| {
+                matches!(
+                    next.to_ascii_lowercase()
+                        .trim_matches(['[', ']', '(', ')', '-', ':']),
+                    "season" | "temporada" | "cour"
+                )
+            })
+        {
+            break;
+        }
+        if season.is_some()
             && trimmed.strip_prefix('s').is_some_and(|r| {
                 (1..=2).contains(&r.len()) && r.chars().all(|c| c.is_ascii_digit())
             })
@@ -647,33 +870,115 @@ fn build_clean_title(
         if year.is_some_and(|y| trimmed == y.to_string()) && !parts.is_empty() {
             break;
         }
-        if matches!(
-            trimmed,
-            "1080p"
-                | "720p"
-                | "2160p"
-                | "480p"
-                | "4k"
-                | "uhd"
-                | "web-dl"
-                | "webrip"
-                | "bluray"
-                | "bdrip"
-                | "hdtv"
-                | "remux"
-                | "x264"
-                | "x265"
-                | "hevc"
-                | "av1"
-                | "dual"
-                | "batch"
-        ) && !parts.is_empty()
-        {
+        if !parts.is_empty() && is_clean_title_stop_token(trimmed) {
             break;
         }
         parts.push(word.trim_matches(['[', ']']));
     }
-    parts.join(" ").trim_matches(['-', ' ']).to_owned()
+    parts.join(" ").trim_matches(['-', ':', ' ']).to_owned()
+}
+
+fn is_clean_title_stop_token(trimmed: &str) -> bool {
+    if matches!(
+        trimmed,
+        "1080p"
+            | "1080i"
+            | "720p"
+            | "2160p"
+            | "1440p"
+            | "576p"
+            | "480p"
+            | "360p"
+            | "4k"
+            | "8k"
+            | "uhd"
+            | "web-dl"
+            | "webdl"
+            | "webrip"
+            | "bluray"
+            | "blu-ray"
+            | "bdrip"
+            | "bdremux"
+            | "bdmv"
+            | "dvdrip"
+            | "hdtv"
+            | "remux"
+            | "x264"
+            | "x265"
+            | "h264"
+            | "h265"
+            | "h.264"
+            | "h.265"
+            | "hevc"
+            | "avc"
+            | "av1"
+            | "vp9"
+            | "10bit"
+            | "10-bit"
+            | "12bit"
+            | "8bit"
+            | "hi10p"
+            | "hdr"
+            | "hdr10"
+            | "hdr10+"
+            | "dv"
+            | "flac"
+            | "aac"
+            | "opus"
+            | "eac3"
+            | "e-ac-3"
+            | "ddp"
+            | "ac3"
+            | "truehd"
+            | "atmos"
+            | "dts"
+            | "dts-hd"
+            | "dual"
+            | "dual-audio"
+            | "multi"
+            | "multi-audio"
+            | "multisub"
+            | "multi-sub"
+            | "subbed"
+            | "dublado"
+            | "nacional"
+            | "pt-br"
+            | "ptbr"
+            | "pt_br"
+            | "jpn"
+            | "jap"
+            | "eng"
+            | "batch"
+            | "complete"
+            | "completo"
+            | "proper"
+            | "repack"
+            | "rerip"
+            | "special"
+            | "specials"
+            | "sp"
+            | "ova"
+            | "oad"
+            | "ona"
+            | "ncop"
+            | "nced"
+            | "vol"
+            | "cbz"
+            | "cbr"
+            | "epub"
+            | "pdf"
+    ) {
+        return true;
+    }
+    for prefix in ["ova", "oad", "ona", "sp"] {
+        if let Some(rest) = trimmed.strip_prefix(prefix)
+            && (1..=2).contains(&rest.len())
+            && rest.chars().all(|c| c.is_ascii_digit())
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn has_word(haystack: &str, needle: &str) -> bool {

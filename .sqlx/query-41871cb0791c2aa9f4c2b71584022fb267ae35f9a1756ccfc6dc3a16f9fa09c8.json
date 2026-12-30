@@ -1,0 +1,183 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO nzb_title_anime_metadata (\n                title_group_id, anidb_id, anilist_id, mal_id, tvdb_id, tmdb_id, imdb_id,\n                format_kind, mal_score, anidb_score, studio_name, episode_titles, updated_at\n            )\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())\n            ON CONFLICT (title_group_id) DO UPDATE SET\n                anidb_id = COALESCE(EXCLUDED.anidb_id, nzb_title_anime_metadata.anidb_id),\n                anilist_id = COALESCE(EXCLUDED.anilist_id, nzb_title_anime_metadata.anilist_id),\n                mal_id = COALESCE(EXCLUDED.mal_id, nzb_title_anime_metadata.mal_id),\n                tvdb_id = COALESCE(EXCLUDED.tvdb_id, nzb_title_anime_metadata.tvdb_id),\n                tmdb_id = COALESCE(EXCLUDED.tmdb_id, nzb_title_anime_metadata.tmdb_id),\n                imdb_id = COALESCE(EXCLUDED.imdb_id, nzb_title_anime_metadata.imdb_id),\n                format_kind = COALESCE(EXCLUDED.format_kind, nzb_title_anime_metadata.format_kind),\n                mal_score = COALESCE(EXCLUDED.mal_score, nzb_title_anime_metadata.mal_score),\n                anidb_score = COALESCE(EXCLUDED.anidb_score, nzb_title_anime_metadata.anidb_score),\n                studio_name = COALESCE(EXCLUDED.studio_name, nzb_title_anime_metadata.studio_name),\n                episode_titles = CASE\n                    WHEN EXCLUDED.episode_titles = '{}'::JSONB THEN nzb_title_anime_metadata.episode_titles\n                    ELSE nzb_title_anime_metadata.episode_titles || EXCLUDED.episode_titles\n                END,\n                updated_at = NOW()\n            RETURNING\n                title_group_id,\n                anidb_id,\n                anilist_id,\n                mal_id,\n                tvdb_id,\n                tmdb_id,\n                imdb_id,\n                format_kind,\n                mal_score,\n                anidb_score,\n                studio_name,\n                episode_titles AS \"episode_titles: sqlx::types::Json<serde_json::Value>\",\n                updated_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "title_group_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "title_group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "anidb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "anidb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "anilist_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "anilist_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mal_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "mal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "tvdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "tvdb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "tmdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "tmdb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "imdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "imdb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "format_kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "format_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "mal_score",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "mal_score"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "anidb_score",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "anidb_score"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "studio_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "studio_name"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "episode_titles: sqlx::types::Json<serde_json::Value>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "episode_titles"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Float8",
+        "Float8",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "41871cb0791c2aa9f4c2b71584022fb267ae35f9a1756ccfc6dc3a16f9fa09c8"
+}

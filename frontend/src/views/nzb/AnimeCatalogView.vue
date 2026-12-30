@@ -112,7 +112,7 @@
               <img :src="data.cover || defaultCover" :alt="data.title" class="list-thumb" loading="lazy" @error="onCoverError" />
               <div>
                 <RouterLink :to="data.href" class="font-semibold">{{ data.title }}</RouterLink>
-                <div class="text-xs opacity-70">{{ data.tags.join(', ') }}</div>
+                <div class="text-xs opacity-70">{{ formatCatalogTagsDisplay(data.tags) }}</div>
               </div>
             </div>
           </template>
@@ -235,10 +235,16 @@
             <div class="mal-meta-top">
               <span v-if="item.score !== null" class="mal-score-pill">★ {{ item.score.toFixed(2) }} MAL</span>
               <span class="mal-meta-text">
-                {{ formatMalMediaType(item.media_type) }}
+                {{ ' ' }}{{ formatMalMediaType(item.media_type) }}
                 <template v-if="item.year"> · {{ item.year }}</template>
                 <template v-if="item.episodes"> · {{ item.episodes }} {{ item.episodes === 1 ? 'ep' : 'eps' }}</template>
                 <template v-if="item.studios.length > 0"> · {{ item.studios[0] }}</template>
+              </span>
+              <span class="mal-ext-pills">
+                <a v-if="item.anilist_id" :href="`https://anilist.co/anime/${item.anilist_id}`" target="_blank" rel="noopener noreferrer" class="mal-mini-ext">
+                  AniList ↗
+                </a>
+                <a :href="item.mal_url" target="_blank" rel="noopener noreferrer" class="mal-mini-ext"> MAL ↗ </a>
               </span>
             </div>
 
@@ -327,6 +333,7 @@ import {
   searchNzbReleases,
   syncMalCollage,
   upsertAnimeWatchlist,
+  type ImportMalAnimeResponse,
   type MalRankingKind,
   type MalTopItem,
   type MalTopResponse,
@@ -519,26 +526,94 @@ const catalogEntries = computed<CatalogCardEntry[]>(() => {
   return entries
 })
 
+const TAG_LABELS_PT: Record<string, string> = {
+  aventura: 'Aventura',
+  adventure: 'Aventura',
+  fantasia: 'Fantasia',
+  fantasy: 'Fantasia',
+  acao: 'Ação',
+  action: 'Ação',
+  comedia: 'Comédia',
+  comedy: 'Comédia',
+  drama: 'Drama',
+  sobrenatural: 'Sobrenatural',
+  supernatural: 'Sobrenatural',
+  esporte: 'Esporte',
+  sports: 'Esporte',
+  misterio: 'Mistério',
+  mystery: 'Mistério',
+  romance: 'Romance',
+  terror: 'Terror',
+  horror: 'Terror',
+  suspense: 'Suspense',
+  thriller: 'Suspense',
+  cotidiano: 'Cotidiano',
+  'slice.of.life': 'Cotidiano',
+  ficcao_cientifica: 'Ficção Científica',
+  'sci.fi': 'Ficção Científica',
+  psicologico: 'Psicológico',
+  psychological: 'Psicológico',
+  musica: 'Música',
+  music: 'Música',
+  mecha: 'Mecha',
+  shounen: 'Shounen',
+  seinen: 'Seinen',
+  especial: 'Especial',
+  special: 'Especial',
+  ova: 'OVA',
+  ona: 'ONA',
+  filme: 'Filme',
+  movie: 'Filme',
+}
+
+function canonicalGenreSlug(tag: string): string | null {
+  const low = tag.trim().toLowerCase()
+  if (!low || low === 'anime' || low === 'myanimelist' || low === 'anidb' || low === 'anilist') return null
+  if (low.includes('.') && !TAG_LABELS_PT[low]) return null
+  const mapSlug: Record<string, string> = {
+    adventure: 'aventura',
+    fantasy: 'fantasia',
+    action: 'acao',
+    comedy: 'comedia',
+    supernatural: 'sobrenatural',
+    sports: 'esporte',
+    mystery: 'misterio',
+    horror: 'terror',
+    thriller: 'suspense',
+    'slice.of.life': 'cotidiano',
+    'sci.fi': 'ficcao_cientifica',
+    psychological: 'psicologico',
+    music: 'musica',
+    special: 'especial',
+    movie: 'filme',
+  }
+  return mapSlug[low] ?? low
+}
+
+function formatCatalogTagsDisplay(tags: string[]): string {
+  const labels: string[] = []
+  for (const raw of tags) {
+    const slug = canonicalGenreSlug(raw)
+    if (!slug) continue
+    const label = pt.value ? (TAG_LABELS_PT[slug] ?? TAG_LABELS_PT[raw.toLowerCase()] ?? slug) : raw
+    if (!labels.includes(label)) labels.push(label)
+  }
+  return labels.length > 0 ? labels.join(' · ') : 'Anime'
+}
+
 const genreOptions = computed(() => {
   const prefix = pt.value ? 'Gênero' : 'Genre'
   const allLabel = pt.value ? `${prefix}: Todos` : `${prefix}: All`
   const set = new Set<string>(['aventura', 'fantasia', 'acao', 'comedia', 'drama', 'sobrenatural', 'esporte', 'misterio'])
   for (const e of catalogEntries.value) {
     for (const tag of e.tags) {
-      if (tag && tag.toLowerCase() !== 'anime') set.add(tag.toLowerCase())
+      const slug = canonicalGenreSlug(tag)
+      if (slug && !['especial', 'ova', 'ona', 'filme'].includes(slug)) {
+        set.add(slug)
+      }
     }
   }
-  const pretty: Record<string, string> = {
-    aventura: 'Aventura',
-    fantasia: 'Fantasia',
-    acao: 'Ação',
-    comedia: 'Comédia',
-    drama: 'Drama',
-    sobrenatural: 'Sobrenatural',
-    esporte: 'Esporte',
-    misterio: 'Mistério',
-  }
-  return [{ label: allLabel, value: 'all' }, ...Array.from(set).map((g) => ({ label: `${prefix}: ${pretty[g] ?? g}`, value: g }))]
+  return [{ label: allLabel, value: 'all' }, ...Array.from(set).map((g) => ({ label: `${prefix}: ${TAG_LABELS_PT[g] ?? g}`, value: g }))]
 })
 
 const yearOptions = computed(() => {
@@ -611,7 +686,7 @@ const filteredEntries = computed(() =>
     ) {
       return false
     }
-    if (selectedGenre.value !== 'all' && !e.tags.some((t) => t.toLowerCase() === selectedGenre.value)) {
+    if (selectedGenre.value !== 'all' && !e.tags.some((t) => canonicalGenreSlug(t) === selectedGenre.value)) {
       return false
     }
     if (selectedYear.value !== 'all' && String(e.year) !== selectedYear.value) {
@@ -651,10 +726,22 @@ function formatMalMediaType(raw: string): string {
   return raw
 }
 
+function isCleanAlias(candidate: string | null | undefined, primaryTitle: string): candidate is string {
+  if (!candidate) return false
+  const clean = candidate.trim()
+  if (!clean || clean.toLowerCase() === primaryTitle.trim().toLowerCase()) return false
+  if (clean.length > 95) return false
+  const words = clean.split(/\s+/).length
+  if (words > 14) return false
+  if (words > 8 && clean.endsWith('.')) return false
+  return true
+}
+
 function secondaryMalTitle(item: MalTopItem): string {
-  if (item.title_english && item.title_english !== item.title) return item.title_english
-  if (item.title_japanese && item.title_japanese !== item.title) return item.title_japanese
-  return item.synonyms[0] ?? ''
+  if (isCleanAlias(item.title_english, item.title)) return item.title_english.trim()
+  if (isCleanAlias(item.title_japanese, item.title)) return item.title_japanese.trim()
+  const cleanSyn = item.synonyms.find((s) => isCleanAlias(s, item.title))
+  return cleanSyn ? cleanSyn.trim() : ''
 }
 
 function switchSection(section: 'catalog' | 'mal') {
@@ -690,7 +777,7 @@ function onImportMalCard(item: MalTopItem) {
   busyMalId.value = item.mal_id
   errorMsg.value = ''
   importMalAnime(String(item.mal_id))
-    .then((imported) => {
+    .then((imported: ImportMalAnimeResponse) => {
       item.title_group_id = imported.title_group_id
       loadAll()
     })
@@ -1072,11 +1159,34 @@ onMounted(() => {
   font-weight: 600;
 }
 
+.mal-ext-pills {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mal-mini-ext {
+  color: var(--color-secondary);
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mal-mini-ext:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
 .mal-card-title {
   margin: 0;
   font-size: 1.02rem;
   font-weight: 800;
   line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .mal-title-link {
@@ -1316,12 +1426,14 @@ onMounted(() => {
 
 .catalog-card-title {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
   font-weight: 700;
-  line-height: 1.25;
-  white-space: nowrap;
+  line-height: 1.26;
+  min-block-size: 2.35em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .card-link {

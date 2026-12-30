@@ -1,3 +1,4 @@
+pub mod anime_hub_service;
 pub mod announce_service;
 pub mod auth;
 pub mod auth_service;

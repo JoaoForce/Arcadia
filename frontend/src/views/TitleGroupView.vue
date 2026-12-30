@@ -351,12 +351,10 @@
                 </dt>
                 <dd class="meta-value meta-links">
                   <template v-if="resolvedExternalLinks.length > 0">
-                    <template v-for="(lnk, idx) in resolvedExternalLinks" :key="lnk.href">
-                      <span v-if="idx > 0" class="link-pipe" aria-hidden="true">|</span>
-                      <a :href="lnk.href" target="_blank" rel="noopener noreferrer" class="ext-link">
-                        {{ lnk.label }} <i class="pi pi-arrow-up-right ext-arrow" aria-hidden="true" />
-                      </a>
-                    </template>
+                    <a v-for="lnk in resolvedExternalLinks" :key="lnk.href" :href="lnk.href" target="_blank" rel="noopener noreferrer" class="ext-link-chip">
+                      <span>{{ lnk.label }}</span>
+                      <i class="pi pi-arrow-up-right ext-arrow" aria-hidden="true" />
+                    </a>
                   </template>
                   <span v-else class="opacity-70">—</span>
                 </dd>
@@ -652,11 +650,13 @@ import TitleGroupTable from '@/components/title_group/TitleGroupTable.vue'
 import TitleGroupNzbTable from '@/components/title_group/TitleGroupNzbTable.vue'
 import {
   downloadNzbFile,
+  getTitleAnimeMetadata,
   listNzbPushTargets,
   pushNzbToIntegration,
   searchNzbReleases,
   type NzbPushTargetRow,
   type NzbReleaseSummary,
+  type NzbTitleAnimeMetadataRow,
 } from '@/services/api/nzbService'
 import TorrentRequestsTable from '@/components/torrent_request/TorrentRequestsTable.vue'
 import Accordion from 'primevue/accordion'
@@ -743,6 +743,7 @@ const selectableSortingOptions = ['edition', 'size', 'seeders', 'times_completed
 
 const titleGroupAndAssociatedData = ref<TitleGroupAndAssociatedData>()
 const nzbReleases = ref<NzbReleaseSummary[]>([])
+const animeMetadata = ref<NzbTitleAnimeMetadataRow | null>(null)
 const pushTargets = ref<NzbPushTargetRow[]>([])
 const expandedEpisodes = ref<number[]>([])
 const selectedReleaseIds = ref<number[]>([])
@@ -787,6 +788,27 @@ const releaseYearLabel = computed(() => {
   return nzbYr ? String(nzbYr) : '—'
 })
 
+const detectedAnimeFormat = computed<'Movie' | 'Special' | 'OVA' | 'ONA' | 'TV' | null>(() => {
+  const metaFmt = animeMetadata.value?.format_kind?.trim().toLowerCase()
+  if (metaFmt === 'filme' || metaFmt === 'movie') return 'Movie'
+  if (metaFmt === 'especial' || metaFmt === 'special') return 'Special'
+  if (metaFmt === 'ova') return 'OVA'
+  if (metaFmt === 'ona') return 'ONA'
+
+  const tg = titleGroupAndAssociatedData.value?.title_group
+  if (!tg) return null
+  if (tg.content_type === 'movie') return 'Movie'
+  const lowerTags = tg.tags.map((tag) => tag.toLowerCase())
+  if (lowerTags.includes('especial') || lowerTags.includes('special') || nzbReleases.value.some((r) => r.special_kind?.toLowerCase() === 'special')) {
+    return 'Special'
+  }
+  if (lowerTags.includes('ova') || (nzbReleases.value.length > 0 && nzbReleases.value.every((r) => r.special_kind?.toLowerCase() === 'ova'))) {
+    return 'OVA'
+  }
+  if (lowerTags.includes('ona')) return 'ONA'
+  return null
+})
+
 const seasonLabel = computed(() => {
   const tg = titleGroupAndAssociatedData.value?.title_group
   if (!tg) return ''
@@ -798,7 +820,11 @@ const seasonLabel = computed(() => {
       .replace(/\s*\(\d{4}\)\s*$/, '')
       .trim()
   }
-  if (tg.content_type === 'movie') return pt.value ? 'Filme' : 'Movie'
+  const kind = detectedAnimeFormat.value
+  if (kind === 'Movie') return pt.value ? 'Filme' : 'Movie'
+  if (kind === 'Special') return pt.value ? 'Especial' : 'Special'
+  if (kind === 'OVA') return 'OVA'
+  if (kind === 'ONA') return 'ONA'
   const firstSeason = nzbReleases.value.find((r) => r.season !== null)?.season ?? 1
   return pt.value ? `${firstSeason}ª temporada` : `Season ${firstSeason}`
 })
@@ -854,10 +880,23 @@ const studioLabel = computed(() => {
   if (data.affiliated_entities.length > 0) {
     return data.affiliated_entities.map((e) => e.entity.name).join(', ')
   }
+  if (animeMetadata.value?.studio_name?.trim()) {
+    return animeMetadata.value.studio_name.trim()
+  }
+  const tagline = data.title_group.tagline ?? ''
+  if (tagline.includes('·')) {
+    const tail = tagline.split('·').at(-1)?.trim()
+    if (tail && !tail.startsWith('★')) return tail
+  }
   return 'Arcadia Curadoria'
 })
 
 const formatKindLabel = computed(() => {
+  const kind = detectedAnimeFormat.value
+  if (kind === 'Movie') return pt.value ? 'Filme' : 'Movie'
+  if (kind === 'Special') return pt.value ? 'Especial' : 'Special'
+  if (kind === 'OVA') return 'OVA'
+  if (kind === 'ONA') return 'ONA'
   const ct = titleGroupAndAssociatedData.value?.title_group.content_type
   if (ct === 'movie') return pt.value ? 'Filme' : 'Movie'
   if (ct === 'tv_show') return 'TV'
@@ -877,24 +916,32 @@ const resolvedExternalLinks = computed(() => {
   }
   for (const raw of titleGroupAndAssociatedData.value?.title_group.external_links ?? []) {
     const low = raw.toLowerCase()
-    if (low.includes('anilist.co')) add('AniList', raw)
+    if (low.includes('anidb.net')) add('AniDB', raw)
+    else if (low.includes('anilist.co')) add('AniList', raw)
     else if (low.includes('myanimelist.net')) add('MyAnimeList', raw)
+    else if (low.includes('thetvdb.com')) add('TVDB', raw)
     else if (low.includes('themoviedb.org')) add('TMDB', raw)
     else if (low.includes('imdb.com')) add('IMDb', raw)
-    else if (low.includes('anidb.net')) add('AniDB', raw)
   }
-  const anilistId = nzbReleases.value.find((r) => r.anilist_id)?.anilist_id
+  const anidbId = animeMetadata.value?.anidb_id || nzbReleases.value.find((r) => r.anidb_id)?.anidb_id
+  if (anidbId) add('AniDB', `https://anidb.net/anime/${anidbId}`)
+  const anilistId = animeMetadata.value?.anilist_id || nzbReleases.value.find((r) => r.anilist_id)?.anilist_id
   if (anilistId) add('AniList', `https://anilist.co/anime/${anilistId}`)
-  const malId = nzbReleases.value.find((r) => r.mal_id)?.mal_id
+  const malId = animeMetadata.value?.mal_id || nzbReleases.value.find((r) => r.mal_id)?.mal_id
   if (malId) add('MyAnimeList', `https://myanimelist.net/anime/${malId}`)
-  const tmdbId = nzbReleases.value.find((r) => r.tmdb_id)?.tmdb_id
+  const tvdbId = animeMetadata.value?.tvdb_id || nzbReleases.value.find((r) => r.tvdb_id)?.tvdb_id
+  if (tvdbId) add('TVDB', `https://thetvdb.com/dereferrer/series/${tvdbId}`)
+  const tmdbId = animeMetadata.value?.tmdb_id || nzbReleases.value.find((r) => r.tmdb_id)?.tmdb_id
   if (tmdbId) {
-    const path = tmdbId.includes('/') ? tmdbId : `tv/${tmdbId}`
+    const isMovie = detectedAnimeFormat.value === 'Movie'
+    const path = tmdbId.includes('/') ? tmdbId : `${isMovie ? 'movie' : 'tv'}/${tmdbId}`
     add('TMDB', `https://www.themoviedb.org/${path}`)
   }
-  const imdbId = nzbReleases.value.find((r) => r.imdb_id)?.imdb_id
+  const imdbId = animeMetadata.value?.imdb_id || nzbReleases.value.find((r) => r.imdb_id)?.imdb_id
   if (imdbId) add('IMDb', `https://www.imdb.com/title/${imdbId}`)
-  return out
+
+  const order = ['AniDB', 'AniList', 'MyAnimeList', 'TVDB', 'TMDB', 'IMDb']
+  return out.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label))
 })
 
 function formatSourceLabel(src: string | null): string {
@@ -992,6 +1039,8 @@ const seasonPackGroups = computed(() => {
 })
 
 function extractEpisodeTitle(rel: NzbReleaseSummary, epNum: number): string {
+  const apiEpTitle = animeMetadata.value?.episode_titles?.[String(epNum)]
+  if (apiEpTitle && apiEpTitle.trim()) return apiEpTitle.trim()
   const known = FICTIONAL_EPISODE_TITLES[shortTitle.value.toLowerCase()]?.[epNum]
   if (known) return known
   const m = rel.release_name.match(/S\d{1,2}E\d{1,3}[.\s_-]+([A-Za-zÀ-ÿ0-9 ]{4,40}?)(?:\.|\[|1080p|720p|2160p)/i)
@@ -1146,6 +1195,14 @@ const refreshAndCompleteMissingAttributes = () => {
 
 const fetchTitleGroup = () => {
   const id = parseInt(route.params.id.toString())
+  animeMetadata.value = null
+  getTitleAnimeMetadata(id)
+    .then((meta) => {
+      if (parseInt(route.params.id.toString()) === id) {
+        animeMetadata.value = meta
+      }
+    })
+    .catch(() => {})
   listNzbPushTargets()
     .then((targets) => {
       pushTargets.value = targets
@@ -1661,22 +1718,28 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   gap: 0.5rem;
 }
 
-.link-pipe {
-  color: var(--color-border);
-}
-
-.ext-link {
+.ext-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.16rem 0.48rem;
+  border-radius: 0.38rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-primary);
   color: var(--color-secondary);
-  text-decoration: none;
+  font-size: 0.8rem;
   font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-.ext-link:hover {
-  text-decoration: underline;
+.ext-link-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 .ext-arrow {
-  font-size: 0.75rem;
+  font-size: 0.7rem;
 }
 
 .sidebar-quick-actions {
@@ -1854,17 +1917,27 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   border-radius: 0.6rem;
   border: 1px solid var(--color-border);
   background-color: var(--color-background-secondary);
+  max-inline-size: 100%;
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .versions-table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.88rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.83rem;
+}
+
+.versions-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background-color: var(--color-background-secondary);
 }
 
 .versions-table th {
-  padding: 0.6rem 0.75rem;
+  padding: 0.52rem 0.48rem;
   text-align: left;
   color: var(--color-primary);
   font-weight: 700;
@@ -1873,7 +1946,7 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
 }
 
 .versions-table td {
-  padding: 0.65rem 0.75rem;
+  padding: 0.55rem 0.48rem;
   border-top: 1px solid var(--color-border);
   color: var(--p-text-color);
   white-space: nowrap;

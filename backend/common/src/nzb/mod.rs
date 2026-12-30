@@ -17,7 +17,8 @@ pub use newznab_xml::{
 };
 pub use parser::{compress_nzb_gzip, decompress_nzb_if_gzip, parse_nzb, parse_nzb_xml};
 pub use release_name::{
-    ParsedReleaseName, SpecialKind, nfo_indicates_ptbr_audio, parse_release_name,
+    ParsedReleaseName, SpecialKind, fold_styled_unicode, is_valid_title_alias,
+    nfo_indicates_ptbr_audio, normalize_anime_lookup_key, parse_release_name,
 };
 
 #[derive(Debug, thiserror::Error)]

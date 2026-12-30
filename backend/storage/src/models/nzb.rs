@@ -79,6 +79,7 @@ pub struct NzbReleaseSummary {
     pub imdb_id: Option<String>,
     pub tmdb_id: Option<String>,
     pub tvdb_id: Option<String>,
+    pub anidb_id: Option<String>,
     pub anilist_id: Option<String>,
     pub mal_id: Option<String>,
     pub kitsu_id: Option<String>,
@@ -191,6 +192,7 @@ pub struct NewNzbRelease {
     pub imdb_id: Option<String>,
     pub tmdb_id: Option<String>,
     pub tvdb_id: Option<String>,
+    pub anidb_id: Option<String>,
     pub anilist_id: Option<String>,
     pub mal_id: Option<String>,
     pub kitsu_id: Option<String>,
@@ -218,6 +220,7 @@ pub struct SearchNzbQuery {
     pub imdb_id: Option<String>,
     pub tmdb_id: Option<String>,
     pub tvdb_id: Option<String>,
+    pub anidb_id: Option<String>,
     pub anilist_id: Option<String>,
     pub mal_id: Option<String>,
     pub season: Option<i16>,
@@ -281,6 +284,7 @@ pub struct UpdateNzbReleaseRequest {
     pub imdb_id: Option<String>,
     pub tmdb_id: Option<String>,
     pub tvdb_id: Option<String>,
+    pub anidb_id: Option<String>,
     pub anilist_id: Option<String>,
     pub mal_id: Option<String>,
     pub kitsu_id: Option<String>,
@@ -460,4 +464,65 @@ pub struct NzbMalCatalogMatchRow {
     pub has_ptbr_subs: bool,
     pub top_source: Option<String>,
     pub top_resolution: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct NzbTitleAnimeMetadataRow {
+    pub title_group_id: i32,
+    pub anidb_id: Option<String>,
+    pub anilist_id: Option<String>,
+    pub mal_id: Option<String>,
+    pub tvdb_id: Option<String>,
+    pub tmdb_id: Option<String>,
+    pub imdb_id: Option<String>,
+    pub format_kind: Option<String>,
+    pub mal_score: Option<f64>,
+    pub anidb_score: Option<f64>,
+    pub studio_name: Option<String>,
+    #[schema(value_type = serde_json::Value)]
+    pub episode_titles: Json<Value>,
+    #[schema(value_type = String, format = DateTime)]
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone)]
+pub struct UpsertNzbTitleAnimeMetadata {
+    pub title_group_id: i32,
+    pub anidb_id: Option<String>,
+    pub anilist_id: Option<String>,
+    pub mal_id: Option<String>,
+    pub tvdb_id: Option<String>,
+    pub tmdb_id: Option<String>,
+    pub imdb_id: Option<String>,
+    pub format_kind: Option<String>,
+    pub mal_score: Option<f64>,
+    pub anidb_score: Option<f64>,
+    pub studio_name: Option<String>,
+    pub episode_titles: Value,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct NzbReconcileCandidateRow {
+    pub id: i64,
+    pub release_name: String,
+    pub clean_title: Option<String>,
+    pub title_group_id: Option<i32>,
+    pub newznab_category_id: i32,
+    pub season: Option<i16>,
+    pub episode: Option<i16>,
+    pub anidb_id: Option<String>,
+    pub anilist_id: Option<String>,
+    pub mal_id: Option<String>,
+    pub tvdb_id: Option<String>,
+    pub tmdb_id: Option<String>,
+    pub imdb_id: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct NzbTitleGroupReconcileRow {
+    pub id: i32,
+    pub name: String,
+    pub name_aliases: Vec<String>,
+    pub external_links: Vec<String>,
+    pub has_affiliated_artists: bool,
 }

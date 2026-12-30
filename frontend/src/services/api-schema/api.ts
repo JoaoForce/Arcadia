@@ -225,6 +225,16 @@ export interface AffiliatedEntityHierarchy {
     'roles': Array<EntityRole>;
     'title_group_id': number;
 }
+export interface AnimeCrossIds {
+    'anidb_id'?: string | null;
+    'anilist_id'?: string | null;
+    'imdb_id'?: string | null;
+    'kitsu_id'?: string | null;
+    'mal_id'?: string | null;
+    'tmdb_id'?: string | null;
+    'tvdb_id'?: string | null;
+    'tvdb_season'?: number | null;
+}
 /**
  * Announce errors that are reported to the user, the other ones are either client bugs or can\'t be attributed to a user
  */
@@ -2149,6 +2159,10 @@ export interface GetEmptyTitleGroups200Response {
     'data': EmptyTitleGroupsResponse;
     'side_effects': Array<SideEffect>;
 }
+export interface GetEnrichedAniDBAniListAndMyAnimeListMetadataForATitleGroup200Response {
+    'data': NzbTitleAnimeMetadataRow | null;
+    'side_effects': Array<SideEffect>;
+}
 export interface GetExternalSourceData200Response {
     'data': ExternalDBData;
     'side_effects': Array<SideEffect>;
@@ -2417,6 +2431,7 @@ export interface ImportMalAnimeRequest {
 }
 export interface ImportMalAnimeResponse {
     'aliases': Array<string>;
+    'anidb_id'?: string | null;
     'anilist_id'?: number | null;
     'banner_url'?: string | null;
     'cover_url'?: string | null;
@@ -3153,6 +3168,7 @@ export type NzbReleaseStatus = typeof NzbReleaseStatus[keyof typeof NzbReleaseSt
 
 export interface NzbReleaseSummary {
     'absolute_episode'?: number | null;
+    'anidb_id'?: string | null;
     'anilist_id'?: string | null;
     'audio_codecs': Array<string>;
     'availability'?: string | null;
@@ -3226,6 +3242,21 @@ export interface NzbStatsResponse {
     'total_indexed_bytes': number;
     'total_releases': number;
     'total_segments': number;
+}
+export interface NzbTitleAnimeMetadataRow {
+    'anidb_id'?: string | null;
+    'anidb_score'?: number | null;
+    'anilist_id'?: string | null;
+    'episode_titles': any;
+    'format_kind'?: string | null;
+    'imdb_id'?: string | null;
+    'mal_id'?: string | null;
+    'mal_score'?: number | null;
+    'studio_name'?: string | null;
+    'title_group_id': number;
+    'tmdb_id'?: string | null;
+    'tvdb_id'?: string | null;
+    'updated_at': string;
 }
 /**
  * Technical facts recorded by moderators, independently from imported NZB XML.
@@ -4134,6 +4165,16 @@ export interface RecentNZBIntegrationEvents200Response {
     'data': Array<NzbIntegrationEvent>;
     'side_effects': Array<SideEffect>;
 }
+export interface ReconcileAnimeResponse {
+    'linked_releases': number;
+    'scanned_releases': number;
+    'updated_releases': number;
+    'updated_title_groups': number;
+}
+export interface ReconcileBrokenAnimeReleaseNamesTitleGroupLinksAndAniDBAniListMALIDs200Response {
+    'data': ReconcileAnimeResponse;
+    'side_effects': Array<SideEffect>;
+}
 export interface RefetchTitleGroupPublicRatings200Response {
     'data': RefetchTitleGroupPublicRatingsResponse;
     'side_effects': Array<SideEffect>;
@@ -4238,6 +4279,49 @@ export interface ResetPasskey200Response {
 }
 export interface ResetPasskeyResponse {
     'passkey': string;
+}
+export interface ResolveAnimeMetadataAndBrokenReleaseNamesAcrossAniDBAniListAndMyAnimeList200Response {
+    'data': ResolvedAnimeMetadata;
+    'side_effects': Array<SideEffect>;
+}
+export interface ResolveAnimeRequest {
+    /**
+     * When `true` (default), creates or updates the corresponding Arcadia `TitleGroup`.
+     */
+    'import_to_catalog'?: boolean;
+    /**
+     * AniDB / AniList / MyAnimeList URL or ID, OR a raw/broken `.nzb` release filename.
+     */
+    'query': string;
+}
+export interface ResolvedAnimeMetadata {
+    'aliases': Array<string>;
+    'anidb_score'?: number | null;
+    'banner_url'?: string | null;
+    'canonical_title': string;
+    'confidence': string;
+    'cover_url'?: string | null;
+    'created_title_group': boolean;
+    'display_title_pt'?: string | null;
+    'episode_titles': { [key: string]: string; };
+    'episodes'?: number | null;
+    'external_links': Array<string>;
+    'format_kind': string;
+    'ids': AnimeCrossIds;
+    'mal_score'?: number | null;
+    'matched_by': string;
+    'only_year_known': boolean;
+    'parsed_clean_title': string;
+    'parsed_episode'?: number | null;
+    'parsed_season'?: number | null;
+    'release_date'?: string | null;
+    'studios': Array<string>;
+    'synopsis': string;
+    'tags': Array<string>;
+    'title_english'?: string | null;
+    'title_group_id'?: number | null;
+    'title_japanese'?: string | null;
+    'year'?: number | null;
 }
 export interface RestoreTitleGroupTagRequest {
     'id': number;
@@ -4382,6 +4466,7 @@ export interface SearchNZBReleases200Response {
     'side_effects': Array<SideEffect>;
 }
 export interface SearchNzbQuery {
+    'anidb_id'?: string | null;
     'anilist_id'?: string | null;
     /**
      * Optional comma-separated list of Newznab category IDs (e.g. `5040,5070`).
@@ -6020,6 +6105,7 @@ export interface UpdateConversationsReadStatusForm {
 }
 export interface UpdateNzbReleaseRequest {
     'absolute_episode'?: number | null;
+    'anidb_id'?: string | null;
     'anilist_id'?: string | null;
     'availability'?: AvailabilityObservation | null;
     'clean_title'?: string | null;
@@ -6090,6 +6176,7 @@ export interface UploadNZB201Response {
     'side_effects': Array<SideEffect>;
 }
 export interface UploadNzbForm {
+    'anidb_id'?: string | null;
     'anilist_id'?: string | null;
     'anonymous'?: boolean | null;
     'category_id'?: number | null;
@@ -8675,6 +8762,18 @@ export const downloadNZBFile = async (id: number, options?: RawAxiosRequestConfi
 
 
 
+
+export const getEnrichedAniDBAniListAndMyAnimeListMetadataForATitleGroup = async (titleGroupId: number, options?: RawAxiosRequestConfig): Promise<GetEnrichedAniDBAniListAndMyAnimeListMetadataForATitleGroup200Response['data']> => {
+    const response = await globalAxios.request<GetEnrichedAniDBAniListAndMyAnimeListMetadataForATitleGroup200Response>({
+        url: `/api/nzb/anime/metadata/{title_group_id}`.replace('{' + 'title_group_id' + '}', String(titleGroupId)),
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
 export interface GetMyAnimeListTopAnimeWithArcadiaNZBCoverageRequest {
     'kind'?: string | null;
     'limit'?: number | null;
@@ -8844,6 +8943,30 @@ export const recentNZBIntegrationEvents = async (options?: RawAxiosRequestConfig
     return response.data.data;
 };
 
+
+
+export const reconcileBrokenAnimeReleaseNamesTitleGroupLinksAndAniDBAniListMALIDs = async (options?: RawAxiosRequestConfig): Promise<ReconcileBrokenAnimeReleaseNamesTitleGroupLinksAndAniDBAniListMALIDs200Response['data']> => {
+    const response = await globalAxios.request<ReconcileBrokenAnimeReleaseNamesTitleGroupLinksAndAniDBAniListMALIDs200Response>({
+        url: '/api/nzb/anime/reconcile',
+        method: 'POST',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+export const resolveAnimeMetadataAndBrokenReleaseNamesAcrossAniDBAniListAndMyAnimeList = async (resolveAnimeRequest: ResolveAnimeRequest, options?: RawAxiosRequestConfig): Promise<ResolveAnimeMetadataAndBrokenReleaseNamesAcrossAniDBAniListAndMyAnimeList200Response['data']> => {
+    const response = await globalAxios.request<ResolveAnimeMetadataAndBrokenReleaseNamesAcrossAniDBAniListAndMyAnimeList200Response>({
+        url: '/api/nzb/anime/resolve',
+        method: 'POST',
+        data: resolveAnimeRequest,
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
 export interface SearchNZBReleasesRequest {
     'is_batch'?: boolean | null;
     'release_group'?: string | null;
@@ -8859,6 +8982,7 @@ export interface SearchNZBReleasesRequest {
     'imdb_id'?: string | null;
     'tmdb_id'?: string | null;
     'tvdb_id'?: string | null;
+    'anidb_id'?: string | null;
     'anilist_id'?: string | null;
     'mal_id'?: string | null;
     'season'?: number | null;
@@ -8877,7 +9001,7 @@ export const searchNZBReleases = async (request: SearchNZBReleasesRequest, optio
     const response = await globalAxios.request<SearchNZBReleases200Response>({
         url: `/api/nzb`,
         method: 'GET',
-        params: { 'is_batch': request['is_batch'], 'release_group': request['release_group'], 'needs_review': request['needs_review'], 'q': request['q'], 'category_id': request['category_id'], 'categories': request['categories'], 'group': request['group'], 'resolution': request['resolution'], 'video_codec': request['video_codec'], 'dual_audio': request['dual_audio'], 'language': request['language'], 'imdb_id': request['imdb_id'], 'tmdb_id': request['tmdb_id'], 'tvdb_id': request['tvdb_id'], 'anilist_id': request['anilist_id'], 'mal_id': request['mal_id'], 'season': request['season'], 'episode': request['episode'], 'status': request['status'], 'max_age_days': request['max_age_days'], 'title_group_id': request['title_group_id'], 'title_group_ids': request['title_group_ids'], 'offset': request['offset'], 'limit': request['limit'] },
+        params: { 'is_batch': request['is_batch'], 'release_group': request['release_group'], 'needs_review': request['needs_review'], 'q': request['q'], 'category_id': request['category_id'], 'categories': request['categories'], 'group': request['group'], 'resolution': request['resolution'], 'video_codec': request['video_codec'], 'dual_audio': request['dual_audio'], 'language': request['language'], 'imdb_id': request['imdb_id'], 'tmdb_id': request['tmdb_id'], 'tvdb_id': request['tvdb_id'], 'anidb_id': request['anidb_id'], 'anilist_id': request['anilist_id'], 'mal_id': request['mal_id'], 'season': request['season'], 'episode': request['episode'], 'status': request['status'], 'max_age_days': request['max_age_days'], 'title_group_id': request['title_group_id'], 'title_group_ids': request['title_group_ids'], 'offset': request['offset'], 'limit': request['limit'] },
         ...options
     });
     return response.data.data;
@@ -8929,6 +9053,7 @@ export const updateNZBReleaseMetadata = async (request: UpdateNZBReleaseMetadata
 
 export interface UploadNZBRequest {
     'nzb_file': File;
+    'anidb_id'?: string | null;
     'anilist_id'?: string | null;
     'anonymous'?: boolean | null;
     'category_id'?: number | null;

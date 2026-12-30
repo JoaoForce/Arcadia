@@ -11,6 +11,7 @@ use crate::{
     handlers::external_db::get_musicbrainz_data::build_musicbrainz_client,
     middlewares::rate_limit::RateLimitPolicy,
     services::{
+        anime_hub_service::AnimeHubState,
         auth::Auth,
         home_cache_service::HomePageCache,
         image_host_service::{ImageHost, configured_image_host},
@@ -63,6 +64,8 @@ pub struct Arcadia {
     pub integration_breakers: CircuitBreakerRegistry,
     /// 6-hour in-memory TTL cache for MyAnimeList rankings.
     pub mal_ranking_cache: MalRankingCache,
+    /// 24-hour cached AniDB title dump, Fribb cross-map, and rate-limited AniDB HTTP client state.
+    pub anime_hub: AnimeHubState,
 }
 
 impl Deref for Arcadia {
@@ -142,6 +145,7 @@ impl Arcadia {
             rate_limit_policy,
             integration_breakers: CircuitBreakerRegistry::default(),
             mal_ranking_cache: MalRankingCache::default(),
+            anime_hub: AnimeHubState::default(),
         })
     }
 

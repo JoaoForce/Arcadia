@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO nzb_releases (\n                title_group_id, edition_group_id, uploaded_by_id, uploaded_as_anonymous,\n                upload_method, status, newznab_category_id, release_name, clean_title,\n                release_group, poster, primary_group, password_present,\n                binary_sha256, semantic_sha256, is_semantic_duplicate, nzb_payload_gz,\n                total_size_bytes, file_count, segment_count,\n                earliest_posted_at, latest_posted_at,\n                year, resolution, video_codec, bit_depth, source,\n                dynamic_range, audio_codecs, dual_audio, multi_audio,\n                languages, subtitle_languages,\n                season, episode, episode_end, absolute_episode,\n                special_kind, is_batch, revision, proper_or_repack, parse_ambiguous,\n                imdb_id, tmdb_id, tvdb_id, anidb_id, anilist_id, mal_id, kitsu_id, meta, nfo_content\n            )\n            VALUES (\n                $1, $2, $3, $4,\n                $5, $6, $7, $8, $9,\n                $10, $11, $12, $13,\n                $14, $15, $16, $17,\n                $18, $19, $20,\n                $21, $22,\n                $23, $24, $25, $26, $27,\n                $28, $29, $30, $31,\n                $32, $33,\n                $34, $35, $36, $37,\n                $38, $39, $40, $41, $42,\n                $43, $44, $45, $46, $47, $48, $49, $50, $51\n            )\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Varchar",
+        {
+          "Custom": {
+            "name": "nzb_release_status_enum",
+            "kind": {
+              "Enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "flagged_duplicate"
+              ]
+            }
+          }
+        },
+        "Int4",
+        "Text",
+        "Text",
+        "Varchar",
+        "Text",
+        "Text",
+        "Bool",
+        "Bytea",
+        "Bytea",
+        "Bool",
+        "Bytea",
+        "Int8",
+        "Int4",
+        "Int4",
+        "Timestamptz",
+        "Timestamptz",
+        "Int2",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "TextArray",
+        "TextArray",
+        "Bool",
+        "Bool",
+        "TextArray",
+        "TextArray",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Int2",
+        "Varchar",
+        "Bool",
+        "Int2",
+        "Bool",
+        "Bool",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "874729703a893ae5bc0a3e190ba7ba41cf40d4641f40e92d68f634bb35c1d804"
+}

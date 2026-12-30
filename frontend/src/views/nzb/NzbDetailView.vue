@@ -35,6 +35,9 @@
               <Tag v-if="detail.release.video_codec" :value="detail.release.video_codec" severity="secondary" />
               <Tag v-if="detail.release.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
               <Tag v-if="detail.release.is_semantic_duplicate" :value="t('nzb.semantic_dup_badge')" severity="warn" />
+              <Tag v-if="detail.release.anidb_id" :value="`AniDB #${detail.release.anidb_id}`" severity="secondary" />
+              <Tag v-if="detail.release.anilist_id" :value="`AniList #${detail.release.anilist_id}`" severity="secondary" />
+              <Tag v-if="detail.release.mal_id" :value="`MAL #${detail.release.mal_id}`" severity="secondary" />
             </div>
           </div>
         </div>
@@ -167,6 +170,18 @@
             <small>{{ t('nzb.observation_hint') }}</small>
           </div>
           <Message v-if="editErrorMsg" severity="error">{{ editErrorMsg }}</Message>
+          <div class="flex align-items-center justify-content-between gap-2 p-2 border-round" style="border: 1px solid var(--color-border)">
+            <span class="text-xs opacity-80">AniDB · AniList · MyAnimeList</span>
+            <Button
+              type="button"
+              size="small"
+              severity="secondary"
+              icon="pi pi-sparkles"
+              label="Auto-preencher via AniDB / AniList / MAL"
+              :loading="resolvingMeta"
+              @click="autoFillFromAnimeHub"
+            />
+          </div>
           <div>
             <label for="edit-clean-title" class="block text-sm mb-1">{{ t('nzb.clean_title') }}</label>
             <InputText id="edit-clean-title" v-model="editForm.clean_title" class="w-full" />
@@ -197,6 +212,18 @@
               <InputText id="edit-abs-ep" v-model="editForm.absolute_episode" class="w-full" />
             </div>
             <div class="col-6">
+              <label for="edit-anidb" class="block text-sm mb-1">AniDB ID</label>
+              <InputText id="edit-anidb" v-model="editForm.anidb_id" class="w-full" />
+            </div>
+            <div class="col-6">
+              <label for="edit-anilist" class="block text-sm mb-1">AniList ID</label>
+              <InputText id="edit-anilist" v-model="editForm.anilist_id" class="w-full" />
+            </div>
+            <div class="col-6">
+              <label for="edit-mal" class="block text-sm mb-1">MyAnimeList ID</label>
+              <InputText id="edit-mal" v-model="editForm.mal_id" class="w-full" />
+            </div>
+            <div class="col-6">
               <label for="edit-tmdb" class="block text-sm mb-1">TMDB ID</label>
               <InputText id="edit-tmdb" v-model="editForm.tmdb_id" class="w-full" />
             </div>
@@ -207,10 +234,6 @@
             <div class="col-6">
               <label for="edit-imdb" class="block text-sm mb-1">IMDb ID</label>
               <InputText id="edit-imdb" v-model="editForm.imdb_id" class="w-full" />
-            </div>
-            <div class="col-6">
-              <label for="edit-anilist" class="block text-sm mb-1">AniList ID</label>
-              <InputText id="edit-anilist" v-model="editForm.anilist_id" class="w-full" />
             </div>
           </div>
           <fieldset class="media-fields">
@@ -278,6 +301,7 @@ import {
   listNzbPushTargets,
   moderateNzbRelease,
   pushNzbToIntegration,
+  resolveAnimeMetadata,
   updateNzbRelease,
   type NzbPushTargetRow,
   type NzbReleaseDetail,
@@ -302,6 +326,7 @@ const observation = ref<Availability>()
 const observations = ['available', 'partial', 'unavailable', 'unknown']
 const editErrorMsg = ref('')
 const savingMeta = ref(false)
+const resolvingMeta = ref(false)
 
 const verifiedFacts = computed(() =>
   Object.entries(detail.value?.verified_media ?? {})
@@ -329,7 +354,9 @@ const editForm = reactive({
   tmdb_id: '',
   tvdb_id: '',
   imdb_id: '',
+  anidb_id: '',
   anilist_id: '',
+  mal_id: '',
 })
 
 const canModerate = computed(() => userStore.permissions.includes('moderate_nzb'))
@@ -425,8 +452,46 @@ function openEditDialog() {
   editForm.tmdb_id = r.tmdb_id ?? ''
   editForm.tvdb_id = r.tvdb_id ?? ''
   editForm.imdb_id = r.imdb_id ?? ''
+  editForm.anidb_id = r.anidb_id ?? ''
   editForm.anilist_id = r.anilist_id ?? ''
+  editForm.mal_id = r.mal_id ?? ''
   editDialogVisible.value = true
+}
+
+function autoFillFromAnimeHub() {
+  if (!detail.value || resolvingMeta.value) return
+  const query =
+    (editForm.anidb_id.trim() ? `anidb:${editForm.anidb_id.trim()}` : '') ||
+    (editForm.mal_id.trim() ? `mal:${editForm.mal_id.trim()}` : '') ||
+    (editForm.anilist_id.trim() ? `anilist:${editForm.anilist_id.trim()}` : '') ||
+    detail.value.release.release_name
+  resolvingMeta.value = true
+  editErrorMsg.value = ''
+  resolveAnimeMetadata(query, true)
+    .then((resolved) => {
+      editForm.clean_title = resolved.canonical_title
+      if (resolved.title_group_id && !editForm.title_group_id.trim()) {
+        editForm.title_group_id = String(resolved.title_group_id)
+      }
+      if (resolved.parsed_season !== null && !editForm.season.trim()) {
+        editForm.season = String(resolved.parsed_season)
+      }
+      if (resolved.parsed_episode !== null && !editForm.episode.trim()) {
+        editForm.episode = String(resolved.parsed_episode)
+      }
+      if (resolved.ids.anidb_id) editForm.anidb_id = resolved.ids.anidb_id
+      if (resolved.ids.anilist_id) editForm.anilist_id = resolved.ids.anilist_id
+      if (resolved.ids.mal_id) editForm.mal_id = resolved.ids.mal_id
+      if (resolved.ids.tvdb_id) editForm.tvdb_id = resolved.ids.tvdb_id
+      if (resolved.ids.tmdb_id) editForm.tmdb_id = resolved.ids.tmdb_id
+      if (resolved.ids.imdb_id) editForm.imdb_id = resolved.ids.imdb_id
+    })
+    .catch((err) => {
+      editErrorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
+    .finally(() => {
+      resolvingMeta.value = false
+    })
 }
 
 function saveMetadata() {
@@ -487,7 +552,9 @@ function saveMetadata() {
     tmdb_id: optText('tmdb_id', editForm.tmdb_id),
     tvdb_id: optText('tvdb_id', editForm.tvdb_id),
     imdb_id: optText('imdb_id', editForm.imdb_id),
+    anidb_id: optText('anidb_id', editForm.anidb_id),
     anilist_id: optText('anilist_id', editForm.anilist_id),
+    mal_id: optText('mal_id', editForm.mal_id),
     availability: observation.value,
     verified_media: { ...verified.value, container: verified.value.container?.trim() || null },
     clear_fields: clearFields,

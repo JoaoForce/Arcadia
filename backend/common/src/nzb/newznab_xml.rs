@@ -41,6 +41,9 @@ pub struct NewznabItem {
     pub imdb_id: Option<String>,
     pub tmdb_id: Option<String>,
     pub tvdb_id: Option<String>,
+    pub anidb_id: Option<String>,
+    pub mal_id: Option<String>,
+    pub anilist_id: Option<String>,
     pub season: Option<i32>,
     pub episode: Option<i32>,
     pub languages: Vec<String>,
@@ -123,7 +126,7 @@ pub fn build_caps_xml(
   <registration available="no" open="no" />
   <searching>
     <search available="yes" supportedParams="q,cat" />
-    <tv-search available="yes" supportedParams="q,cat,tvdbid,tmdbid,imdbid,season,ep" />
+    <tv-search available="yes" supportedParams="q,cat,tvdbid,tmdbid,imdbid,anidbid,season,ep" />
     <movie-search available="yes" supportedParams="q,cat,imdbid,tmdbid" />
     <audio-search available="yes" supportedParams="q,cat" />
     <book-search available="yes" supportedParams="q,cat" />
@@ -209,6 +212,9 @@ pub fn build_rss_xml(
         push_optional_attr(&mut xml, "imdb", item.imdb_id.as_deref());
         push_optional_attr(&mut xml, "tmdbid", item.tmdb_id.as_deref());
         push_optional_attr(&mut xml, "tvdbid", item.tvdb_id.as_deref());
+        push_optional_attr(&mut xml, "anidb", item.anidb_id.as_deref());
+        push_optional_attr(&mut xml, "mal", item.mal_id.as_deref());
+        push_optional_attr(&mut xml, "anilist", item.anilist_id.as_deref());
         let mut seen_langs = Vec::with_capacity(item.languages.len());
         for lang in &item.languages {
             let label = newznab_language_label(lang);

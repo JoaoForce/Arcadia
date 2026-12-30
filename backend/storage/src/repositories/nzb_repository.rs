@@ -4,10 +4,12 @@ use crate::{
         nzb::{
             NewNzbRelease, NzbAnimeWatchlistRow, NzbDownloadHistoryRow, NzbDownloadPayload,
             NzbImportJobRow, NzbImportJobStatus, NzbIntegrationEvent, NzbIntegrationRow,
-            NzbMalCatalogMatchRow, NzbModerationEventRow, NzbPushTargetRow, NzbReleaseAttributeRow,
-            NzbReleaseDetail, NzbReleaseFileRow, NzbReleaseStatus, NzbReleaseSummary,
-            NzbSearchResponse, NzbStatsResponse, NzbVerifiedMedia, SearchNzbQuery,
+            NzbMalCatalogMatchRow, NzbModerationEventRow, NzbPushTargetRow,
+            NzbReconcileCandidateRow, NzbReleaseAttributeRow, NzbReleaseDetail, NzbReleaseFileRow,
+            NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse, NzbStatsResponse,
+            NzbTitleAnimeMetadataRow, NzbTitleGroupReconcileRow, NzbVerifiedMedia, SearchNzbQuery,
             UpdateNzbReleaseRequest, UpsertAnimeWatchlistRequest, UpsertNzbIntegrationRequest,
+            UpsertNzbTitleAnimeMetadata,
         },
         user::APIKeyScope,
     },
@@ -144,7 +146,7 @@ impl ConnectionPool {
                 languages, subtitle_languages,
                 season, episode, episode_end, absolute_episode,
                 special_kind, is_batch, revision, proper_or_repack, parse_ambiguous,
-                imdb_id, tmdb_id, tvdb_id, anilist_id, mal_id, kitsu_id, meta, nfo_content
+                imdb_id, tmdb_id, tvdb_id, anidb_id, anilist_id, mal_id, kitsu_id, meta, nfo_content
             )
             VALUES (
                 $1, $2, $3, $4,
@@ -158,7 +160,7 @@ impl ConnectionPool {
                 $32, $33,
                 $34, $35, $36, $37,
                 $38, $39, $40, $41, $42,
-                $43, $44, $45, $46, $47, $48, $49, $50
+                $43, $44, $45, $46, $47, $48, $49, $50, $51
             )
             RETURNING id
             "#,
@@ -207,6 +209,7 @@ impl ConnectionPool {
             input.imdb_id,
             input.tmdb_id,
             input.tvdb_id,
+            input.anidb_id,
             input.anilist_id,
             input.mal_id,
             input.kitsu_id,
@@ -398,6 +401,7 @@ impl ConnectionPool {
                 r.imdb_id,
                 r.tmdb_id,
                 r.tvdb_id,
+                r.anidb_id,
                 r.anilist_id,
                 r.mal_id,
                 r.kitsu_id,
@@ -629,6 +633,7 @@ impl ConnectionPool {
                    OR r.title_group_id IS NULL OR r.edition_group_id IS NULL
                    OR r.availability IN ('partial', 'unavailable')
                    OR (r.segment_count = 1 AND r.total_size_bytes > 1000000000))
+              AND ($24::TEXT IS NULL OR r.anidb_id = $24)
             "#,
             status as Option<NzbReleaseStatus>,
             q,
@@ -653,6 +658,7 @@ impl ConnectionPool {
             query.is_batch,
             query.release_group.as_deref().map(str::trim).filter(|v| !v.is_empty()),
             query.needs_review,
+            query.anidb_id.as_deref().map(str::trim).filter(|v| !v.is_empty()),
         )
         .fetch_one(&self.pool)
         .await?;
@@ -709,6 +715,7 @@ impl ConnectionPool {
                 r.imdb_id,
                 r.tmdb_id,
                 r.tvdb_id,
+                r.anidb_id,
                 r.anilist_id,
                 r.mal_id,
                 r.kitsu_id,
@@ -751,6 +758,7 @@ impl ConnectionPool {
                    OR r.title_group_id IS NULL OR r.edition_group_id IS NULL
                    OR r.availability IN ('partial', 'unavailable')
                    OR (r.segment_count = 1 AND r.total_size_bytes > 1000000000))
+              AND ($24::TEXT IS NULL OR r.anidb_id = $24)
             ORDER BY CASE WHEN $2 IS NULL THEN 0
                           WHEN lower(r.release_name) = lower($2) OR lower(r.clean_title) = lower($2) THEN 4
                           WHEN m.relevance = 3 THEN 3
@@ -758,7 +766,7 @@ impl ConnectionPool {
                           ELSE COALESCE(m.relevance, 1) END DESC,
                      CASE WHEN $17 IS NOT NULL THEN r.is_batch END,
                      r.created_at DESC, r.id DESC
-            LIMIT $24 OFFSET $25
+            LIMIT $25 OFFSET $26
             "#,
             status as Option<NzbReleaseStatus>,
             q,
@@ -783,6 +791,7 @@ impl ConnectionPool {
             query.is_batch,
             query.release_group.as_deref().map(str::trim).filter(|v| !v.is_empty()),
             query.needs_review,
+            query.anidb_id.as_deref().map(str::trim).filter(|v| !v.is_empty()),
             limit,
             offset,
         )
@@ -1056,6 +1065,7 @@ impl ConnectionPool {
                 imdb_id = CASE WHEN $16::TEXT[] @> ARRAY['imdb_id'] THEN NULL ELSE COALESCE($9, imdb_id) END,
                 tmdb_id = CASE WHEN $16::TEXT[] @> ARRAY['tmdb_id'] THEN NULL ELSE COALESCE($10, tmdb_id) END,
                 tvdb_id = CASE WHEN $16::TEXT[] @> ARRAY['tvdb_id'] THEN NULL ELSE COALESCE($11, tvdb_id) END,
+                anidb_id = CASE WHEN $16::TEXT[] @> ARRAY['anidb_id'] THEN NULL ELSE COALESCE($19, anidb_id) END,
                 anilist_id = CASE WHEN $16::TEXT[] @> ARRAY['anilist_id'] THEN NULL ELSE COALESCE($12, anilist_id) END,
                 mal_id = CASE WHEN $16::TEXT[] @> ARRAY['mal_id'] THEN NULL ELSE COALESCE($13, mal_id) END,
                 kitsu_id = CASE WHEN $16::TEXT[] @> ARRAY['kitsu_id'] THEN NULL ELSE COALESCE($14, kitsu_id) END,
@@ -1085,6 +1095,7 @@ impl ConnectionPool {
             &clear_fields,
             verified,
             req.availability.as_ref().map(AsRef::<str>::as_ref),
+            req.anidb_id,
         )
         .fetch_optional(&mut *tx)
         .await?
@@ -1253,6 +1264,7 @@ impl ConnectionPool {
                 r.imdb_id,
                 r.tmdb_id,
                 r.tvdb_id,
+                r.anidb_id,
                 r.anilist_id,
                 r.mal_id,
                 r.kitsu_id,
@@ -1926,6 +1938,266 @@ impl ConnectionPool {
             .await?;
         }
         tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn upsert_title_anime_metadata(
+        &self,
+        meta: &UpsertNzbTitleAnimeMetadata,
+    ) -> Result<NzbTitleAnimeMetadataRow> {
+        let row = sqlx::query_as!(
+            NzbTitleAnimeMetadataRow,
+            r#"
+            INSERT INTO nzb_title_anime_metadata (
+                title_group_id, anidb_id, anilist_id, mal_id, tvdb_id, tmdb_id, imdb_id,
+                format_kind, mal_score, anidb_score, studio_name, episode_titles, updated_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
+            ON CONFLICT (title_group_id) DO UPDATE SET
+                anidb_id = COALESCE(EXCLUDED.anidb_id, nzb_title_anime_metadata.anidb_id),
+                anilist_id = COALESCE(EXCLUDED.anilist_id, nzb_title_anime_metadata.anilist_id),
+                mal_id = COALESCE(EXCLUDED.mal_id, nzb_title_anime_metadata.mal_id),
+                tvdb_id = COALESCE(EXCLUDED.tvdb_id, nzb_title_anime_metadata.tvdb_id),
+                tmdb_id = COALESCE(EXCLUDED.tmdb_id, nzb_title_anime_metadata.tmdb_id),
+                imdb_id = COALESCE(EXCLUDED.imdb_id, nzb_title_anime_metadata.imdb_id),
+                format_kind = COALESCE(EXCLUDED.format_kind, nzb_title_anime_metadata.format_kind),
+                mal_score = COALESCE(EXCLUDED.mal_score, nzb_title_anime_metadata.mal_score),
+                anidb_score = COALESCE(EXCLUDED.anidb_score, nzb_title_anime_metadata.anidb_score),
+                studio_name = COALESCE(EXCLUDED.studio_name, nzb_title_anime_metadata.studio_name),
+                episode_titles = CASE
+                    WHEN EXCLUDED.episode_titles = '{}'::JSONB THEN nzb_title_anime_metadata.episode_titles
+                    ELSE nzb_title_anime_metadata.episode_titles || EXCLUDED.episode_titles
+                END,
+                updated_at = NOW()
+            RETURNING
+                title_group_id,
+                anidb_id,
+                anilist_id,
+                mal_id,
+                tvdb_id,
+                tmdb_id,
+                imdb_id,
+                format_kind,
+                mal_score,
+                anidb_score,
+                studio_name,
+                episode_titles AS "episode_titles: sqlx::types::Json<serde_json::Value>",
+                updated_at
+            "#,
+            meta.title_group_id,
+            meta.anidb_id,
+            meta.anilist_id,
+            meta.mal_id,
+            meta.tvdb_id,
+            meta.tmdb_id,
+            meta.imdb_id,
+            meta.format_kind,
+            meta.mal_score,
+            meta.anidb_score,
+            meta.studio_name,
+            &meta.episode_titles,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row)
+    }
+
+    pub async fn get_title_anime_metadata(
+        &self,
+        title_group_id: i32,
+    ) -> Result<Option<NzbTitleAnimeMetadataRow>> {
+        let row = sqlx::query_as!(
+            NzbTitleAnimeMetadataRow,
+            r#"
+            SELECT
+                title_group_id,
+                anidb_id,
+                anilist_id,
+                mal_id,
+                tvdb_id,
+                tmdb_id,
+                imdb_id,
+                format_kind,
+                mal_score,
+                anidb_score,
+                studio_name,
+                episode_titles AS "episode_titles: sqlx::types::Json<serde_json::Value>",
+                updated_at
+            FROM nzb_title_anime_metadata
+            WHERE title_group_id = $1
+            "#,
+            title_group_id
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row)
+    }
+
+    pub async fn find_existing_anime_title_group(
+        &self,
+        external_links: &[String],
+        lower_names: &[String],
+    ) -> Result<Option<i32>> {
+        let id = sqlx::query_scalar!(
+            r#"
+            SELECT tg.id
+            FROM title_groups tg
+            WHERE tg.external_links && $1::TEXT[]
+               OR LOWER(tg.name) = ANY($2::TEXT[])
+               OR EXISTS (
+                   SELECT 1
+                   FROM UNNEST(tg.name_aliases) AS a(alias_name)
+                   WHERE LOWER(a.alias_name) = ANY($2::TEXT[])
+               )
+            ORDER BY (tg.external_links && $1::TEXT[]) DESC, tg.id ASC
+            LIMIT 1
+            "#,
+            external_links,
+            lower_names
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    pub async fn list_anime_releases_for_reconcile(&self) -> Result<Vec<NzbReconcileCandidateRow>> {
+        let rows = sqlx::query_as!(
+            NzbReconcileCandidateRow,
+            r#"
+            SELECT
+                id,
+                release_name,
+                clean_title,
+                title_group_id,
+                newznab_category_id,
+                season,
+                episode,
+                anidb_id,
+                anilist_id,
+                mal_id,
+                tvdb_id,
+                tmdb_id,
+                imdb_id
+            FROM nzb_releases
+            WHERE deleted_at IS NULL
+              AND (
+                  newznab_category_id = 5070
+                  OR anidb_id IS NOT NULL
+                  OR anilist_id IS NOT NULL
+                  OR mal_id IS NOT NULL
+              )
+            ORDER BY id ASC
+            "#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "updates all cross-linked anime identifiers and clean title in one atomic query"
+    )]
+    pub async fn apply_reconciled_nzb_fields(
+        &self,
+        id: i64,
+        clean_title: Option<&str>,
+        title_group_id: Option<i32>,
+        season: Option<i16>,
+        episode: Option<i16>,
+        anidb_id: Option<&str>,
+        anilist_id: Option<&str>,
+        mal_id: Option<&str>,
+        tvdb_id: Option<&str>,
+        tmdb_id: Option<&str>,
+        imdb_id: Option<&str>,
+    ) -> Result<()> {
+        sqlx::query!(
+            r#"
+            UPDATE nzb_releases
+            SET clean_title = COALESCE($2, clean_title),
+                title_group_id = COALESCE(title_group_id, $3),
+                season = COALESCE(season, $4),
+                episode = COALESCE(episode, $5),
+                anidb_id = COALESCE(anidb_id, $6),
+                anilist_id = COALESCE(anilist_id, $7),
+                mal_id = COALESCE(mal_id, $8),
+                tvdb_id = COALESCE(tvdb_id, $9),
+                tmdb_id = COALESCE(tmdb_id, $10),
+                imdb_id = COALESCE(imdb_id, $11),
+                updated_at = NOW()
+            WHERE id = $1 AND deleted_at IS NULL
+            "#,
+            id,
+            clean_title,
+            title_group_id,
+            season,
+            episode,
+            anidb_id,
+            anilist_id,
+            mal_id,
+            tvdb_id,
+            tmdb_id,
+            imdb_id,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn list_anime_title_groups_for_reconcile(
+        &self,
+    ) -> Result<Vec<NzbTitleGroupReconcileRow>> {
+        let rows = sqlx::query_as!(
+            NzbTitleGroupReconcileRow,
+            r#"
+            SELECT
+                tg.id,
+                tg.name,
+                COALESCE(tg.name_aliases, ARRAY[]::text[]) AS "name_aliases!",
+                COALESCE(tg.external_links, ARRAY[]::text[]) AS "external_links!",
+                EXISTS (
+                    SELECT 1 FROM affiliated_artists aa WHERE aa.title_group_id = tg.id
+                ) AS "has_affiliated_artists!"
+            FROM title_groups tg
+            WHERE EXISTS (
+                SELECT 1 FROM unnest(tg.external_links) AS l(url)
+                WHERE l.url ILIKE '%anilist.co/anime/%'
+                   OR l.url ILIKE '%myanimelist.net/anime/%'
+                   OR l.url ILIKE '%anidb.net/anime/%'
+            )
+            OR EXISTS (
+                SELECT 1 FROM title_group_applied_tags at
+                JOIN title_group_tags t ON t.id = at.tag_id
+                WHERE at.title_group_id = tg.id AND t.name IN ('anime', 'myanimelist')
+            )
+            ORDER BY tg.id ASC
+            "#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn update_title_group_aliases_and_links(
+        &self,
+        title_group_id: i32,
+        aliases: &[String],
+        external_links: &[String],
+    ) -> Result<()> {
+        sqlx::query!(
+            r#"
+            UPDATE title_groups
+            SET name_aliases = $2,
+                external_links = $3
+            WHERE id = $1
+            "#,
+            title_group_id,
+            aliases,
+            external_links,
+        )
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 }

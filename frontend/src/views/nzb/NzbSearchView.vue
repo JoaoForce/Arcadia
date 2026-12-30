@@ -81,7 +81,7 @@
 
     <form class="surface-card p-3 border-round mb-3" @submit.prevent="runSearch(0)">
       <div class="grid align-items-end">
-        <div class="col-12 md:col-4">
+        <div class="col-12 md:col-3">
           <label for="nzb-q" class="block text-sm mb-1">{{ t('nzb.search') }}</label>
           <InputText id="nzb-q" v-model="filters.q" :placeholder="t('nzb.search_placeholder')" class="w-full" />
         </div>
@@ -120,9 +120,9 @@
             class="w-full"
           />
         </div>
-        <div class="col-6 md:col-2 flex gap-2">
-          <Button type="submit" :label="t('nzb.search')" icon="pi pi-search" class="flex-1" />
-          <Button type="button" :label="t('nzb.clear')" severity="secondary" @click="clearFilters" />
+        <div class="col-6 md:col-3 flex gap-2">
+          <Button type="submit" :label="t('nzb.search')" icon="pi pi-search" class="flex-1 white-space-nowrap" />
+          <Button type="button" :label="t('nzb.clear')" severity="secondary" class="white-space-nowrap" @click="clearFilters" />
         </div>
       </div>
       <div class="flex align-items-center gap-2 mt-2">
@@ -178,8 +178,8 @@
               @error="onCoverError"
             />
             <div class="nzb-card-badges flex justify-content-between align-items-start gap-1">
-              <Tag :value="categoryLabel(item.newznab_category_id)" severity="secondary" />
-              <Tag v-if="item.resolution" :value="item.resolution" severity="info" />
+              <Tag :value="categoryLabel(item.newznab_category_id)" severity="secondary" class="nzb-badge-cat" />
+              <Tag v-if="item.resolution" :value="item.resolution" severity="info" class="nzb-badge-res" />
             </div>
           </RouterLink>
           <div class="p-2 flex flex-column gap-1 flex-1">
@@ -250,9 +250,15 @@
             <div class="flex flex-column gap-1 min-w-0">
               <div class="flex align-items-center gap-2 flex-wrap">
                 <RouterLink :to="data.title_group_id ? `/title-group/${data.title_group_id}?nzbId=${data.id}` : `/nzb/${data.id}`" class="font-semibold">
-                  {{ data.title_group_name ? `${data.title_group_name} — ${data.release_name}` : data.release_name }}
+                  {{ data.title_group_name || data.clean_title || data.release_name }}
                 </RouterLink>
-                <RouterLink v-if="data.title_group_id" :to="`/nzb/${data.id}`" class="text-xs opacity-75">[NZB #{{ data.id }}]</RouterLink>
+                <RouterLink :to="`/nzb/${data.id}`" class="text-xs opacity-75">[NZB #{{ data.id }}]</RouterLink>
+              </div>
+              <div
+                v-if="(data.title_group_name || data.clean_title) && (data.title_group_name || data.clean_title) !== data.release_name"
+                class="text-xs opacity-70 text-overflow-ellipsis overflow-hidden white-space-nowrap"
+              >
+                {{ data.release_name }}
               </div>
               <div class="flex flex-wrap gap-1">
                 <Tag :value="t(data.is_batch ? 'nzb.pack' : 'nzb.individual')" severity="secondary" />
@@ -347,7 +353,14 @@ const filters = reactive<NzbSearchQuery>({
   video_codec: undefined,
 })
 
-const ids: Array<'anilist_id' | 'mal_id' | 'imdb_id' | 'tvdb_id' | 'tmdb_id'> = ['anilist_id', 'mal_id', 'imdb_id', 'tvdb_id', 'tmdb_id']
+const ids: Array<'anidb_id' | 'anilist_id' | 'mal_id' | 'imdb_id' | 'tvdb_id' | 'tmdb_id'> = [
+  'anidb_id',
+  'anilist_id',
+  'mal_id',
+  'imdb_id',
+  'tvdb_id',
+  'tmdb_id',
+]
 const prefKey = 'arcadia_nzb_preferences'
 const remember = ref(false)
 try {
@@ -431,6 +444,12 @@ onMounted(() => {
   if (typeof route.query.q === 'string' && route.query.q.trim()) {
     filters.q = route.query.q.trim()
   }
+  for (const idKey of ids) {
+    const val = route.query[idKey]
+    if (typeof val === 'string' && val.trim()) {
+      filters[idKey] = val.trim()
+    }
+  }
   runSearch(0)
   getNzbStats()
     .then((s) => (stats.value = s))
@@ -475,6 +494,15 @@ watch(
   top: 0.4rem;
   left: 0.4rem;
   right: 0.4rem;
+}
+.nzb-badge-cat {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nzb-badge-res {
+  flex-shrink: 0;
 }
 .line-clamp-title {
   display: -webkit-box;

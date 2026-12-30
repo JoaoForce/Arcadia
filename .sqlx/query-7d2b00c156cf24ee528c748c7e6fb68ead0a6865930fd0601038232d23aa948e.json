@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE title_groups\n            SET name_aliases = $2,\n                external_links = $3\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d2b00c156cf24ee528c748c7e6fb68ead0a6865930fd0601038232d23aa948e"
+}

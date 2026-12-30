@@ -1196,3 +1196,319 @@ async fn test_myanimelist_top_import_and_collage_sync(pool: PgPool) {
 
     server_handle.stop(true).await;
 }
+
+#[sqlx::test(fixtures("with_test_users"))]
+async fn test_unified_anidb_anilist_mal_and_broken_name_reconcile(pool: PgPool) {
+    use actix_web::{App, HttpResponse, HttpServer, web};
+    use arcadia_api::{
+        config::Config, handlers::nzb::mal::ReconcileAnimeResponse,
+        services::anime_hub_service::ResolvedAnimeMetadata,
+    };
+    use arcadia_storage::models::nzb::NzbTitleAnimeMetadataRow;
+
+    let raw_pool = pool.clone();
+    sqlx::query(
+        "UPDATE users SET permissions = permissions || ARRAY['upload_nzb'::user_permissions_enum, 'download_nzb'::user_permissions_enum, 'moderate_nzb'::user_permissions_enum, 'edit_title_group'::user_permissions_enum] WHERE id = 100",
+    )
+    .execute(&raw_pool)
+    .await
+    .unwrap();
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    let mock_server = HttpServer::new(|| {
+        App::new()
+            .route(
+                "/animetitles.xml",
+                web::get().to(|| async {
+                    HttpResponse::Ok().content_type("application/xml").body(
+                        r#"<?xml version="1.0" encoding="UTF-8"?>
+<animetitles>
+  <anime aid="17861">
+    <title type="main" xml:lang="x-jat">Sousou no Frieren</title>
+    <title type="official" xml:lang="en">Frieren: Beyond Journey's End</title>
+    <title type="official" xml:lang="pt-BR">Frieren e a Jornada para o Além</title>
+    <title type="syn" xml:lang="en">Frieren</title>
+  </anime>
+</animetitles>"#,
+                    )
+                }),
+            )
+            .route(
+                "/anime-list-mini.json",
+                web::get().to(|| async {
+                    HttpResponse::Ok().json(serde_json::json!([
+                        {
+                            "type": "TV",
+                            "anidb_id": 17861,
+                            "anilist_id": 154587,
+                            "mal_id": 52991,
+                            "tvdb_id": 424536,
+                            "themoviedb_id": { "tv": 209867 },
+                            "imdb_id": ["tt22248376"],
+                            "season": { "tvdb": 1 }
+                        }
+                    ]))
+                }),
+            )
+            .route(
+                "/anidb/httpapi",
+                web::get().to(|| async {
+                    HttpResponse::Ok().content_type("application/xml").body(
+                        r#"<?xml version="1.0" encoding="UTF-8"?>
+<anime id="17861">
+  <type>TV Series</type>
+  <episodecount>28</episodecount>
+  <startdate>2023-09-29</startdate>
+  <description>A história da maga elfa Frieren.</description>
+  <picture>288010.jpg</picture>
+  <ratings><permanent count="950">9.14</permanent></ratings>
+  <creators><name id="721" type="Animation Work">Madhouse</name></creators>
+  <episodes>
+    <episode id="1">
+      <epno type="1">1</epno>
+      <title xml:lang="pt-BR">O fim da aventura</title>
+      <title xml:lang="en">The Journey's End</title>
+    </episode>
+  </episodes>
+</anime>"#,
+                    )
+                }),
+            )
+            .route(
+                "/anilist/graphql",
+                web::post().to(|| async {
+                    HttpResponse::Ok().json(serde_json::json!({
+                        "data": {
+                            "Media": {
+                                "id": 154587,
+                                "idMal": 52991,
+                                "format": "TV",
+                                "episodes": 28,
+                                "averageScore": 91,
+                                "meanScore": 91,
+                                "siteUrl": "https://anilist.co/anime/154587",
+                                "title": {
+                                    "romaji": "Sousou no Frieren",
+                                    "english": "Frieren: Beyond Journey's End",
+                                    "native": "葬送のフリーレン"
+                                },
+                                "synonyms": ["Frieren", "At once stylish and surreal, this overly long synopsis paragraph ends with a period and has way more than fourteen words so it must never become an alias."],
+                                "description": "Após a jornada com seus companheiros, Frieren parte em busca de novas memórias.",
+                                "genres": ["Adventure", "Drama", "Fantasy"],
+                                "coverImage": {
+                                    "extraLarge": "https://cdn.example/frieren_cover.jpg",
+                                    "large": "https://cdn.example/frieren_cover.jpg"
+                                },
+                                "bannerImage": "https://cdn.example/frieren_banner.jpg",
+                                "startDate": { "year": 2023, "month": 9, "day": 29 },
+                                "studios": { "nodes": [{ "name": "Madhouse" }] },
+                                "streamingEpisodes": [
+                                    { "title": "Episode 1 - The Journey's End" },
+                                    { "title": "Episode 2 - It Didn't Have to Be Magic..." }
+                                ]
+                            }
+                        }
+                    }))
+                }),
+            )
+            .route(
+                "/v4/anime/52991",
+                web::get().to(|| async {
+                    HttpResponse::Ok().json(serde_json::json!({
+                        "data": {
+                            "mal_id": 52991,
+                            "rank": 1,
+                            "title": "Sousou no Frieren",
+                            "title_english": "Frieren: Beyond Journey's End",
+                            "type": "TV",
+                            "episodes": 28,
+                            "score": 9.31,
+                            "year": 2023,
+                            "synopsis": "Após a jornada com seus companheiros, Frieren parte em busca de novas memórias.",
+                            "images": { "jpg": { "large_image_url": "https://cdn.example/frieren_mal.jpg" } },
+                            "studios": [{ "name": "Madhouse" }],
+                            "genres": [{ "name": "Adventure" }, { "name": "Fantasy" }]
+                        }
+                    }))
+                }),
+            )
+    })
+    .listen(listener)
+    .unwrap()
+    .run();
+    let server_handle = mock_server.handle();
+    tokio::spawn(mock_server);
+
+    let mut config = Config::load();
+    config.api.anidb_titles_url = Some(format!("http://{mock_addr}/animetitles.xml"));
+    config.api.anime_lists_url = Some(format!("http://{mock_addr}/anime-list-mini.json"));
+    config.api.anidb_http_base_url = Some(format!("http://{mock_addr}/anidb/httpapi"));
+    config.api.anidb_client = Some("arcadiatest".into());
+    config.api.anidb_client_version = Some(1);
+    config.api.anilist_graphql_url = Some(format!("http://{mock_addr}/anilist/graphql"));
+    config.api.jikan_base_url = Some(format!("http://{mock_addr}/v4"));
+
+    let arc_pool = Arc::new(ConnectionPool::with_pg_pool(pool));
+    let service = crate::common::create_test_app_with_config(arc_pool, config).await;
+    let user = login_as(&service, TestUser::Standard).await;
+
+    // 1. Built-in external source `/api/external-sources/anidb`
+    let ext_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/external-sources/anidb?url=https://anidb.net/anime/17861")
+        .to_request();
+    let ext_body: serde_json::Value = call_and_read_body_json(&service, ext_req).await;
+    assert_eq!(
+        ext_body["title_group"]["name"].as_str(),
+        Some("Sousou no Frieren")
+    );
+
+    // 2. Unified resolve from broken `.nzb` release filename + auto-import into TitleGroup
+    let resolve_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/resolve")
+        .set_json(serde_json::json!({
+            "query": "[SubsPlease] Sousou no Frieren SPECIAL - 01v2 (1080p Blu-ray HEVC Dual-Audio PT-BR) [DEADBEEF].nzb",
+            "import_to_catalog": true
+        }))
+        .to_request();
+    let resolved: ResolvedAnimeMetadata = call_and_read_body_json(&service, resolve_req).await;
+    assert_eq!(resolved.canonical_title, "Sousou no Frieren");
+    assert_eq!(
+        resolved.display_title_pt.as_deref(),
+        Some("Frieren e a Jornada para o Além")
+    );
+    assert_eq!(resolved.ids.anidb_id.as_deref(), Some("17861"));
+    assert_eq!(resolved.ids.anilist_id.as_deref(), Some("154587"));
+    assert_eq!(resolved.ids.mal_id.as_deref(), Some("52991"));
+    assert_eq!(resolved.ids.tvdb_id.as_deref(), Some("424536"));
+    assert_eq!(resolved.ids.tmdb_id.as_deref(), Some("209867"));
+    assert_eq!(resolved.ids.imdb_id.as_deref(), Some("tt22248376"));
+    assert_eq!(resolved.studios, vec!["Madhouse".to_owned()]);
+    assert_eq!(
+        resolved.episode_titles.get("1").map(String::as_str),
+        Some("O fim da aventura")
+    );
+    assert!(resolved.aliases.iter().all(|a| a.len() <= 95));
+    let tg_id = resolved.title_group_id.expect("title_group_id created");
+
+    // 3. Stored anime metadata endpoint returns studio, scores, IDs, and episode titles
+    let meta_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/anime/metadata/{tg_id}"))
+        .to_request();
+    let meta_row: NzbTitleAnimeMetadataRow = call_and_read_body_json(&service, meta_req).await;
+    assert_eq!(meta_row.anidb_id.as_deref(), Some("17861"));
+    assert_eq!(meta_row.studio_name.as_deref(), Some("Madhouse"));
+    assert_eq!(
+        meta_row.episode_titles.0["1"].as_str(),
+        Some("O fim da aventura")
+    );
+
+    // 4. Upload NZB with no manual IDs -> auto-enriched with anidb_id/anilist_id/mal_id & queryable via Newznab `anidbid`
+    let mut form = multipart::Form::default();
+    form.add_reader_file(
+        "nzb_file",
+        Cursor::new(SAMPLE_NZB.as_bytes().to_vec()),
+        "[SubsPlease] Sousou no Frieren - 12 (1080p).nzb",
+    );
+    form.add_text("category_id", "5070");
+    let up_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .insert_header((header::CONTENT_TYPE, form.content_type()))
+        .uri("/api/nzb")
+        .set_payload(to_bytes(multipart::Body::from(form)).await.unwrap())
+        .to_request();
+    let uploaded: NzbReleaseSummary =
+        call_and_read_body_json_with_status(&service, up_req, StatusCode::CREATED).await;
+    assert_eq!(uploaded.anidb_id.as_deref(), Some("17861"));
+    assert_eq!(uploaded.anilist_id.as_deref(), Some("154587"));
+    assert_eq!(uploaded.mal_id.as_deref(), Some("52991"));
+    assert_eq!(uploaded.title_group_id, Some(tg_id));
+
+    let caps_req = test::TestRequest::get()
+        .uri("/api/newznab?t=caps")
+        .to_request();
+    let caps_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, caps_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(caps_xml.contains("anidbid"));
+
+    let key_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/users/api-keys")
+        .set_json(UserCreatedAPIKey {
+            name: "anidb_newznab".into(),
+            scopes: vec![APIKeyScope::Nzb],
+            daily_download_limit: None,
+            daily_search_limit: None,
+        })
+        .to_request();
+    let api_key: CreatedAPIKey =
+        call_and_read_body_json_with_status(&service, key_req, StatusCode::CREATED).await;
+    let tv_anidb_req = test::TestRequest::get()
+        .uri(&format!(
+            "/api/newznab?t=tvsearch&apikey={}&anidbid=17861",
+            api_key.value
+        ))
+        .to_request();
+    let tv_anidb_xml = String::from_utf8(
+        to_bytes(test::call_service(&service, tv_anidb_req).await.into_body())
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(tv_anidb_xml.contains(r#"name="anidb" value="17861""#));
+
+    // 5. Simulate legacy broken clean_title + unlinked release + polluted synopsis alias, then run `/api/nzb/anime/reconcile`
+    sqlx::query(
+        "UPDATE nzb_releases SET clean_title = 'Sousou no Frieren SPECIAL', title_group_id = NULL, anidb_id = NULL WHERE id = $1",
+    )
+    .bind(uploaded.id)
+    .execute(&raw_pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE title_groups SET name_aliases = array_append(name_aliases, 'At once stylish and surreal, this overly long synopsis paragraph ends with a period and has way more than fourteen words.') WHERE id = $1",
+    )
+    .bind(tg_id)
+    .execute(&raw_pool)
+    .await
+    .unwrap();
+
+    let rec_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/reconcile")
+        .to_request();
+    let rec_res: ReconcileAnimeResponse = call_and_read_body_json(&service, rec_req).await;
+    assert!(rec_res.updated_releases >= 1);
+    assert!(rec_res.linked_releases >= 1);
+
+    let after_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/{}", uploaded.id))
+        .to_request();
+    let after_detail: NzbReleaseDetail = call_and_read_body_json(&service, after_req).await;
+    assert_eq!(
+        after_detail.release.clean_title.as_deref(),
+        Some("Sousou no Frieren")
+    );
+    assert_eq!(after_detail.release.anidb_id.as_deref(), Some("17861"));
+    assert_eq!(after_detail.release.title_group_id, Some(tg_id));
+
+    let cleaned_aliases: Vec<String> =
+        sqlx::query_scalar("SELECT name_aliases FROM title_groups WHERE id = $1")
+            .bind(tg_id)
+            .fetch_one(&raw_pool)
+            .await
+            .unwrap();
+    assert!(cleaned_aliases.iter().all(|a| a.len() <= 95));
+
+    server_handle.stop(true).await;
+}

@@ -1,0 +1,170 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                id,\n                release_name,\n                clean_title,\n                title_group_id,\n                newznab_category_id,\n                season,\n                episode,\n                anidb_id,\n                anilist_id,\n                mal_id,\n                tvdb_id,\n                tmdb_id,\n                imdb_id\n            FROM nzb_releases\n            WHERE deleted_at IS NULL\n              AND (\n                  newznab_category_id = 5070\n                  OR anidb_id IS NOT NULL\n                  OR anilist_id IS NOT NULL\n                  OR mal_id IS NOT NULL\n              )\n            ORDER BY id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "release_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "release_name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "clean_title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "clean_title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title_group_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "title_group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "newznab_category_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "newznab_category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "season",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "season"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "episode",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "episode"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "anidb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "anidb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "anilist_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "anilist_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "mal_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "mal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "tvdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "tvdb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "tmdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "tmdb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "imdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "imdb_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "c7ca140e41b7b9770b6d90d591955c57665205d5baca395ace49c9c36d866f7b"
+}

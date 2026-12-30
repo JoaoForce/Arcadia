@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT tg.id\n            FROM title_groups tg\n            WHERE tg.external_links && $1::TEXT[]\n               OR LOWER(tg.name) = ANY($2::TEXT[])\n               OR EXISTS (\n                   SELECT 1\n                   FROM UNNEST(tg.name_aliases) AS a(alias_name)\n                   WHERE LOWER(a.alias_name) = ANY($2::TEXT[])\n               )\n            ORDER BY (tg.external_links && $1::TEXT[]) DESC, tg.id ASC\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fa9f4031f6360ce6d4c9dc1063f1183201927d14d81cbc85bc296d97f0927861"
+}

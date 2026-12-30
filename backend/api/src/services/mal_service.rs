@@ -1,4 +1,7 @@
-use arcadia_common::error::{Error, Result};
+use arcadia_common::{
+    error::{Error, Result},
+    nzb::{fold_styled_unicode, is_valid_title_alias},
+};
 use arcadia_storage::models::title_group::{ContentType, UserCreatedTitleGroup};
 use chrono::{DateTime, NaiveDate, Utc};
 use parking_lot::Mutex;
@@ -9,7 +12,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::Arcadia;
+use crate::{
+    Arcadia,
+    services::anime_hub_service::{format_kind_label_pt, normalize_anime_tags_pt},
+};
 
 const MAL_CACHE_TTL: Duration = Duration::from_secs(6 * 3600);
 const MAL_API_V2_BASE: &str = "https://api.myanimelist.net/v2";
@@ -196,14 +202,20 @@ pub fn parse_mal_id(input: &str) -> Option<i64> {
 }
 
 pub fn mal_metadata_to_user_title_group(item: &MalAnimeMetadata) -> UserCreatedTitleGroup {
+    let primary_title = fold_styled_unicode(item.title.trim());
     let mut name_aliases = Vec::new();
     for candidate in [item.title_english.clone(), item.title_japanese.clone()]
         .into_iter()
         .flatten()
         .chain(item.synonyms.iter().cloned())
     {
-        let clean = candidate.trim().to_owned();
-        if !clean.is_empty() && clean != item.title && !name_aliases.contains(&clean) {
+        let clean = fold_styled_unicode(candidate.trim());
+        if is_valid_title_alias(&clean)
+            && clean != primary_title
+            && !name_aliases
+                .iter()
+                .any(|e: &String| e.eq_ignore_ascii_case(&clean))
+        {
             name_aliases.push(clean);
         }
     }
@@ -219,27 +231,9 @@ pub fn mal_metadata_to_user_title_group(item: &MalAnimeMetadata) -> UserCreatedT
         external_links.push(format!("https://anilist.co/anime/{anilist_id}"));
     }
 
-    let mut tags: Vec<String> = item
-        .genres
-        .iter()
-        .map(|g| g.trim().to_ascii_lowercase())
-        .filter(|g| !g.is_empty())
-        .collect();
-    tags.push("anime".to_owned());
+    let fmt_pt = format_kind_label_pt(Some(&item.media_type));
+    let mut tags = normalize_anime_tags_pt(&item.genres, &fmt_pt);
     tags.push("myanimelist".to_owned());
-    let fmt_lower = item.media_type.trim().to_ascii_lowercase();
-    if !fmt_lower.is_empty() {
-        if fmt_lower == "special" {
-            tags.push("especial".to_owned());
-        }
-        tags.push(fmt_lower);
-    }
-    for studio in &item.studios {
-        let clean = studio.trim().to_ascii_lowercase();
-        if !clean.is_empty() {
-            tags.push(clean);
-        }
-    }
     tags.sort();
     tags.dedup();
 
@@ -257,7 +251,7 @@ pub fn mal_metadata_to_user_title_group(item: &MalAnimeMetadata) -> UserCreatedT
     };
 
     UserCreatedTitleGroup {
-        name: item.title.clone(),
+        name: primary_title,
         name_aliases,
         description,
         original_language: None,
@@ -474,12 +468,19 @@ fn map_mal_v2_node(node: MalV2AnimeNode, fallback_rank: usize) -> MalAnimeMetada
     let title_english = alt
         .as_ref()
         .and_then(|a| a.en.clone())
-        .filter(|s| !s.is_empty());
+        .filter(|s| is_valid_title_alias(s));
     let title_japanese = alt
         .as_ref()
         .and_then(|a| a.ja.clone())
-        .filter(|s| !s.is_empty());
-    let synonyms = alt.map(|a| a.synonyms).unwrap_or_default();
+        .filter(|s| is_valid_title_alias(s));
+    let synonyms = alt
+        .map(|a| {
+            a.synonyms
+                .into_iter()
+                .filter(|s| is_valid_title_alias(s))
+                .collect()
+        })
+        .unwrap_or_default();
     let cover_url = node
         .main_picture
         .and_then(|p| p.large.or(p.medium))
@@ -664,10 +665,14 @@ fn map_jikan_anime(item: JikanAnime, fallback_rank: usize) -> MalAnimeMetadata {
         mal_id: item.mal_id,
         anilist_id: None,
         rank: item.rank.unwrap_or(fallback_rank),
-        title: item.title,
-        title_english: item.title_english.filter(|s| !s.is_empty()),
-        title_japanese: item.title_japanese.filter(|s| !s.is_empty()),
-        synonyms: item.title_synonyms,
+        title: fold_styled_unicode(&item.title),
+        title_english: item.title_english.filter(|s| is_valid_title_alias(s)),
+        title_japanese: item.title_japanese.filter(|s| is_valid_title_alias(s)),
+        synonyms: item
+            .title_synonyms
+            .into_iter()
+            .filter(|s| is_valid_title_alias(s))
+            .collect(),
         media_type: normalize_media_type(item.media_type.as_deref()),
         episodes: item.episodes.filter(|&e| e > 0),
         score: item.score,
@@ -886,10 +891,14 @@ fn map_anilist_mal_node(node: AniListMalNode, mal_id: i64, rank: usize) -> MalAn
         mal_id,
         anilist_id: Some(node.id),
         rank,
-        title,
-        title_english: node.title.english.filter(|s| !s.is_empty()),
-        title_japanese: node.title.native.filter(|s| !s.is_empty()),
-        synonyms: node.synonyms,
+        title: fold_styled_unicode(&title),
+        title_english: node.title.english.filter(|s| is_valid_title_alias(s)),
+        title_japanese: node.title.native.filter(|s| is_valid_title_alias(s)),
+        synonyms: node
+            .synonyms
+            .into_iter()
+            .filter(|s| is_valid_title_alias(s))
+            .collect(),
         media_type: normalize_media_type(node.format.as_deref()),
         episodes: node.episodes.filter(|&e| e > 0),
         score,

@@ -64,6 +64,8 @@ pub struct UploadNzbForm {
     #[schema(value_type = Option<String>)]
     pub tvdb_id: Option<Text<String>>,
     #[schema(value_type = Option<String>)]
+    pub anidb_id: Option<Text<String>>,
+    #[schema(value_type = Option<String>)]
     pub anilist_id: Option<Text<String>>,
     #[schema(value_type = Option<String>)]
     pub mal_id: Option<Text<String>>,
@@ -128,6 +130,11 @@ pub fn config(cfg: &mut ServiceConfig) {
     cfg.service(resource("/anime/mal/top").route(get().to(mal::get_mal_top)));
     cfg.service(resource("/anime/mal/import").route(post().to(mal::import_mal_anime)));
     cfg.service(resource("/anime/mal/sync-collage").route(post().to(mal::sync_mal_collage)));
+    cfg.service(resource("/anime/resolve").route(post().to(mal::resolve_anime)));
+    cfg.service(
+        resource("/anime/metadata/{title_group_id}").route(get().to(mal::get_title_anime_metadata)),
+    );
+    cfg.service(resource("/anime/reconcile").route(post().to(mal::reconcile_anime_catalog)));
     cfg.service(
         resource("/integrations")
             .route(get().to(list_integrations))
@@ -158,6 +165,7 @@ struct UploadNzbOptions {
     imdb_id: Option<String>,
     tmdb_id: Option<String>,
     tvdb_id: Option<String>,
+    anidb_id: Option<String>,
     anilist_id: Option<String>,
     mal_id: Option<String>,
     nfo_content: Option<String>,
@@ -400,6 +408,7 @@ fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions) -> Result<New
         imdb_id: opts.imdb_id.filter(|s| !s.trim().is_empty()),
         tmdb_id: normalize_external_id(opts.tmdb_id),
         tvdb_id: normalize_external_id(opts.tvdb_id),
+        anidb_id: normalize_external_id(opts.anidb_id),
         anilist_id: normalize_external_id(opts.anilist_id),
         mal_id: normalize_external_id(opts.mal_id),
         kitsu_id: None,
@@ -409,6 +418,88 @@ fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions) -> Result<New
         groups,
         attributes,
     })
+}
+
+async fn enrich_new_release_with_anime_hub(arc: &Arcadia, rel: &mut NewNzbRelease, user_id: i32) {
+    let has_anime_id = rel.anidb_id.is_some() || rel.anilist_id.is_some() || rel.mal_id.is_some();
+    if rel.newznab_category_id != 5070 && !has_anime_id {
+        return;
+    }
+
+    // 1. Fast local DB enrichment from already-cataloged TitleGroup metadata (zero network I/O)
+    if let Some(tg_id) = rel.title_group_id
+        && let Ok(Some(meta)) = arc.pool.get_title_anime_metadata(tg_id).await
+    {
+        if rel.anidb_id.is_none() {
+            rel.anidb_id = meta.anidb_id;
+        }
+        if rel.anilist_id.is_none() {
+            rel.anilist_id = meta.anilist_id;
+        }
+        if rel.mal_id.is_none() {
+            rel.mal_id = meta.mal_id;
+        }
+        if rel.tvdb_id.is_none() {
+            rel.tvdb_id = meta.tvdb_id;
+        }
+        if rel.tmdb_id.is_none() {
+            rel.tmdb_id = meta.tmdb_id;
+        }
+        if rel.imdb_id.is_none() {
+            rel.imdb_id = meta.imdb_id;
+        }
+    }
+
+    // 2. Cross-platform resolution when an anime ID was provided or the hub cache/endpoints are warm
+    if !has_anime_id && !arc.anime_hub.has_warm_cache_or_custom_endpoints(arc) {
+        return;
+    }
+    let hint = if let Some(ref aid) = rel.anidb_id {
+        format!("anidb:{aid}")
+    } else if let Some(ref al) = rel.anilist_id {
+        format!("anilist:{al}")
+    } else if let Some(ref mal) = rel.mal_id {
+        format!("mal:{mal}")
+    } else {
+        rel.release_name.clone()
+    };
+
+    if let Ok(resolved) = crate::services::anime_hub_service::resolve_and_optionally_import_anime(
+        arc,
+        &hint,
+        false,
+        Some(user_id),
+    )
+    .await
+    {
+        if resolved.confidence != "ambiguous" {
+            if rel.title_group_id.is_none() {
+                rel.title_group_id = resolved.title_group_id;
+            }
+            rel.clean_title = Some(resolved.canonical_title);
+        }
+        if rel.anidb_id.is_none() {
+            rel.anidb_id = resolved.ids.anidb_id;
+        }
+        if rel.anilist_id.is_none() {
+            rel.anilist_id = resolved.ids.anilist_id;
+        }
+        if rel.mal_id.is_none() {
+            rel.mal_id = resolved.ids.mal_id;
+        }
+        if rel.tvdb_id.is_none() {
+            rel.tvdb_id = resolved.ids.tvdb_id;
+        }
+        if rel.tmdb_id.is_none() {
+            rel.tmdb_id = resolved.ids.tmdb_id;
+        }
+        if rel.imdb_id.is_none() {
+            rel.imdb_id = resolved.ids.imdb_id;
+        }
+        if rel.kitsu_id.is_none() {
+            rel.kitsu_id = resolved.ids.kitsu_id;
+        }
+    }
 }
 
 #[utoipa::path(
@@ -441,6 +532,7 @@ pub async fn upload_nzb(
         imdb_id: form.imdb_id.as_ref().map(|t| t.0.clone()),
         tmdb_id: form.tmdb_id.as_ref().map(|t| t.0.clone()),
         tvdb_id: form.tvdb_id.as_ref().map(|t| t.0.clone()),
+        anidb_id: form.anidb_id.as_ref().map(|t| t.0.clone()),
         anilist_id: form.anilist_id.as_ref().map(|t| t.0.clone()),
         mal_id: form.mal_id.as_ref().map(|t| t.0.clone()),
         nfo_content: form
@@ -449,10 +541,12 @@ pub async fn upload_nzb(
             .and_then(|f| decode_nfo_bytes(&f.data)),
         anonymous: form.anonymous.as_ref().is_some_and(|t| t.0),
     };
-    let new_release = tokio::task::spawn_blocking(move || build_new_nzb_release(&raw_bytes, opts))
-        .await
-        .map_err(|e| Error::NzbInvalid(format!("parser task failed: {e}")))?
-        .inspect_err(|_| record_nzb_upload("invalid"))?;
+    let mut new_release =
+        tokio::task::spawn_blocking(move || build_new_nzb_release(&raw_bytes, opts))
+            .await
+            .map_err(|e| Error::NzbInvalid(format!("parser task failed: {e}")))?
+            .inspect_err(|_| record_nzb_upload("invalid"))?;
+    enrich_new_release_with_anime_hub(&arc, &mut new_release, user.sub).await;
 
     let created = arc
         .pool
@@ -526,6 +620,7 @@ pub async fn batch_import_nzb(
             imdb_id: None,
             tmdb_id: None,
             tvdb_id: None,
+            anidb_id: None,
             anilist_id: None,
             mal_id: None,
             nfo_content: None,
@@ -536,27 +631,30 @@ pub async fn batch_import_nzb(
                 .await
                 .map_err(|e| Error::NzbInvalid(format!("parser task failed: {e}")))?;
         match parsed_res {
-            Ok(release) => match arc.pool.create_nzb_release(&release).await {
-                Ok(_) => succeeded = succeeded.saturating_add(1),
-                Err(Error::NzbDuplicateBinary(existing_id)) => {
-                    duplicates = duplicates.saturating_add(1);
-                    errors.push(serde_json::json!({
-                        "index": idx,
-                        "file": file.file_name,
-                        "status": "duplicate",
-                        "existing_id": existing_id
-                    }));
+            Ok(mut release) => {
+                enrich_new_release_with_anime_hub(&arc, &mut release, user.sub).await;
+                match arc.pool.create_nzb_release(&release).await {
+                    Ok(_) => succeeded = succeeded.saturating_add(1),
+                    Err(Error::NzbDuplicateBinary(existing_id)) => {
+                        duplicates = duplicates.saturating_add(1);
+                        errors.push(serde_json::json!({
+                            "index": idx,
+                            "file": file.file_name,
+                            "status": "duplicate",
+                            "existing_id": existing_id
+                        }));
+                    }
+                    Err(err) => {
+                        failed = failed.saturating_add(1);
+                        errors.push(serde_json::json!({
+                            "index": idx,
+                            "file": file.file_name,
+                            "status": "failed",
+                            "error": err.to_string()
+                        }));
+                    }
                 }
-                Err(err) => {
-                    failed = failed.saturating_add(1);
-                    errors.push(serde_json::json!({
-                        "index": idx,
-                        "file": file.file_name,
-                        "status": "failed",
-                        "error": err.to_string()
-                    }));
-                }
-            },
+            }
             Err(err) => {
                 failed = failed.saturating_add(1);
                 errors.push(serde_json::json!({

@@ -55,6 +55,7 @@ export interface NzbReleaseSummary {
   imdb_id: string | null
   tmdb_id: string | null
   tvdb_id: string | null
+  anidb_id?: string | null
   anilist_id: string | null
   mal_id: string | null
   kitsu_id: string | null
@@ -115,6 +116,7 @@ export interface UpdateNzbReleaseRequest {
   imdb_id?: string | null
   tmdb_id?: string | null
   tvdb_id?: string | null
+  anidb_id?: string | null
   anilist_id?: string | null
   mal_id?: string | null
   parse_ambiguous?: boolean | null
@@ -187,6 +189,7 @@ export interface NzbSearchQuery {
   imdb_id?: string
   tmdb_id?: string
   tvdb_id?: string
+  anidb_id?: string
   anilist_id?: string
   season?: number
   episode?: number
@@ -483,6 +486,7 @@ export interface ImportMalAnimeResponse {
   created: boolean
   mal_id: number
   anilist_id: number | null
+  anidb_id?: string | null
   title: string
   aliases: string[]
   media_type: string
@@ -523,5 +527,91 @@ export async function syncMalCollage(kind: MalRankingKind = 'special', limit = 1
     kind,
     limit,
   })
+  return res.data.data
+}
+
+interface AnimeCrossIds {
+  anidb_id: string | null
+  anilist_id: string | null
+  mal_id: string | null
+  kitsu_id: string | null
+  tvdb_id: string | null
+  tmdb_id: string | null
+  imdb_id: string | null
+  tvdb_season: number | null
+}
+
+export interface ResolvedAnimeMetadata {
+  confidence: string
+  matched_by: string
+  parsed_clean_title: string
+  canonical_title: string
+  display_title_pt: string | null
+  title_english: string | null
+  title_japanese: string | null
+  aliases: string[]
+  synopsis: string
+  format_kind: string
+  episodes: number | null
+  year: number | null
+  release_date: string | null
+  only_year_known: boolean
+  mal_score: number | null
+  anidb_score: number | null
+  cover_url: string | null
+  banner_url: string | null
+  studios: string[]
+  tags: string[]
+  external_links: string[]
+  ids: AnimeCrossIds
+  episode_titles: Record<string, string>
+  parsed_season: number | null
+  parsed_episode: number | null
+  title_group_id: number | null
+  created_title_group: boolean
+}
+
+export interface NzbTitleAnimeMetadataRow {
+  title_group_id: number
+  anidb_id: string | null
+  anilist_id: string | null
+  mal_id: string | null
+  tvdb_id: string | null
+  tmdb_id: string | null
+  imdb_id: string | null
+  format_kind: string | null
+  mal_score: number | null
+  anidb_score: number | null
+  studio_name: string | null
+  episode_titles: Record<string, string>
+  updated_at: string
+}
+
+export interface ReconcileAnimeResponse {
+  scanned_releases: number
+  updated_releases: number
+  linked_releases: number
+  updated_title_groups: number
+}
+
+export async function resolveAnimeMetadata(query: string, importToCatalog = true): Promise<ResolvedAnimeMetadata> {
+  const res = await api.post<Envelope<ResolvedAnimeMetadata>>('/api/nzb/anime/resolve', {
+    query,
+    import_to_catalog: importToCatalog,
+  })
+  return res.data.data
+}
+
+export async function getTitleAnimeMetadata(titleGroupId: number): Promise<NzbTitleAnimeMetadataRow | null> {
+  try {
+    const res = await api.get<Envelope<NzbTitleAnimeMetadataRow>>(`/api/nzb/anime/metadata/${titleGroupId}`)
+    return res.data.data
+  } catch {
+    return null
+  }
+}
+
+export async function reconcileAnimeCatalog(): Promise<ReconcileAnimeResponse> {
+  const res = await api.post<Envelope<ReconcileAnimeResponse>>('/api/nzb/anime/reconcile')
   return res.data.data
 }

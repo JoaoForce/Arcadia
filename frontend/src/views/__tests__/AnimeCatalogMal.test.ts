@@ -20,7 +20,9 @@ const mocks = vi.hoisted(() => ({
         title: 'ONE PIECE FAN LETTER',
         title_english: 'One Piece Fan Letter',
         title_japanese: null,
-        synonyms: [],
+        synonyms: [
+          'At once stylish and surreal, this overly long corrupted synopsis paragraph ends with a period and has far more than fourteen words so it must be ignored.',
+        ],
         media_type: 'Special',
         episodes: 1,
         score: 8.9,
@@ -43,9 +45,11 @@ const mocks = vi.hoisted(() => ({
         anilist_id: 146984,
         rank: 2,
         title: 'Shingeki no Kyojin: Kanketsu-hen',
-        title_english: 'Attack on Titan: The Final Chapters',
+        title_english: null,
         title_japanese: null,
-        synonyms: [],
+        synonyms: [
+          'At once stylish and surreal, this overly long corrupted synopsis paragraph ends with a period and has far more than fourteen words so it must be ignored.',
+        ],
         media_type: 'Special',
         episodes: 2,
         score: 8.87,
@@ -151,6 +155,7 @@ describe('AnimeCatalogView MyAnimeList Top Specials', () => {
     expect(wrapper.text()).toContain('2 NZBs no catálogo')
     expect(wrapper.text()).toContain('Faltando no acervo')
     expect(wrapper.text()).toContain('1/2 com NZB')
+    expect(wrapper.text()).not.toContain('At once stylish and surreal')
 
     const syncBtn = wrapper.findAll('button').find((b) => b.text().includes('Sincronizar Coleção Oficial'))
     expect(syncBtn).toBeDefined()

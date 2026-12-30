@@ -762,6 +762,41 @@ mod tests {
         assert_eq!(temp_pack.season, Some(2));
         assert!(temp_pack.is_batch);
 
+        let special = parse_release_name(
+            "One.Piece.Fan.Letter.SPECIAL.1080p.BluRay.HEVC.Dual-Audio.PT-BR-Arcadia",
+        );
+        assert_eq!(special.clean_title, "One Piece Fan Letter");
+        assert_eq!(special.special_kind, Some(SpecialKind::Special));
+
+        let ova_ep = parse_release_name("Frieren.OVA.01.1080p.BluRay.H265-Sulmar");
+        assert_eq!(ova_ep.clean_title, "Frieren");
+        assert_eq!(ova_ep.special_kind, Some(SpecialKind::Ova));
+        assert_eq!(ova_ep.episode, Some(1));
+
+        let ord_season = parse_release_name(
+            "[SubsPlease] Kusuriya no Hitorigoto 2nd Season - 03 (1080p) [ABCD1234].mkv",
+        );
+        assert_eq!(ord_season.clean_title, "Kusuriya no Hitorigoto");
+        assert_eq!(ord_season.season, Some(2));
+        assert_eq!(ord_season.episode, Some(3));
+
+        let yenc_subj = parse_release_name(
+            r#"[03/15] - "[SubsPlease] Sousou no Frieren - 28 (1080p) [DEADBEEF].mkv" yEnc (1/85)"#,
+        );
+        assert_eq!(yenc_subj.clean_title, "Sousou no Frieren");
+        assert_eq!(yenc_subj.absolute_episode, Some(28));
+
+        assert_eq!(
+            crate::nzb::normalize_anime_lookup_key("BLEACH 𝟐𝟎𝐭𝐡 𝐀𝐧𝐧𝐢𝐯𝐞𝐫𝐬𝐚𝐫𝐲 Ⅳ"),
+            "bleach 20th anniversary iv"
+        );
+        assert!(crate::nzb::is_valid_title_alias(
+            "Frieren: Beyond Journey's End"
+        ));
+        assert!(!crate::nzb::is_valid_title_alias(
+            "At once stylish and surreal, URAHARA depicts the daily lives of three girls defending Harajuku from aliens in Tokyo."
+        ));
+
         assert!(crate::nzb::nfo_indicates_ptbr_audio(
             "Audio\nLanguage : Portuguese (Brazil)\n"
         ));
@@ -799,6 +834,9 @@ mod tests {
                 imdb_id: None,
                 tmdb_id: Some("12345".to_owned()),
                 tvdb_id: Some("67890".to_owned()),
+                anidb_id: Some("18846".to_owned()),
+                mal_id: Some("52991".to_owned()),
+                anilist_id: Some("154587".to_owned()),
                 season: Some(1),
                 episode: Some(1),
                 languages: vec!["pt-BR".to_owned(), "ja".to_owned()],
@@ -811,6 +849,7 @@ mod tests {
         assert!(rss.contains(r#"name="category" value="5070""#));
         assert!(rss.contains(r#"name="tmdbid" value="12345""#));
         assert!(rss.contains(r#"name="tvdbid" value="67890""#));
+        assert!(rss.contains(r#"name="anidb" value="18846""#));
         assert!(rss.contains(r#"name="guid" value="abc-123""#));
         assert!(rss.contains(r#"name="password" value="0""#));
         assert!(rss.contains(r#"name="language" value="Portuguese (Brazil)""#));
