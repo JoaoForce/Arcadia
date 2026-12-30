@@ -4,8 +4,8 @@
       {{ t('torrent_request.unfill_warning') }}
     </Message>
     <FloatLabel class="input">
-      <Textarea v-model="reason" rows="4" fluid />
-      <label>{{ t('general.reason') }}</label>
+      <Textarea id="request-reason" v-model="reason" rows="4" fluid />
+      <label for="request-reason">{{ t('general.reason') }}</label>
     </FloatLabel>
     <Button :label="t('torrent_request.unfill_request')" severity="danger" size="small" :loading :disabled="!reason.trim()" @click="unfillRequest" />
   </div>

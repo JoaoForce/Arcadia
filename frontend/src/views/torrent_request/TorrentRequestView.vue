@@ -23,31 +23,33 @@
             <i v-tooltip.top="t('general.bookmark')" class="pi pi-bookmark" />
           </div>
           <div>
-            <!-- <i
-              v-if="titleGroupAndAssociatedData.title_group.created_by_id === userStore.id || userStore.class === 'staff'"
-              v-tooltip.top="t('general.edit')"
-              class="pi pi-pen-to-square"
-              @click="editTitleGroupDialogVisible = true"
-            /> -->
-            <i
+            <button
+              type="button"
               v-if="!torrentRequestAndAssociatedData.torrent_request.filled_at"
               @click="uploadTorrent"
               v-tooltip.top="t('torrent.upload_torrent')"
-              class="pi pi-upload"
-            />
-            <i
+              :aria-label="t('torrent.upload_torrent')"
+            >
+              <span class="pi pi-upload" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               v-if="canUnfillTorrentRequest"
               @click="unfillTorrentRequestDialogVisible = true"
               v-tooltip.top="t('torrent_request.unfill_request')"
-              class="pi pi-undo"
-            />
-            <i
+              :aria-label="t('torrent_request.unfill_request')"
+            >
+              <span class="pi pi-undo" aria-hidden="true" /> {{ t('torrent_request.unfill_request') }}
+            </button>
+            <button
+              type="button"
               v-if="canDeleteTorrentRequest"
               @click="deleteTorrentRequestDialogVisible = true"
               v-tooltip.top="t('torrent_request.delete_request')"
-              class="pi pi-trash"
-            />
-            <!-- <i @click="requestTorrent" v-tooltip.top="t('torrent.request_format')" class="pi pi-shopping-cart" /> -->
+              :aria-label="t('torrent_request.delete_request')"
+            >
+              <span class="pi pi-trash" aria-hidden="true" />
+            </button>
           </div>
         </div>
         <Dialog closeOnEscape modal :header="t('torrent_request.delete_request')" v-model:visible="deleteTorrentRequestDialogVisible">
@@ -131,6 +133,7 @@ import TorrentRequestComments from '@/components/torrent_request/TorrentRequestC
 import {
   createTorrentRequestCommentsSubscription,
   getTitleGroupInfoLite,
+  getMe,
   getTorrentRequest,
   removeTorrentRequestCommentsSubscription,
   type TorrentRequestAndAssociatedData,
@@ -231,6 +234,10 @@ const torrentRequestUnfilled = () => {
   unfillTorrentRequestDialogVisible.value = false
   showToast('', t('torrent_request.unfill_successful'), 'success', 3000, true, 'tr')
   fetchTorrentRequest()
+  getMe().then(({ user }) => {
+    userStore.bonus_points = user.bonus_points
+    userStore.uploaded = user.uploaded
+  })
 }
 
 const voted = (vote: TorrentRequestVoteHierarchy) => {
@@ -281,6 +288,23 @@ watch(() => route.params.id, fetchTorrentRequest, { immediate: true })
   align-items: center;
   margin-bottom: 0.25rem;
 }
+.actions button {
+  border: 0;
+  background: transparent;
+  color: var(--p-primary-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.actions button:is(:hover, :focus-visible) {
+  background: var(--p-content-hover-background);
+  border-radius: 0.5rem;
+}
+
 .actions i {
   margin: 0 0.5rem;
   color: var(--p-text-color);

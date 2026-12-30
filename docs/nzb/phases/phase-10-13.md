@@ -27,3 +27,7 @@
 ## 2026-12-30 — NZB request completion and staff UI
 
 Backend fd6542ce adds native request fill, reversal, history and NZB safeguards for empty-title cleanup. The default UI accepts a release link or ID and asks for confirmation after upload. Staff screens separate legacy controls and keep stored permissions intact. Local verification covered 32 Rust integration tests and the 16 dashboard modules in Portuguese and English. See docs/nzb/COMMUNITY_UI_REVIEW.md for reproduction steps and metadata limits. Backend 7bcd1daf adds moderator-verified metadata for channels, sampling, features, language and other technical requirements. Next, open the metadata editor for an approved NZB on a test database, confirm its media facts, then verify the request match and reversal as described in the review. Never infer missing data to award a bounty.
+
+## 2026-12-30 — Preview QA for staff and requests
+
+All 16 staff sections opened under an administrator on the isolated preview. Historical denied paths were preserved as audit evidence. A synthetic request paid 50 BP to the NZB uploader and 50 BP to the member who filled it. The request actions now support keyboard use, reopening has a visible label, and the client refreshes balances after reversal. Verify the history link, counter and both balances after reopening, then refund the test vote during cleanup.

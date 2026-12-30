@@ -9,8 +9,8 @@
         <label for="refund_bounty">{{ t('torrent_request.refund_bounty') }}</label>
       </div>
       <FloatLabel class="input">
-        <Textarea v-model="message" rows="4" fluid />
-        <label>{{ t('torrent_request.deletion_message') }}</label>
+        <Textarea id="request-message" v-model="message" rows="4" fluid />
+        <label for="request-message">{{ t('torrent_request.deletion_message') }}</label>
       </FloatLabel>
     </template>
     <Button :label="t('torrent_request.delete_request')" severity="danger" size="small" :loading @click="deleteRequest" />
