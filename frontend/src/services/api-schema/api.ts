@@ -498,6 +498,17 @@ export type AudioCodec = typeof AudioCodec[keyof typeof AudioCodec];
 
 
 
+export const AvailabilityObservation = {
+    Available: 'available',
+    Partial: 'partial',
+    Unavailable: 'unavailable',
+    Unknown: 'unknown'
+} as const;
+
+export type AvailabilityObservation = typeof AvailabilityObservation[keyof typeof AvailabilityObservation];
+
+
+
 export const AvailableShopItem = {
     UploadAmount: 'upload_amount',
     FreeleechTokens: 'freeleech_tokens',
@@ -2199,6 +2210,10 @@ export interface GetMe200Response {
     'data': Profile;
     'side_effects': Array<SideEffect>;
 }
+export interface GetMyAnimeListTopAnimeWithArcadiaNZBCoverage200Response {
+    'data': MalTopResponse;
+    'side_effects': Array<SideEffect>;
+}
 export interface GetNZBIndexerStats200Response {
     'data': NzbStatsResponse;
     'side_effects': Array<SideEffect>;
@@ -2392,6 +2407,32 @@ export type HttpMethod = typeof HttpMethod[keyof typeof HttpMethod];
 
 export interface IRCAuthCallback200Response {
     'data': IrcAuthResponse;
+    'side_effects': Array<SideEffect>;
+}
+export interface ImportMalAnimeRequest {
+    /**
+     * MyAnimeList URL (`https://myanimelist.net/anime/60022`) or numeric ID (`60022`).
+     */
+    'mal_id': string;
+}
+export interface ImportMalAnimeResponse {
+    'aliases': Array<string>;
+    'anilist_id'?: number | null;
+    'banner_url'?: string | null;
+    'cover_url'?: string | null;
+    'created': boolean;
+    'episodes'?: number | null;
+    'mal_id': number;
+    'mal_url': string;
+    'media_type': string;
+    'score'?: number | null;
+    'studios': Array<string>;
+    'title': string;
+    'title_group_id': number;
+    'year'?: number | null;
+}
+export interface ImportMyAnimeListAnimeIntoArcadiaCatalog200Response {
+    'data': ImportMalAnimeResponse;
     'side_effects': Array<SideEffect>;
 }
 export interface InsertsEntriesIntoACollage201Response {
@@ -2633,6 +2674,54 @@ export interface Login200Response {
 export interface LoginResponse {
     'refresh_token': string;
     'token': string;
+}
+export interface MalTopItem {
+    'anilist_id'?: number | null;
+    'available_nzbs': number;
+    'banner_url'?: string | null;
+    'cover_url'?: string | null;
+    'episodes'?: number | null;
+    'genres': Array<string>;
+    'has_dual_audio': boolean;
+    'has_ptbr_subs': boolean;
+    'mal_id': number;
+    'mal_url': string;
+    'media_type': string;
+    'rank': number;
+    'score'?: number | null;
+    'studios': Array<string>;
+    'synonyms': Array<string>;
+    'synopsis': string;
+    'title': string;
+    'title_english'?: string | null;
+    'title_group_id'?: number | null;
+    'title_japanese'?: string | null;
+    'top_resolution'?: string | null;
+    'top_source'?: string | null;
+    'year'?: number | null;
+}
+export interface MalTopQuery {
+    /**
+     * Ranking category: `special` (default), `all`, `tv`, `movie`, `ova`, `bypopularity`.
+     */
+    'kind'?: string | null;
+    /**
+     * Number of ranked entries to return (`1..=25`, default `18`).
+     */
+    'limit'?: number | null;
+    /**
+     * Bypass the 6-hour in-memory ranking cache when `true`.
+     */
+    'refresh'?: boolean | null;
+}
+export interface MalTopResponse {
+    'cached_at': string;
+    'covered_items': number;
+    'items': Array<MalTopItem>;
+    'kind': string;
+    'provider': string;
+    'source_url': string;
+    'total_items': number;
 }
 export interface MarkTorrentDeletionsAsReadForm {
     'torrent_ids': Array<number>;
@@ -2964,6 +3053,15 @@ export const NzbImportJobStatus = {
 export type NzbImportJobStatus = typeof NzbImportJobStatus[keyof typeof NzbImportJobStatus];
 
 
+export interface NzbIntegrationEvent {
+    'created_at': string;
+    'display_name': string;
+    'duration_ms'?: number | null;
+    'event_type': string;
+    'http_status'?: number | null;
+    'id': number;
+    'succeeded': boolean;
+}
 export interface NzbIntegrationHealthResponse {
     'duration_ms': number;
     'error'?: string | null;
@@ -2988,6 +3086,15 @@ export interface NzbIntegrationRow {
     'slug': string;
     'timeout_seconds': number;
     'updated_at': string;
+}
+export interface NzbMalCatalogMatchRow {
+    'has_dual_audio': boolean;
+    'has_ptbr_subs': boolean;
+    'mal_id': string;
+    'nzb_count': number;
+    'title_group_id'?: number | null;
+    'top_resolution'?: string | null;
+    'top_source'?: string | null;
 }
 export interface NzbModerationEventRow {
     'action': string;
@@ -3014,26 +3121,13 @@ export interface NzbReleaseAttributeRow {
     'id': number;
 }
 export interface NzbReleaseDetail {
-    'verified_media': NzbVerifiedMedia;
     'attributes': Array<NzbReleaseAttributeRow>;
     'files': Array<NzbReleaseFileRow>;
     'meta': any;
     'moderation_events': Array<NzbModerationEventRow>;
     'nfo_content'?: string | null;
     'release': NzbReleaseSummary;
-}
-export interface NzbVerifiedMedia {
-    'audio_bitrate_sampling'?: Array<AudioBitrateSampling>;
-    'audio_channels'?: Array<AudioChannels>;
-    'audio_codec'?: Array<AudioCodec>;
-    'container'?: string | null;
-    'features'?: Array<Features>;
-    'height'?: number | null;
-    'languages'?: Array<Language>;
-    'log_score'?: number | null;
-    'source'?: Source | null;
-    'subtitle_languages'?: Array<Language>;
-    'width'?: number | null;
+    'verified_media': NzbVerifiedMedia;
 }
 export interface NzbReleaseFileRow {
     'filename'?: string | null;
@@ -3061,6 +3155,8 @@ export interface NzbReleaseSummary {
     'absolute_episode'?: number | null;
     'anilist_id'?: string | null;
     'audio_codecs': Array<string>;
+    'availability'?: string | null;
+    'availability_checked_at'?: string | null;
     'binary_sha256_hex': string;
     'bit_depth'?: string | null;
     'clean_title'?: string | null;
@@ -3100,6 +3196,7 @@ export interface NzbReleaseSummary {
     'special_kind'?: string | null;
     'status': NzbReleaseStatus;
     'subtitle_languages': Array<string>;
+    'title_aliases': Array<string>;
     'title_group_id'?: number | null;
     'title_group_name'?: string | null;
     'tmdb_id'?: string | null;
@@ -3130,6 +3227,26 @@ export interface NzbStatsResponse {
     'total_releases': number;
     'total_segments': number;
 }
+/**
+ * Technical facts recorded by moderators, independently from imported NZB XML.
+ */
+export interface NzbVerifiedMedia {
+    [key: string]: any;
+
+    'audio_bitrate_sampling'?: Array<AudioBitrateSampling>;
+    'audio_channels'?: Array<AudioChannels>;
+    'audio_codec'?: Array<AudioCodec>;
+    'container'?: string | null;
+    'features'?: Array<Features>;
+    'height'?: number | null;
+    'languages'?: Array<Language>;
+    'log_score'?: number | null;
+    'source'?: Source | null;
+    'subtitle_languages'?: Array<Language>;
+    'width'?: number | null;
+}
+
+
 export interface OAuthAuthorize {
     /**
      * Query string of the authorization request, as the frontend authorize page received it.
@@ -4013,6 +4130,10 @@ export interface RatingIcon {
     'icon_url': string;
     'minimum_rating': number;
 }
+export interface RecentNZBIntegrationEvents200Response {
+    'data': Array<NzbIntegrationEvent>;
+    'side_effects': Array<SideEffect>;
+}
 export interface RefetchTitleGroupPublicRatings200Response {
     'data': RefetchTitleGroupPublicRatingsResponse;
     'side_effects': Array<SideEffect>;
@@ -4271,12 +4392,15 @@ export interface SearchNzbQuery {
     'episode'?: number | null;
     'group'?: string | null;
     'imdb_id'?: string | null;
+    'is_batch'?: boolean | null;
     'language'?: string | null;
     'limit'?: number | null;
     'mal_id'?: string | null;
     'max_age_days'?: number | null;
+    'needs_review'?: boolean | null;
     'offset'?: number | null;
     'q'?: string | null;
+    'release_group'?: string | null;
     'resolution'?: string | null;
     'season'?: number | null;
     'status'?: NzbReleaseStatus | null;
@@ -4760,6 +4884,22 @@ export const SubscriptionOrderByColumn = {
 export type SubscriptionOrderByColumn = typeof SubscriptionOrderByColumn[keyof typeof SubscriptionOrderByColumn];
 
 
+export interface SyncMalCollageRequest {
+    'kind'?: string | null;
+    'limit'?: number | null;
+}
+export interface SyncMalCollageResponse {
+    'collage_id': number;
+    'collage_name': string;
+    'covered_entries': number;
+    'imported_titles': number;
+    'kind': string;
+    'total_entries': number;
+}
+export interface SyncMyAnimeListRankingIntoAnOfficialArcadiaCollage200Response {
+    'data': SyncMalCollageResponse;
+    'side_effects': Array<SideEffect>;
+}
 export interface TitleGroup {
     'category'?: TitleGroupCategory | null;
     'content_type': ContentType;
@@ -5879,9 +6019,9 @@ export interface UpdateConversationsReadStatusForm {
     'read': boolean;
 }
 export interface UpdateNzbReleaseRequest {
-    'verified_media'?: NzbVerifiedMedia | null;
     'absolute_episode'?: number | null;
     'anilist_id'?: string | null;
+    'availability'?: AvailabilityObservation | null;
     'clean_title'?: string | null;
     'clear_fields'?: Array<string>;
     'edition_group_id'?: number | null;
@@ -5895,7 +6035,13 @@ export interface UpdateNzbReleaseRequest {
     'title_group_id'?: number | null;
     'tmdb_id'?: string | null;
     'tvdb_id'?: string | null;
+    /**
+     * When supplied, replaces the verified technical facts as a unit.
+     */
+    'verified_media'?: NzbVerifiedMedia | null;
 }
+
+
 export interface UpdateUploadedTorrentsAnonymity {
     /**
      * `true` marks every torrent uploaded by the user as anonymous, `false` marks them all as not anonymous.
@@ -8529,6 +8675,25 @@ export const downloadNZBFile = async (id: number, options?: RawAxiosRequestConfi
 
 
 
+export interface GetMyAnimeListTopAnimeWithArcadiaNZBCoverageRequest {
+    'kind'?: string | null;
+    'limit'?: number | null;
+    'refresh'?: boolean | null;
+}
+
+
+
+export const getMyAnimeListTopAnimeWithArcadiaNZBCoverage = async (request: GetMyAnimeListTopAnimeWithArcadiaNZBCoverageRequest, options?: RawAxiosRequestConfig): Promise<GetMyAnimeListTopAnimeWithArcadiaNZBCoverage200Response['data']> => {
+    const response = await globalAxios.request<GetMyAnimeListTopAnimeWithArcadiaNZBCoverage200Response>({
+        url: `/api/nzb/anime/mal/top`,
+        method: 'GET',
+        params: { 'kind': request['kind'], 'limit': request['limit'], 'refresh': request['refresh'] },
+        ...options
+    });
+    return response.data.data;
+};
+
+
 
 export const getNZBImportJob = async (jobId: number, options?: RawAxiosRequestConfig): Promise<BatchImportNZBs201Response['data']> => {
     const response = await globalAxios.request<BatchImportNZBs201Response>({
@@ -8557,6 +8722,19 @@ export const getNZBReleaseDetail = async (id: number, options?: RawAxiosRequestC
     const response = await globalAxios.request<GetNZBReleaseDetail200Response>({
         url: `/api/nzb/{id}`.replace('{' + 'id' + '}', String(id)),
         method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+
+export const importMyAnimeListAnimeIntoArcadiaCatalog = async (importMalAnimeRequest: ImportMalAnimeRequest, options?: RawAxiosRequestConfig): Promise<ImportMyAnimeListAnimeIntoArcadiaCatalog200Response['data']> => {
+    const response = await globalAxios.request<ImportMyAnimeListAnimeIntoArcadiaCatalog200Response>({
+        url: '/api/nzb/anime/mal/import',
+        method: 'POST',
+        data: importMalAnimeRequest,
         ...options
     });
     return response.data.data;
@@ -8655,7 +8833,21 @@ export const pushNZBToIntegration = async (request: PushNZBToIntegrationRequest,
 };
 
 
+
+
+export const recentNZBIntegrationEvents = async (options?: RawAxiosRequestConfig): Promise<RecentNZBIntegrationEvents200Response['data']> => {
+    const response = await globalAxios.request<RecentNZBIntegrationEvents200Response>({
+        url: '/api/nzb/integration-events',
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
 export interface SearchNZBReleasesRequest {
+    'is_batch'?: boolean | null;
+    'release_group'?: string | null;
+    'needs_review'?: boolean | null;
     'q'?: string | null;
     'category_id'?: number | null;
     'categories'?: string | null;
@@ -8685,7 +8877,7 @@ export const searchNZBReleases = async (request: SearchNZBReleasesRequest, optio
     const response = await globalAxios.request<SearchNZBReleases200Response>({
         url: `/api/nzb`,
         method: 'GET',
-        params: { 'q': request['q'], 'category_id': request['category_id'], 'categories': request['categories'], 'group': request['group'], 'resolution': request['resolution'], 'video_codec': request['video_codec'], 'dual_audio': request['dual_audio'], 'language': request['language'], 'imdb_id': request['imdb_id'], 'tmdb_id': request['tmdb_id'], 'tvdb_id': request['tvdb_id'], 'anilist_id': request['anilist_id'], 'mal_id': request['mal_id'], 'season': request['season'], 'episode': request['episode'], 'status': request['status'], 'max_age_days': request['max_age_days'], 'title_group_id': request['title_group_id'], 'title_group_ids': request['title_group_ids'], 'offset': request['offset'], 'limit': request['limit'] },
+        params: { 'is_batch': request['is_batch'], 'release_group': request['release_group'], 'needs_review': request['needs_review'], 'q': request['q'], 'category_id': request['category_id'], 'categories': request['categories'], 'group': request['group'], 'resolution': request['resolution'], 'video_codec': request['video_codec'], 'dual_audio': request['dual_audio'], 'language': request['language'], 'imdb_id': request['imdb_id'], 'tmdb_id': request['tmdb_id'], 'tvdb_id': request['tvdb_id'], 'anilist_id': request['anilist_id'], 'mal_id': request['mal_id'], 'season': request['season'], 'episode': request['episode'], 'status': request['status'], 'max_age_days': request['max_age_days'], 'title_group_id': request['title_group_id'], 'title_group_ids': request['title_group_ids'], 'offset': request['offset'], 'limit': request['limit'] },
         ...options
     });
     return response.data.data;
@@ -8700,6 +8892,19 @@ export const softDeleteNZBRelease = async (id: number, options?: RawAxiosRequest
         ...options
     });
     return response.data;
+};
+
+
+
+
+export const syncMyAnimeListRankingIntoAnOfficialArcadiaCollage = async (syncMalCollageRequest: SyncMalCollageRequest, options?: RawAxiosRequestConfig): Promise<SyncMyAnimeListRankingIntoAnOfficialArcadiaCollage200Response['data']> => {
+    const response = await globalAxios.request<SyncMyAnimeListRankingIntoAnOfficialArcadiaCollage200Response>({
+        url: '/api/nzb/anime/mal/sync-collage',
+        method: 'POST',
+        data: syncMalCollageRequest,
+        ...options
+    });
+    return response.data.data;
 };
 
 

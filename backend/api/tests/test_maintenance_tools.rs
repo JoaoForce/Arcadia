@@ -466,7 +466,7 @@ async fn test_missing_public_ratings_are_created_then_fetched_in_the_background(
 
 #[sqlx::test(fixtures("with_test_users", "with_test_title_group", "with_test_edition_group"))]
 async fn test_nzb_title_is_not_empty(pool: PgPool) {
-    sqlx::query!("INSERT INTO nzb_releases (edition_group_id, uploaded_by_id, release_name, binary_sha256, semantic_sha256, nzb_payload_gz, total_size_bytes, file_count, segment_count) VALUES (1,100,'Demo',sha256('demo'),sha256('demo'),'demo',10,1,1)")
+    sqlx::query("INSERT INTO nzb_releases (edition_group_id, uploaded_by_id, release_name, binary_sha256, semantic_sha256, nzb_payload_gz, total_size_bytes, file_count, segment_count) VALUES (1,100,'Demo',sha256('demo'),sha256('demo'),'demo',10,1,1)")
         .execute(&pool).await.unwrap();
     let pool = ConnectionPool::with_pg_pool(pool);
     assert!(

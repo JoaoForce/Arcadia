@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO collage_entry (created_by_id, collage_id, title_group_id, note)\n                VALUES ($1, $2, $3, $4)\n                ON CONFLICT (collage_id, title_group_id) WHERE title_group_id IS NOT NULL\n                DO UPDATE SET note = EXCLUDED.note\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70cfe9ac400be8a90195e3620723832adbe96ee612ecc06843c1275a76cebfc8"
+}

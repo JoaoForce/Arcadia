@@ -140,6 +140,10 @@ pub struct ApiConfig {
     pub tmdb_api_key: Option<String>,
     #[serde(default)]
     pub comic_vine_api_key: Option<String>,
+    #[serde(default)]
+    pub mal_client_id: Option<String>,
+    #[serde(default)]
+    pub jikan_base_url: Option<String>,
     /// When set, outgoing requests to external services are routed through this proxy.
     /// Internal requests (tracker, irc, image host, etc.) are not affected.
     #[serde(default)]

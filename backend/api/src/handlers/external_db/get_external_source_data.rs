@@ -3,7 +3,7 @@ use crate::{
     handlers::{
         external_db::{
             get_anilist_data, get_comic_vine_data, get_isbn_data, get_musicbrainz_data,
-            get_plugin_data, get_tmdb_data,
+            get_myanimelist_data, get_plugin_data, get_tmdb_data,
         },
         scrapers::ExternalDBData,
     },
@@ -62,6 +62,7 @@ pub async fn exec(
         "comic-vine" => get_comic_vine_data::exec(&query.url, &arc, user).await,
         "musicbrainz" => get_musicbrainz_data::exec(&query.url, &arc, user).await,
         "anilist" => get_anilist_data::exec(&query.url, &arc, user).await,
+        "myanimelist" => get_myanimelist_data::exec(&query.url, &arc, user).await,
         source_id => {
             get_plugin_data::exec(
                 source_id,

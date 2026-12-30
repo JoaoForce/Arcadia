@@ -15,6 +15,7 @@ use crate::{
         home_cache_service::HomePageCache,
         image_host_service::{ImageHost, configured_image_host},
         image_service::validate_image_url,
+        mal_service::MalRankingCache,
         nzb_integrations::CircuitBreakerRegistry,
         oauth::{AuthorizationCode, ExpiringTokens},
     },
@@ -34,6 +35,7 @@ pub(crate) const OUTBOUND_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 fn outbound_client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .no_proxy()
+        .user_agent("Arcadia-NZB/1.0")
         .timeout(OUTBOUND_REQUEST_TIMEOUT)
         .connect_timeout(OUTBOUND_CONNECT_TIMEOUT)
 }
@@ -59,6 +61,8 @@ pub struct Arcadia {
     pub rate_limit_policy: Option<Arc<RateLimitPolicy>>,
     /// Shared circuit breaker state across requests for outbound NZB integrations.
     pub integration_breakers: CircuitBreakerRegistry,
+    /// 6-hour in-memory TTL cache for MyAnimeList rankings.
+    pub mal_ranking_cache: MalRankingCache,
 }
 
 impl Deref for Arcadia {
@@ -137,6 +141,7 @@ impl Arcadia {
             config,
             rate_limit_policy,
             integration_breakers: CircuitBreakerRegistry::default(),
+            mal_ranking_cache: MalRankingCache::default(),
         })
     }
 

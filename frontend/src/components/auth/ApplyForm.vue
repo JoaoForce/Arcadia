@@ -26,7 +26,7 @@ import { Message, Textarea } from 'primevue'
 import { Form, type FormResolverOptions, type FormSubmitEvent } from '@primevue/forms'
 import Button from 'primevue/button'
 import { useI18n } from 'vue-i18n'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { isValidEmail } from '@/services/helpers'
 import { createUserApplication, type UserCreatedUserApplication } from '@/services/api-schema'
 
@@ -38,9 +38,17 @@ const form = ref<UserCreatedUserApplication>({
 
 const loading = ref(false)
 const applicationSent = ref(false)
-const { t } = useI18n()
-const applyInputMessage = config.apply_input_message
-const applicationSentMessage = config.application_sent_message
+const { t, locale } = useI18n()
+const applyInputMessage = computed(() =>
+  locale.value === 'pt-BR' && config.apply_input_message === 'Why should we let you in'
+    ? 'Conte por que você deseja fazer parte da comunidade Arcadia NZB'
+    : config.apply_input_message,
+)
+const applicationSentMessage = computed(() =>
+  locale.value === 'pt-BR' && config.application_sent_message.startsWith('Application sent!')
+    ? 'Solicitação enviada! Entraremos em contato caso seu cadastro seja aprovado.'
+    : config.application_sent_message,
+)
 
 const resolver = ({ values }: FormResolverOptions) => {
   const errors: Partial<Record<keyof UserCreatedUserApplication, { message: string }[]>> = {}

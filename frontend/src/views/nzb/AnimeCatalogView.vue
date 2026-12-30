@@ -2,131 +2,337 @@
   <div class="anime-catalog-page">
     <div class="catalog-header flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
       <div>
-        <h1 class="catalog-heading">{{ pt ? 'Catálogo de animes' : 'Anime Catalog' }}</h1>
+        <h1 class="catalog-heading">
+          {{
+            activeSection === 'mal' ? (pt ? 'Top MyAnimeList — Curadoria NZB' : 'Top MyAnimeList — NZB Curation') : pt ? 'Catálogo de animes' : 'Anime Catalog'
+          }}
+        </h1>
         <p class="catalog-subtitle">
           {{
-            pt
-              ? 'Explore, busque e baixe animes em NZB com qualidade e curadoria da Arcadia NZB.'
-              : 'Explore, search, and download curated anime NZBs on Arcadia NZB.'
+            activeSection === 'mal'
+              ? pt
+                ? 'Rankings oficiais do MyAnimeList cruzados em tempo real com os releases NZB disponíveis na Arcadia.'
+                : 'Official MyAnimeList rankings cross-referenced live with available Arcadia NZB releases.'
+              : pt
+                ? 'Explore, busque e baixe animes em NZB com qualidade e curadoria da Arcadia NZB.'
+                : 'Explore, search, and download curated anime NZBs on Arcadia NZB.'
           }}
         </p>
       </div>
-      <RouterLink to="/nzb" class="all-nzbs-link text-sm">
-        {{ pt ? 'Busca geral NZB (Filmes, Séries, Áudio, Livros) →' : 'All NZB categories →' }}
-      </RouterLink>
-    </div>
-
-    <div class="filter-bar mb-3">
-      <div class="filter-selects">
-        <Select v-model="selectedGenre" :options="genreOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-        <Select v-model="selectedYear" :options="yearOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-        <Select v-model="selectedFormat" :options="formatOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-        <Select v-model="selectedAudio" :options="audioOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-        <Select v-model="selectedSubs" :options="subsOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-        <Select v-model="selectedRes" :options="resOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-      </div>
-
-      <div class="view-switcher">
-        <span class="filter-divider" aria-hidden="true" />
-        <button type="button" class="view-btn" :class="{ 'is-active': viewMode === 'cards' }" :aria-label="t('nzb.view_cards')" @click="viewMode = 'cards'">
-          <i class="pi pi-th-large" />
-        </button>
-        <button type="button" class="view-btn" :class="{ 'is-active': viewMode === 'table' }" :aria-label="t('nzb.view_table')" @click="viewMode = 'table'">
-          <i class="pi pi-list" />
-        </button>
+      <div class="flex flex-wrap align-items-center gap-3">
+        <div class="section-tablist" role="tablist" :aria-label="pt ? 'Modo do catálogo de animes' : 'Anime catalog mode'">
+          <button
+            id="tab-catalog-local"
+            type="button"
+            role="tab"
+            class="section-tab-btn"
+            :aria-selected="activeSection === 'catalog'"
+            @click="switchSection('catalog')"
+          >
+            <i class="pi pi-th-large" aria-hidden="true" />
+            <span>{{ pt ? 'Acervo Arcadia' : 'Arcadia Library' }}</span>
+          </button>
+          <button id="tab-catalog-mal" type="button" role="tab" class="section-tab-btn" :aria-selected="activeSection === 'mal'" @click="switchSection('mal')">
+            <i class="pi pi-star-fill" aria-hidden="true" />
+            <span>{{ pt ? 'Top MyAnimeList' : 'Top MyAnimeList' }}</span>
+          </button>
+        </div>
+        <RouterLink to="/nzb" class="all-nzbs-link text-sm">
+          {{ pt ? 'Busca geral NZB (Filmes, Séries, Áudio, Livros) →' : 'All NZB categories →' }}
+        </RouterLink>
       </div>
     </div>
 
     <Message v-if="errorMsg" severity="error" class="mb-3">{{ errorMsg }}</Message>
 
-    <div v-if="loading" class="poster-grid">
-      <Skeleton v-for="idx in 12" :key="idx" height="21rem" borderRadius="14px" />
-    </div>
-
-    <p v-else-if="filteredEntries.length === 0" class="empty-msg">{{ t('nzb.empty') }}</p>
-
-    <div v-else-if="viewMode === 'cards'" class="poster-grid">
-      <article v-for="(entry, idx) in filteredEntries" :key="entry.key" class="catalog-card">
-        <img :src="entry.cover || defaultCover" :alt="entry.title" class="catalog-poster" :loading="idx < 12 ? 'eager' : 'lazy'" @error="onCoverError" />
-        <button
-          type="button"
-          class="bookmark-btn"
-          :class="{ 'is-saved': isSaved(entry.title) }"
-          :aria-label="pt ? `Salvar ${entry.title}` : `Bookmark ${entry.title}`"
-          @click.stop="toggleWatchlist(entry)"
-        >
-          <i :class="isSaved(entry.title) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'" />
-        </button>
-        <div class="catalog-card-footer">
-          <h3 class="catalog-card-title">
-            <RouterLink :to="entry.href" class="card-link">{{ entry.title }}</RouterLink>
-          </h3>
-          <div class="catalog-card-meta">
-            <span class="catalog-year">{{ entry.year ?? '—' }}</span>
-            <span class="catalog-count">{{ formatNumber(entry.nzbCount) }} {{ entry.nzbCount === 1 ? 'NZB' : 'NZBs' }}</span>
-          </div>
+    <!-- PANEL 1: ACERVO ARCADIA -->
+    <div v-if="activeSection === 'catalog'" role="tabpanel" aria-labelledby="tab-catalog-local">
+      <div class="filter-bar mb-3">
+        <div class="filter-selects">
+          <Select v-model="selectedGenre" :options="genreOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+          <Select v-model="selectedYear" :options="yearOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+          <Select v-model="selectedFormat" :options="formatOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+          <Select v-model="selectedAudio" :options="audioOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+          <Select v-model="selectedSubs" :options="subsOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+          <Select v-model="selectedRes" :options="resOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
         </div>
-      </article>
-    </div>
 
-    <DataTable v-else :value="filteredEntries" striped-rows tableStyle="table-layout: fixed">
-      <Column :header="pt ? 'Anime' : 'Anime'">
-        <template #body="{ data }">
-          <div class="flex align-items-center gap-2">
-            <img :src="data.cover || defaultCover" :alt="data.title" class="list-thumb" loading="lazy" @error="onCoverError" />
-            <div>
-              <RouterLink :to="data.href" class="font-semibold">{{ data.title }}</RouterLink>
-              <div class="text-xs opacity-70">{{ data.tags.join(', ') }}</div>
+        <div class="view-switcher">
+          <span class="filter-divider" aria-hidden="true" />
+          <button type="button" class="view-btn" :class="{ 'is-active': viewMode === 'cards' }" :aria-label="t('nzb.view_cards')" @click="viewMode = 'cards'">
+            <i class="pi pi-th-large" />
+          </button>
+          <button type="button" class="view-btn" :class="{ 'is-active': viewMode === 'table' }" :aria-label="t('nzb.view_table')" @click="viewMode = 'table'">
+            <i class="pi pi-list" />
+          </button>
+        </div>
+      </div>
+
+      <div v-if="loading" class="poster-grid">
+        <Skeleton v-for="idx in 12" :key="idx" height="21rem" borderRadius="14px" />
+      </div>
+
+      <p v-else-if="filteredEntries.length === 0" class="empty-msg">{{ t('nzb.no_matches') }}</p>
+
+      <div v-else-if="viewMode === 'cards'" class="poster-grid">
+        <article v-for="(entry, idx) in filteredEntries" :key="entry.key" class="catalog-card">
+          <img
+            :src="entry.cover || defaultCover"
+            :alt="entry.title"
+            class="catalog-poster"
+            :fetchpriority="idx < 2 ? 'high' : undefined"
+            :loading="idx < 12 ? undefined : 'lazy'"
+            @error="onCoverError"
+          />
+          <button
+            type="button"
+            class="bookmark-btn"
+            :class="{ 'is-saved': isSaved(entry.title) }"
+            :aria-label="pt ? `Salvar ${entry.title}` : `Bookmark ${entry.title}`"
+            @click.stop="toggleWatchlist(entry)"
+          >
+            <i :class="isSaved(entry.title) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'" />
+          </button>
+          <div class="catalog-card-footer">
+            <h3 class="catalog-card-title">
+              <RouterLink :to="entry.href" class="card-link">{{ entry.title }}</RouterLink>
+            </h3>
+            <div class="catalog-card-meta">
+              <span class="catalog-year">{{ entry.year ?? '—' }}</span>
+              <span class="catalog-count">{{ formatNumber(entry.nzbCount) }} {{ entry.nzbCount === 1 ? 'NZB' : 'NZBs' }}</span>
             </div>
           </div>
-        </template>
-      </Column>
-      <Column :header="pt ? 'Ano' : 'Year'" style="width: 6.5rem">
-        <template #body="{ data }">{{ data.year ?? '—' }}</template>
-      </Column>
-      <Column :header="pt ? 'Formato' : 'Format'" style="width: 7.5rem">
-        <template #body="{ data }">{{ data.formatLabel }}</template>
-      </Column>
-      <Column header="NZBs" style="width: 8rem">
-        <template #body="{ data }">
-          <span class="catalog-count">{{ formatNumber(data.nzbCount) }} {{ data.nzbCount === 1 ? 'NZB' : 'NZBs' }}</span>
-        </template>
-      </Column>
-      <Column header="" style="width: 7rem">
-        <template #body="{ data }">
-          <div class="flex gap-1 justify-content-end">
-            <Button
-              :icon="isSaved(data.title) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'"
-              size="small"
-              severity="secondary"
-              text
-              @click="toggleWatchlist(data)"
-            />
-            <RouterLink :to="data.href">
-              <Button icon="pi pi-arrow-right" size="small" />
-            </RouterLink>
+        </article>
+      </div>
+
+      <DataTable v-else :value="filteredEntries" striped-rows tableStyle="table-layout: fixed">
+        <Column :header="pt ? 'Anime' : 'Anime'">
+          <template #body="{ data }">
+            <div class="flex align-items-center gap-2">
+              <img :src="data.cover || defaultCover" :alt="data.title" class="list-thumb" loading="lazy" @error="onCoverError" />
+              <div>
+                <RouterLink :to="data.href" class="font-semibold">{{ data.title }}</RouterLink>
+                <div class="text-xs opacity-70">{{ data.tags.join(', ') }}</div>
+              </div>
+            </div>
+          </template>
+        </Column>
+        <Column :header="pt ? 'Ano' : 'Year'" style="width: 6.5rem">
+          <template #body="{ data }">{{ data.year ?? '—' }}</template>
+        </Column>
+        <Column :header="pt ? 'Formato' : 'Format'" style="width: 7.5rem">
+          <template #body="{ data }">{{ data.formatLabel }}</template>
+        </Column>
+        <Column header="NZBs" style="width: 8rem">
+          <template #body="{ data }">
+            <span class="catalog-count">{{ formatNumber(data.nzbCount) }} {{ data.nzbCount === 1 ? 'NZB' : 'NZBs' }}</span>
+          </template>
+        </Column>
+        <Column header="" style="width: 7rem">
+          <template #body="{ data }">
+            <div class="flex gap-1 justify-content-end">
+              <Button
+                :icon="isSaved(data.title) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'"
+                size="small"
+                severity="secondary"
+                text
+                @click="toggleWatchlist(data)"
+              />
+              <RouterLink :to="data.href">
+                <Button icon="pi pi-arrow-right" size="small" />
+              </RouterLink>
+            </div>
+          </template>
+        </Column>
+      </DataTable>
+    </div>
+
+    <!-- PANEL 2: TOP MYANIMELIST (ESPECIAIS & RANKINGS) -->
+    <div v-else role="tabpanel" aria-labelledby="tab-catalog-mal">
+      <div class="mal-toolbar mb-3">
+        <div class="mal-kind-tablist" role="tablist" :aria-label="pt ? 'Categorias do ranking MyAnimeList' : 'MyAnimeList ranking categories'">
+          <button
+            v-for="tab in malKindTabs"
+            :key="tab.value"
+            type="button"
+            role="tab"
+            class="mal-kind-tab"
+            :aria-selected="malKind === tab.value"
+            @click="selectMalKind(tab.value)"
+          >
+            <span>{{ tab.label }}</span>
+          </button>
+        </div>
+
+        <div class="mal-toolbar-actions">
+          <div class="mal-coverage-pills" role="group" :aria-label="pt ? 'Filtro de cobertura NZB' : 'NZB coverage filter'">
+            <button
+              v-for="opt in coverageFilterOptions"
+              :key="opt.value"
+              type="button"
+              class="coverage-pill-btn"
+              :class="{ 'is-active': malCoverageFilter === opt.value }"
+              @click="malCoverageFilter = opt.value"
+            >
+              {{ opt.label }}
+            </button>
           </div>
-        </template>
-      </Column>
-    </DataTable>
+
+          <span v-if="malData" class="mal-coverage-stat"> {{ malData.covered_items }}/{{ malData.total_items }} {{ pt ? 'com NZB' : 'with NZB' }} </span>
+
+          <a v-if="malData" :href="malData.source_url" target="_blank" rel="noopener noreferrer" class="mal-source-ext"> MyAnimeList ↗ </a>
+
+          <Button
+            v-if="canSyncCollage"
+            type="button"
+            size="small"
+            icon="pi pi-sync"
+            :loading="syncingCollage"
+            :label="pt ? 'Sincronizar Coleção Oficial' : 'Sync Official Collage'"
+            @click="onSyncMalCollage"
+          />
+        </div>
+      </div>
+
+      <Message v-if="syncedCollage" severity="success" class="mb-3">
+        <div class="flex flex-wrap align-items-center gap-2">
+          <span>
+            {{
+              pt
+                ? `Coleção "${syncedCollage.collage_name}" sincronizada (${syncedCollage.total_entries} títulos, ${syncedCollage.covered_entries} com NZB).`
+                : `Collage "${syncedCollage.collage_name}" synced (${syncedCollage.total_entries} titles, ${syncedCollage.covered_entries} with NZB).`
+            }}
+          </span>
+          <RouterLink :to="`/collage/${syncedCollage.collage_id}`" class="font-bold">
+            {{ pt ? 'Abrir coleção →' : 'Open collage →' }}
+          </RouterLink>
+        </div>
+      </Message>
+
+      <div v-if="malLoading" class="mal-rank-grid">
+        <Skeleton v-for="idx in 6" :key="idx" height="11.5rem" borderRadius="14px" />
+      </div>
+
+      <p v-else-if="filteredMalItems.length === 0" class="empty-msg">
+        {{ pt ? 'Nenhum título encontrado para este filtro no ranking MyAnimeList.' : 'No titles match this MyAnimeList ranking filter.' }}
+      </p>
+
+      <div v-else class="mal-rank-grid">
+        <article v-for="(item, idx) in filteredMalItems" :key="item.mal_id" class="mal-rank-card">
+          <div class="mal-poster-col">
+            <img
+              :src="item.cover_url || defaultCover"
+              :alt="item.title"
+              class="mal-poster-img"
+              :fetchpriority="idx < 2 ? 'high' : undefined"
+              :loading="idx < 6 ? undefined : 'lazy'"
+              @error="onCoverError"
+            />
+            <span class="mal-rank-badge" :class="{ 'is-podium': item.rank <= 3 }">#{{ item.rank }}</span>
+          </div>
+
+          <div class="mal-card-body">
+            <div class="mal-meta-top">
+              <span v-if="item.score !== null" class="mal-score-pill">★ {{ item.score.toFixed(2) }} MAL</span>
+              <span class="mal-meta-text">
+                {{ formatMalMediaType(item.media_type) }}
+                <template v-if="item.year"> · {{ item.year }}</template>
+                <template v-if="item.episodes"> · {{ item.episodes }} {{ item.episodes === 1 ? 'ep' : 'eps' }}</template>
+                <template v-if="item.studios.length > 0"> · {{ item.studios[0] }}</template>
+              </span>
+            </div>
+
+            <h3 class="mal-card-title">
+              <RouterLink v-if="item.title_group_id" :to="`/title-group/${item.title_group_id}`" class="mal-title-link">
+                {{ item.title }}
+              </RouterLink>
+              <a v-else :href="item.mal_url" target="_blank" rel="noopener noreferrer" class="mal-title-link">
+                {{ item.title }}
+              </a>
+            </h3>
+
+            <div v-if="secondaryMalTitle(item)" class="mal-alias-line">
+              {{ secondaryMalTitle(item) }}
+            </div>
+
+            <p v-if="item.synopsis" class="mal-synopsis">{{ item.synopsis }}</p>
+
+            <div class="mal-card-bottom">
+              <div class="flex flex-wrap align-items-center gap-2">
+                <span v-if="item.available_nzbs > 0" class="mal-status-available">
+                  <i class="pi pi-check-circle" aria-hidden="true" />
+                  <span>
+                    {{ formatNumber(item.available_nzbs) }}
+                    {{ item.available_nzbs === 1 ? (pt ? 'NZB no catálogo' : 'NZB in catalog') : pt ? 'NZBs no catálogo' : 'NZBs in catalog' }}
+                  </span>
+                </span>
+                <span v-else class="mal-status-missing">
+                  <i class="pi pi-clock" aria-hidden="true" />
+                  <span>{{ pt ? 'Faltando no acervo' : 'Missing in library' }}</span>
+                </span>
+                <span v-if="item.has_dual_audio" class="mal-quality-chip">Dual Áudio</span>
+                <span v-if="item.has_ptbr_subs" class="mal-quality-chip">PT-BR</span>
+              </div>
+
+              <div class="mal-actions-row">
+                <RouterLink
+                  v-if="item.available_nzbs > 0"
+                  :to="item.title_group_id ? `/title-group/${item.title_group_id}` : `/nzb?mal_id=${item.mal_id}`"
+                  class="mal-btn-mint"
+                >
+                  {{ pt ? 'Ver NZBs' : 'View NZBs' }}
+                </RouterLink>
+
+                <button v-else type="button" class="mal-btn-outline" :disabled="busyMalId === item.mal_id" @click="onRequestMalAnime(item)">
+                  {{ pt ? '+ Pedir NZB' : '+ Request NZB' }}
+                </button>
+
+                <button
+                  v-if="!item.title_group_id && canImportMal"
+                  type="button"
+                  class="mal-btn-ghost"
+                  :disabled="busyMalId === item.mal_id"
+                  @click="onImportMalCard(item)"
+                >
+                  {{ busyMalId === item.mal_id ? '...' : pt ? 'Importar ficha' : 'Import entry' }}
+                </button>
+
+                <RouterLink v-if="canImportMal" :to="`/nzb/upload?mal=${item.mal_id}`" class="mal-btn-ghost">
+                  {{ pt ? '+ Enviar NZB' : '+ Upload NZB' }}
+                </RouterLink>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Button, Column, DataTable, Message, Select, Skeleton } from 'primevue'
 import defaultCover from '@/assets/default_cover'
 import { formatNumber } from '@/services/helpers'
-import { OrderByDirection, TorrentSearchOrderByColumn, searchTorrents, type TitleGroupHierarchyLite } from '@/services/api-schema'
+import { useUserStore } from '@/stores/user'
+import { useTitleGroupStore } from '@/stores/titleGroup'
+import { ContentType, OrderByDirection, TorrentSearchOrderByColumn, searchTorrents, type TitleGroupHierarchyLite } from '@/services/api-schema'
 import {
   deleteAnimeWatchlist,
+  getMalTopAnime,
+  importMalAnime,
   listAnimeWatchlist,
   searchNzbReleases,
+  syncMalCollage,
   upsertAnimeWatchlist,
+  type MalRankingKind,
+  type MalTopItem,
+  type MalTopResponse,
   type NzbAnimeWatchlistRow,
   type NzbReleaseSummary,
+  type SyncMalCollageResponse,
 } from '@/services/api/nzbService'
 
 interface CatalogCardEntry {
@@ -137,6 +343,7 @@ interface CatalogCardEntry {
   year: number | null
   nzbCount: number
   href: string
+  aliases?: string[]
   tags: string[]
   formatLabel: string
   resolutions: string[]
@@ -149,8 +356,12 @@ interface CatalogCardEntry {
 
 const { t, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+const titleGroupStore = useTitleGroupStore()
 const pt = computed(() => locale.value === 'pt-BR')
 
+const activeSection = ref<'catalog' | 'mal'>(route.query.tab === 'mal' || typeof route.query.mal === 'string' ? 'mal' : 'catalog')
 const loading = ref(true)
 const errorMsg = ref('')
 const viewMode = ref<'cards' | 'table'>('cards')
@@ -166,6 +377,32 @@ const selectedAudio = ref('all')
 const selectedSubs = ref('all')
 const selectedRes = ref('all')
 
+const malKind = ref<MalRankingKind>('special')
+const malCoverageFilter = ref<'all' | 'available' | 'missing'>('all')
+const malLoading = ref(false)
+const malData = ref<MalTopResponse | null>(null)
+const busyMalId = ref<number | null>(null)
+const syncingCollage = ref(false)
+const syncedCollage = ref<SyncMalCollageResponse | null>(null)
+
+const canImportMal = computed(() => userStore.permissions.includes('upload_nzb') || userStore.permissions.includes('edit_title_group'))
+const canSyncCollage = computed(() => userStore.permissions.includes('moderate_nzb') || userStore.permissions.includes('edit_collage'))
+
+const malKindTabs = computed<Array<{ label: string; value: MalRankingKind }>>(() => [
+  { label: pt.value ? '★ Top Especiais' : '★ Top Specials', value: 'special' },
+  { label: pt.value ? 'Top Geral' : 'Top All Anime', value: 'all' },
+  { label: pt.value ? 'Séries TV' : 'TV Series', value: 'tv' },
+  { label: pt.value ? 'Filmes' : 'Movies', value: 'movie' },
+  { label: 'OVAs', value: 'ova' },
+  { label: pt.value ? 'Mais Populares' : 'Most Popular', value: 'bypopularity' },
+])
+
+const coverageFilterOptions = computed<Array<{ label: string; value: 'all' | 'available' | 'missing' }>>(() => [
+  { label: pt.value ? 'Todos' : 'All', value: 'all' },
+  { label: pt.value ? 'Disponíveis' : 'Available', value: 'available' },
+  { label: pt.value ? 'Faltando' : 'Missing', value: 'missing' },
+])
+
 function onCoverError(e: Event) {
   if (e.target instanceof HTMLImageElement && e.target.src !== defaultCover) {
     e.target.src = defaultCover
@@ -174,6 +411,18 @@ function onCoverError(e: Event) {
 
 function cleanDisplayTitle(raw: string): string {
   return raw.replace(/\s+[—–-]\s*(1ª|2ª|3ª|\d+ª|Season\s*\d+|Temporada\s*\d+).*/i, '').trim()
+}
+
+function detectFormatLabel(tg: TitleGroupHierarchyLite, releases: NzbReleaseSummary[]): string {
+  if (tg.content_type === 'movie') return 'Filme'
+  const lowerTags = tg.tags.map((tag) => tag.toLowerCase())
+  if (lowerTags.includes('especial') || lowerTags.includes('special') || releases.some((r) => r.special_kind?.toLowerCase() === 'special')) {
+    return 'Especial'
+  }
+  if (lowerTags.includes('ova') || (releases.length > 0 && releases.every((r) => r.special_kind?.toUpperCase() === 'OVA'))) {
+    return 'OVA'
+  }
+  return 'TV'
 }
 
 const catalogEntries = computed<CatalogCardEntry[]>(() => {
@@ -192,7 +441,7 @@ const catalogEntries = computed<CatalogCardEntry[]>(() => {
   const entries: CatalogCardEntry[] = []
   const animeTgs = titleGroups.value.filter(
     (tg) =>
-      tg.tags.some((tag) => ['anime', 'shounen', 'seinen', 'fantasia', 'acao', 'aventura'].includes(tag.toLowerCase())) ||
+      tg.tags.some((tag) => ['anime', 'shounen', 'seinen', 'fantasia', 'acao', 'aventura', 'myanimelist'].includes(tag.toLowerCase())) ||
       byTg.has(tg.id) ||
       tg.content_type === 'tv_show' ||
       tg.content_type === 'movie',
@@ -202,16 +451,12 @@ const catalogEntries = computed<CatalogCardEntry[]>(() => {
     const releases = byTg.get(tg.id) ?? []
     const yearStr = tg.original_release_date?.slice(0, 4)
     const year = yearStr && /^\d{4}$/.test(yearStr) ? Number.parseInt(yearStr, 10) : (releases[0]?.year ?? null)
-    const formatLabel = tg.content_type === 'movie' ? 'Filme' : releases.some((r) => r.special_kind === 'OVA') ? 'OVA' : 'TV'
+    const formatLabel = detectFormatLabel(tg, releases)
     const resolutions = Array.from(new Set(releases.map((r) => r.resolution).filter((x): x is string => Boolean(x))))
     const hasDualAudio = releases.some((r) => r.dual_audio)
     const hasPtBrAudio = releases.some((r) => r.dual_audio || r.languages.some((l) => l.toLowerCase().includes('pt')))
-    const hasPtBrSubs =
-      releases.length === 0 ||
-      releases.some((r) => r.languages.some((l) => l.toLowerCase().includes('pt')) || r.subtitle_languages.some((l) => l.toLowerCase().includes('pt')))
-    const hasEngSubs = releases.some(
-      (r) => r.languages.some((l) => l.toLowerCase().includes('en')) || r.subtitle_languages.some((l) => l.toLowerCase().includes('en')),
-    )
+    const hasPtBrSubs = releases.some((r) => r.subtitle_languages.some((l) => l.toLowerCase().includes('pt')))
+    const hasEngSubs = releases.some((r) => r.subtitle_languages.some((l) => l.toLowerCase().includes('en')))
     entries.push({
       key: `tg-${tg.id}`,
       titleGroupId: tg.id,
@@ -220,6 +465,7 @@ const catalogEntries = computed<CatalogCardEntry[]>(() => {
       year,
       nzbCount: releases.length,
       href: `/title-group/${tg.id}`,
+      aliases: releases[0]?.title_aliases,
       tags: tg.tags,
       formatLabel,
       resolutions,
@@ -260,7 +506,7 @@ const catalogEntries = computed<CatalogCardEntry[]>(() => {
       nzbCount: list.length,
       href: `/nzb/${first.id}`,
       tags: ['anime'],
-      formatLabel: first.special_kind?.toUpperCase() || 'TV',
+      formatLabel: first.special_kind?.toLowerCase() === 'special' ? 'Especial' : first.special_kind?.toUpperCase() || 'TV',
       resolutions: Array.from(new Set(list.map((r) => r.resolution).filter((x): x is string => Boolean(x)))),
       hasDualAudio: list.some((r) => r.dual_audio),
       hasPtBrAudio: list.some((r) => r.dual_audio || r.languages.some((l) => l.toLowerCase().includes('pt'))),
@@ -307,6 +553,7 @@ const formatOptions = computed(() => {
     { label: pt.value ? `${prefix}: Todos` : `${prefix}: All`, value: 'all' },
     { label: `${prefix}: TV`, value: 'TV' },
     { label: `${prefix}: Filme`, value: 'Filme' },
+    { label: pt.value ? `${prefix}: Especial` : `${prefix}: Special`, value: 'Especial' },
     { label: `${prefix}: OVA`, value: 'OVA' },
   ]
 })
@@ -342,9 +589,26 @@ const resOptions = computed(() => {
 
 const searchTerm = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim().toLowerCase() : ''))
 
+function normalized(value: string) {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+}
+function matchesTitle(label: string, term: string) {
+  const name = normalized(label)
+  const q = normalized(term)
+  if (name.includes(q)) return true
+  if (q.length < 5 || Math.abs(name.length - q.length) > 1) return false
+  const [short, long] = name.length < q.length ? [name, q] : [q, name]
+  let i = 0
+  while (i < short.length && short[i] === long[i]) i++
+  return short.slice(i + Number(short.length === long.length)) === long.slice(i + 1)
+}
 const filteredEntries = computed(() =>
   catalogEntries.value.filter((e) => {
-    if (searchTerm.value && !e.title.toLowerCase().includes(searchTerm.value) && !e.tags.some((t) => t.toLowerCase().includes(searchTerm.value))) {
+    if (
+      searchTerm.value &&
+      ![e.title, ...(e.aliases ?? [])].some((name) => matchesTitle(name, searchTerm.value)) &&
+      !e.tags.some((t) => t.toLowerCase().includes(searchTerm.value))
+    ) {
       return false
     }
     if (selectedGenre.value !== 'all' && !e.tags.some((t) => t.toLowerCase() === selectedGenre.value)) {
@@ -364,6 +628,131 @@ const filteredEntries = computed(() =>
     return true
   }),
 )
+
+const filteredMalItems = computed<MalTopItem[]>(() => {
+  const items = malData.value?.items ?? []
+  return items.filter((item) => {
+    if (malCoverageFilter.value === 'available' && item.available_nzbs <= 0) return false
+    if (malCoverageFilter.value === 'missing' && item.available_nzbs > 0) return false
+    if (searchTerm.value) {
+      const candidates = [item.title, item.title_english ?? '', item.title_japanese ?? '', ...item.synonyms]
+      if (!candidates.some((name) => name && matchesTitle(name, searchTerm.value))) return false
+    }
+    return true
+  })
+})
+
+function formatMalMediaType(raw: string): string {
+  if (!pt.value) return raw
+  const lower = raw.toLowerCase()
+  if (lower === 'special') return 'Especial'
+  if (lower === 'movie') return 'Filme'
+  if (lower === 'tv') return 'Série TV'
+  return raw
+}
+
+function secondaryMalTitle(item: MalTopItem): string {
+  if (item.title_english && item.title_english !== item.title) return item.title_english
+  if (item.title_japanese && item.title_japanese !== item.title) return item.title_japanese
+  return item.synonyms[0] ?? ''
+}
+
+function switchSection(section: 'catalog' | 'mal') {
+  activeSection.value = section
+  if (section === 'mal' && !malData.value && !malLoading.value) {
+    loadMalRanking()
+  }
+}
+
+function selectMalKind(kind: MalRankingKind) {
+  if (malKind.value === kind && malData.value) return
+  malKind.value = kind
+  syncedCollage.value = null
+  loadMalRanking()
+}
+
+function loadMalRanking(forceRefresh = false) {
+  malLoading.value = true
+  errorMsg.value = ''
+  getMalTopAnime(malKind.value, 18, forceRefresh)
+    .then((res) => {
+      malData.value = res
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
+    .finally(() => {
+      malLoading.value = false
+    })
+}
+
+function onImportMalCard(item: MalTopItem) {
+  busyMalId.value = item.mal_id
+  errorMsg.value = ''
+  importMalAnime(String(item.mal_id))
+    .then((imported) => {
+      item.title_group_id = imported.title_group_id
+      loadAll()
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
+    .finally(() => {
+      busyMalId.value = null
+    })
+}
+
+function navigateToRequestForMal(tgId: number, item: MalTopItem) {
+  titleGroupStore.$reset()
+  titleGroupStore.id = tgId
+  titleGroupStore.name = item.title
+  titleGroupStore.content_type = item.media_type.toLowerCase() === 'movie' ? ContentType.Movie : ContentType.TvShow
+  if (item.year) {
+    titleGroupStore.original_release_date = `${item.year}-01-01`
+    titleGroupStore.original_release_date_only_year_known = true
+  }
+  router.push('/requests/new')
+}
+
+function onRequestMalAnime(item: MalTopItem) {
+  if (item.title_group_id) {
+    navigateToRequestForMal(item.title_group_id, item)
+    return
+  }
+  if (!canImportMal.value) {
+    router.push('/requests/new')
+    return
+  }
+  busyMalId.value = item.mal_id
+  importMalAnime(String(item.mal_id))
+    .then((imported) => {
+      item.title_group_id = imported.title_group_id
+      navigateToRequestForMal(imported.title_group_id, item)
+    })
+    .catch(() => {
+      router.push('/requests/new')
+    })
+    .finally(() => {
+      busyMalId.value = null
+    })
+}
+
+function onSyncMalCollage() {
+  syncingCollage.value = true
+  errorMsg.value = ''
+  syncMalCollage(malKind.value, 12)
+    .then((res) => {
+      syncedCollage.value = res
+      loadMalRanking()
+      loadAll()
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
+    .finally(() => {
+      syncingCollage.value = false
+    })
+}
 
 function findWatchlistRow(title: string): NzbAnimeWatchlistRow | undefined {
   const norm = title.toLowerCase()
@@ -403,7 +792,6 @@ function loadAll() {
   loading.value = true
   errorMsg.value = ''
   const emptyTgs: TitleGroupHierarchyLite[] = []
-  const emptyNzbs: NzbReleaseSummary[] = []
   Promise.all([
     searchTorrents({
       page: 1,
@@ -412,7 +800,7 @@ function loadAll() {
       order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt,
       order_by_direction: OrderByDirection.Asc,
     }).catch(() => ({ results: emptyTgs, total_items: 0, page: 1, page_size: 100 })),
-    searchNzbReleases({ category_id: 5070, limit: 100, offset: 0 }).catch(() => ({ total: 0, offset: 0, limit: 100, items: emptyNzbs })),
+    searchNzbReleases({ category_id: 5070, limit: 100, offset: 0 }),
   ])
     .then(([tgRes, nzbRes]) => {
       titleGroups.value = tgRes.results
@@ -427,15 +815,18 @@ function loadAll() {
 }
 
 watch(
-  () => route.query.q,
-  () => {
-    // reactive filtering via searchTerm computed
+  () => route.query.tab,
+  (tab) => {
+    if (tab === 'mal') switchSection('mal')
   },
 )
 
 onMounted(() => {
   loadAll()
   loadWatchlist()
+  if (activeSection.value === 'mal') {
+    loadMalRanking()
+  }
 })
 </script>
 
@@ -458,7 +849,46 @@ onMounted(() => {
   font-weight: 500;
 }
 
-.filter-bar {
+.section-tablist {
+  display: flex;
+  overflow-x: auto;
+  border-radius: 0.65rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
+  padding: 0.2rem;
+  gap: 0.25rem;
+}
+
+.section-tab-btn {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background-color: transparent;
+  color: var(--p-text-muted-color);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.section-tab-btn[aria-selected='true'] {
+  color: var(--color-primary);
+  background-color: var(--color-background-primary);
+}
+
+.section-tab-btn[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0.55rem 0.12rem;
+  border-block-end: 2px solid var(--color-primary);
+}
+
+.filter-bar,
+.mal-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -468,6 +898,297 @@ onMounted(() => {
   border-radius: 0.75rem;
   border: 1px solid var(--color-border);
   background-color: var(--color-background-secondary);
+}
+
+.mal-kind-tablist {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.25rem;
+  scrollbar-width: thin;
+}
+
+.mal-kind-tab {
+  position: relative;
+  flex: none;
+  padding: 0.42rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background-color: transparent;
+  color: var(--p-text-muted-color);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mal-kind-tab[aria-selected='true'] {
+  color: var(--color-primary);
+  border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+  background-color: color-mix(in srgb, var(--color-primary) 11%, var(--color-background-primary));
+}
+
+.mal-kind-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0.5rem 0.1rem;
+  border-block-end: 2px solid var(--color-primary);
+}
+
+.mal-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mal-coverage-pills {
+  display: inline-flex;
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-primary);
+  padding: 0.15rem;
+  gap: 0.25rem;
+}
+
+.coverage-pill-btn {
+  padding: 0.28rem 0.65rem;
+  border: 0;
+  border-radius: 0.38rem;
+  background-color: transparent;
+  color: var(--p-text-muted-color);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.coverage-pill-btn.is-active {
+  background-color: var(--color-primary);
+  color: var(--p-primary-contrast-color);
+}
+
+.mal-coverage-stat {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.mal-source-ext {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-secondary);
+  text-decoration: none;
+}
+
+.mal-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (width < 992px) {
+  .mal-rank-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mal-rank-card {
+  display: grid;
+  grid-template-columns: 7.4rem minmax(0, 1fr);
+  border-radius: 0.9rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
+  transition: border-color 0.16s ease;
+}
+
+.mal-rank-card:hover {
+  border-color: var(--color-primary);
+}
+
+@media (width < 576px) {
+  .mal-rank-card {
+    grid-template-columns: 5.8rem minmax(0, 1fr);
+  }
+}
+
+.mal-poster-col {
+  position: relative;
+  background-color: var(--color-background-primary);
+}
+
+.mal-poster-img {
+  width: 100%;
+  height: 100%;
+  min-height: 10.8rem;
+  object-fit: cover;
+  display: block;
+}
+
+.mal-rank-badge {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  padding: 0.18rem 0.48rem;
+  border-radius: 0.42rem;
+  background-color: color-mix(in srgb, var(--p-surface-950) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--p-surface-0) 20%, transparent);
+  color: var(--p-surface-0);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.mal-rank-badge.is-podium {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--p-primary-contrast-color);
+}
+
+.mal-card-body {
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.mal-meta-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.mal-score-pill {
+  padding: 0.14rem 0.5rem;
+  border-radius: 0.38rem;
+  background-color: color-mix(in srgb, var(--p-amber-400) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--p-amber-400) 45%, transparent);
+  color: var(--p-amber-400);
+  font-weight: 800;
+}
+
+.mal-meta-text {
+  color: var(--p-text-muted-color);
+  font-weight: 600;
+}
+
+.mal-card-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.mal-title-link {
+  color: var(--p-text-color);
+  text-decoration: none;
+}
+
+.mal-title-link:hover {
+  color: var(--color-primary);
+}
+
+.mal-alias-line {
+  font-size: 0.78rem;
+  color: var(--p-text-muted-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mal-synopsis {
+  margin: 0.25rem 0 0;
+  font-size: 0.81rem;
+  line-height: 1.38;
+  color: var(--p-text-muted-color);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mal-card-bottom {
+  margin-top: auto;
+  padding-top: 0.45rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mal-status-available,
+.mal-status-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.42rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.mal-status-available {
+  background-color: color-mix(in srgb, var(--color-primary) 15%, transparent);
+  color: var(--color-primary);
+}
+
+.mal-status-missing {
+  background-color: color-mix(in srgb, var(--p-amber-400) 14%, transparent);
+  color: var(--p-amber-400);
+}
+
+.mal-quality-chip {
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-primary);
+  color: var(--p-text-color);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.mal-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mal-btn-mint,
+.mal-btn-outline,
+.mal-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.68rem;
+  border-radius: 0.44rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mal-btn-mint {
+  border: 1px solid var(--color-primary);
+  background-color: var(--color-primary);
+  color: var(--p-primary-contrast-color);
+}
+
+.mal-btn-outline {
+  border: 1px solid color-mix(in srgb, var(--color-secondary) 55%, var(--color-border));
+  background-color: color-mix(in srgb, var(--color-secondary) 12%, transparent);
+  color: var(--color-secondary);
+}
+
+.mal-btn-ghost {
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-primary);
+  color: var(--p-text-muted-color);
+}
+
+.mal-btn-ghost:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
 }
 
 .filter-selects {

@@ -76,6 +76,12 @@ api:
   # Optional: Comic Vine API. Signup on comicvine.gamespot.com/api/
   # comic_vine_api_key: your_comic_vine_api_key
 
+  # Optional: MyAnimeList API v2 Client ID, for direct official MAL rankings and metadata.
+  # mal_client_id: your_mal_client_id
+
+  # Optional: Jikan v4 base URL (self-hosted or mirror) for MyAnimeList rankings and metadata.
+  # jikan_base_url: http://jikan:8080/v4
+
   # Optional: proxy for the requests made to external services (TMDB, MusicBrainz, etc.).
   # Internal requests (tracker, irc, image host, etc.) are not affected.
   # http_proxy: socks5://127.0.0.1:9050

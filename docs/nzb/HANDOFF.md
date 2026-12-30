@@ -145,3 +145,19 @@ Align dark surfaces, link colors, muted text, status indicators, and form border
 
 ### Discovery, release quality and observability
 Migration 20261230181500 adds staff availability observations and a recent index. REST and Newznab share ranked title/alias matching and codec equivalents. GET /api/nzb adds is_batch, release_group and needs_review. GET /api/nzb/integration-events requires ManageNzbIntegrations and omits raw errors. Run cargo test -p arcadia-api --test it test_nzb. The frontend health check uses the internal HTTP listener.
+
+## 2026-12-30 — MyAnimeList Top Specials Integration, Discovery UI & Preview Sync
+
+1. **MyAnimeList Native Integration (`backend/api/src/services/mal_service.rs`, `handlers/nzb/mal.rs`, `handlers/external_db/get_myanimelist_data.rs`):**
+   - Triple-resilient MyAnimeList metadata & ranking provider with 6-hour in-memory TTL cache (`MalRankingCache`): official MyAnimeList API v2 (`api.mal_client_id`), configurable Jikan v4 (`api.jikan_base_url`), and keyless official AniList `idMal` GraphQL bridge.
+   - `GET /api/nzb/anime/mal/top?kind=special|all|tv|movie|ova|bypopularity`: enriches ranked entries with live Arcadia NZB coverage (`match_mal_entries_in_catalog` matching `nzb_releases.mal_id` and `title_groups.external_links` via compile-time `sqlx::query_as!`).
+   - `POST /api/nzb/anime/mal/import`: idempotent 1-click import of any `https://myanimelist.net/anime/<id>` URL or numeric ID into `title_groups` with aliases, `especial` tag, studio, year, and cover/banner.
+   - `POST /api/nzb/anime/mal/sync-collage`: idempotent sync of official `Staff Picks` collage (`"Top Especiais — MyAnimeList"`) with `#rank · ★ score MAL` notes and coverage counts.
+   - Built-in `myanimelist` external source (`GET /api/external-sources/myanimelist`) + OpenAPI v7.17.0 `api-schema/api.ts` regenerated.
+2. **Frontend Vitrine, 1-Click Upload & UI Polish (`AnimeCatalogView.vue`, `NzbUploadView.vue`, `MobileNavMenu.vue`, `CollageSearchView.vue`, `CollagesTable.vue`, `ApplyForm.vue`):**
+   - `/anime`: accessible `Acervo Arcadia | Top MyAnimeList` tablist (`★ Top Especiais` default), coverage filter (`Todos / Disponíveis / Faltando`), `Formato: Especial` filter, `Ver NZBs` / `+ Pedir NZB` / `Importar ficha` actions, and `Sincronizar Coleção Oficial`.
+   - `/nzb/upload`: 1-click MyAnimeList URL/ID import bar auto-filling anime `TitleGroup`, `mal_id`, `anilist_id`, format, aliases, and MAL score badge on `Prévia`.
+   - Preserved and finalized all 11 collaborator discovery/quality UI files (`NzbQuality.vue`, `NzbDetailView.vue`, `NzbSearchView.vue`, `NzbIntegrationsView.vue`, `StaffDashboardView.vue`, moved `StaffDashboardView.test.ts` into `src/views/__tests__/`), fixed dark mobile hamburger contrast, eager top collage covers + PT-BR category labels, and PT-BR `/apply` placeholder.
+3. **Verification:**
+   - Rust: `cargo fmt --all -- --check` **PASS**, `cargo sqlx prepare --workspace --check` **PASS**, `SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings` **PASS**, `test_nzb` (including `test_myanimelist_top_import_and_collage_sync`), `test_external_sources` (5/5), `test_config` (3/3), `test_nzb_title_is_not_empty`, `test_nzb_verified_media_requires_moderation` **ALL PASS**.
+   - Frontend: `oxlint`, `eslint`, `stylelint`, `knip`, `prettier --check`, `vue-tsc --build`, `vitest` (**18/18 files, 392/392 tests PASS**), `vite build` **ALL PASS**.

@@ -3,12 +3,14 @@
     <template #empty>
       <SkeletonList v-if="skeletonCount" :count="skeletonCount" height="1.5rem" class="gap-2" />
     </template>
-    <Column class="desktop-only" :header="t('collage.category')" field="category" :sortable style="width: 9em" />
+    <Column class="desktop-only" :header="t('collage.category')" field="category" :sortable style="width: 9em">
+      <template #body="slotProps">{{ formatCategory(slotProps.data.category) }}</template>
+    </Column>
     <Column :header="t('general.name')" field="name" :sortable>
       <template #body="slotProps">
         <RouterLink :to="`/collage/${slotProps.data.id}`">{{ slotProps.data.name }}</RouterLink>
         <div class="md:hidden muted">
-          {{ slotProps.data.category }} · <i class="pi pi-images" v-tooltip.top="t('collage.entry', 2)" /> {{ slotProps.data.entries_amount }}
+          {{ formatCategory(slotProps.data.category) }} · <i class="pi pi-images" v-tooltip.top="t('collage.entry', 2)" /> {{ slotProps.data.entries_amount }}
           <template v-if="showTags && slotProps.data.tags.length > 0"> · {{ slotProps.data.tags.join(', ') }}</template>
           ·
           <span class="white-space-nowrap"
@@ -71,6 +73,15 @@ const emit = defineEmits<{
   sort: [event: DataTableSortEvent]
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+
+function formatCategory(cat: string): string {
+  if (locale.value !== 'pt-BR') return cat
+  if (cat === 'Staff Picks') return 'Escolha da Curadoria'
+  if (cat === 'Theme') return 'Temática'
+  if (cat === 'Personal') return 'Pessoal'
+  if (cat === 'External') return 'Externa'
+  return cat
+}
 </script>
 <style scoped></style>

@@ -1,3 +1,5 @@
+pub mod mal;
+
 use actix_multipart::form::{MultipartForm, bytes::Bytes, text::Text};
 use actix_web::{
     HttpRequest, HttpResponse,
@@ -123,6 +125,9 @@ pub fn config(cfg: &mut ServiceConfig) {
             .route(post().to(upsert_watchlist)),
     );
     cfg.service(resource("/anime/watchlist/{id}").route(delete().to(delete_watchlist)));
+    cfg.service(resource("/anime/mal/top").route(get().to(mal::get_mal_top)));
+    cfg.service(resource("/anime/mal/import").route(post().to(mal::import_mal_anime)));
+    cfg.service(resource("/anime/mal/sync-collage").route(post().to(mal::sync_mal_collage)));
     cfg.service(
         resource("/integrations")
             .route(get().to(list_integrations))

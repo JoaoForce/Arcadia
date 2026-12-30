@@ -305,6 +305,28 @@
           </template>
         </Column>
       </DataTable>
+      <h3 class="mt-3">{{ t('nzb.event_log') }}</h3>
+      <p class="muted">{{ t('nzb.event_hint') }}</p>
+      <DataTable tableStyle="table-layout: fixed" :value="events" dataKey="id" :rows="8" :paginator="events.length > 8" scrollable>
+        <template #empty>{{ t('nzb.empty') }}</template>
+        <Column :header="t('nzb.event_date')"
+          ><template #body="{ data }">{{ new Date(data.created_at).toLocaleString() }}</template></Column
+        >
+        <Column field="display_name" :header="pt ? 'Cliente' : 'Client'" />
+        <Column :header="t('nzb.event_type')"
+          ><template #body="{ data }">{{
+            data.event_type === 'health_check' ? t('nzb.health_event') : data.event_type === 'push' ? t('nzb.push_event') : data.event_type
+          }}</template></Column
+        >
+        <Column :header="t('nzb.status')"
+          ><template #body="{ data }"
+            ><Tag :value="t(data.succeeded ? 'nzb.ok_event' : 'nzb.bad_event')" :severity="data.succeeded ? 'success' : 'danger'" /></template
+        ></Column>
+        <Column field="http_status" header="HTTP" style="width: 5rem" />
+        <Column :header="t('nzb.elapsed')"
+          ><template #body="{ data }">{{ data.duration_ms == null ? '—' : data.duration_ms + ' ms' }}</template></Column
+        >
+      </DataTable>
     </section>
 
     <Dialog
@@ -321,6 +343,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConfirmAction } from '@/composables/useConfirmAction'
+const confirmAction = useConfirmAction()
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -335,6 +359,8 @@ import {
   createApiKeyWithLimits,
   deleteNzbIntegration,
   listNzbIntegrations,
+  recentIntegrationEvents,
+  type IntegrationEvent,
   listNzbPushTargets,
   upsertNzbIntegration,
   type ApiKeyWithLimits,
@@ -474,12 +500,14 @@ function generateQuickNewznabKey() {
     })
 }
 
+const events = ref<IntegrationEvent[]>([])
 function loadAdminIntegrations() {
   if (!canManageIntegrations.value) return
   loading.value = true
   errorMsg.value = ''
-  listNzbIntegrations()
-    .then((rows) => {
+  Promise.all([listNzbIntegrations(), recentIntegrationEvents()])
+    .then(([rows, history]) => {
+      events.value = history
       integrations.value = rows
     })
     .catch((err) => {
@@ -536,6 +564,9 @@ function runHealth(id: number) {
 }
 
 function remove(id: number) {
+  confirmAction(t('nzb.delete') + ' · ' + (integrations.value.find((i) => i.id === id)?.display_name ?? id), () => removeConfirmed(id))
+}
+function removeConfirmed(id: number) {
   errorMsg.value = ''
   deleteNzbIntegration(id)
     .then(() => {

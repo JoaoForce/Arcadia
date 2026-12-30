@@ -4,10 +4,10 @@ use crate::{
         nzb::{
             NewNzbRelease, NzbAnimeWatchlistRow, NzbDownloadHistoryRow, NzbDownloadPayload,
             NzbImportJobRow, NzbImportJobStatus, NzbIntegrationEvent, NzbIntegrationRow,
-            NzbModerationEventRow, NzbPushTargetRow, NzbReleaseAttributeRow, NzbReleaseDetail,
-            NzbReleaseFileRow, NzbReleaseStatus, NzbReleaseSummary, NzbSearchResponse,
-            NzbStatsResponse, NzbVerifiedMedia, SearchNzbQuery, UpdateNzbReleaseRequest,
-            UpsertAnimeWatchlistRequest, UpsertNzbIntegrationRequest,
+            NzbMalCatalogMatchRow, NzbModerationEventRow, NzbPushTargetRow, NzbReleaseAttributeRow,
+            NzbReleaseDetail, NzbReleaseFileRow, NzbReleaseStatus, NzbReleaseSummary,
+            NzbSearchResponse, NzbStatsResponse, NzbVerifiedMedia, SearchNzbQuery,
+            UpdateNzbReleaseRequest, UpsertAnimeWatchlistRequest, UpsertNzbIntegrationRequest,
         },
         user::APIKeyScope,
     },
@@ -1822,6 +1822,110 @@ impl ConnectionPool {
         if affected == 0 {
             return Err(Error::NzbNotFound);
         }
+        Ok(())
+    }
+
+    /// Matches MyAnimeList IDs and canonical URLs against local `title_groups` and approved `nzb_releases`.
+    pub async fn match_mal_entries_in_catalog(
+        &self,
+        mal_ids: &[String],
+        mal_urls: &[String],
+    ) -> Result<Vec<NzbMalCatalogMatchRow>> {
+        if mal_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query_as!(
+            NzbMalCatalogMatchRow,
+            r#"
+            WITH targets AS (
+                SELECT
+                    u.mal_id,
+                    u.mal_url,
+                    (
+                        SELECT tg.id
+                        FROM title_groups tg
+                        WHERE u.mal_url = ANY(tg.external_links)
+                           OR EXISTS (
+                               SELECT 1
+                               FROM nzb_releases r0
+                               WHERE r0.title_group_id = tg.id
+                                 AND r0.deleted_at IS NULL
+                                 AND r0.mal_id = u.mal_id
+                           )
+                        ORDER BY tg.id ASC
+                        LIMIT 1
+                    ) AS matched_tg_id
+                FROM UNNEST($1::TEXT[], $2::TEXT[]) AS u(mal_id, mal_url)
+            )
+            SELECT
+                t.mal_id AS "mal_id!",
+                t.matched_tg_id AS "title_group_id?",
+                COUNT(r.id)::BIGINT AS "nzb_count!",
+                COALESCE(BOOL_OR(r.dual_audio), FALSE) AS "has_dual_audio!",
+                COALESCE(
+                    BOOL_OR('pt-BR' = ANY(r.subtitle_languages) OR 'pt-BR' = ANY(r.languages)),
+                    FALSE
+                ) AS "has_ptbr_subs!",
+                MAX(r.source) AS "top_source?",
+                MAX(r.resolution) AS "top_resolution?"
+            FROM targets t
+            LEFT JOIN nzb_releases r
+              ON r.deleted_at IS NULL
+             AND r.status = 'approved'
+             AND (
+                 r.mal_id = t.mal_id
+                 OR (t.matched_tg_id IS NOT NULL AND r.title_group_id = t.matched_tg_id)
+             )
+            GROUP BY t.mal_id, t.matched_tg_id
+            "#,
+            mal_ids,
+            mal_urls
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn find_collage_id_by_exact_name(&self, name: &str) -> Result<Option<i64>> {
+        let id = sqlx::query_scalar!(
+            r#"
+            SELECT id
+            FROM collage
+            WHERE LOWER(name) = LOWER($1)
+            ORDER BY id ASC
+            LIMIT 1
+            "#,
+            name
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    pub async fn upsert_mal_collage_entries(
+        &self,
+        collage_id: i64,
+        user_id: i32,
+        entries: &[(i32, String)],
+    ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        for (tg_id, note) in entries {
+            sqlx::query!(
+                r#"
+                INSERT INTO collage_entry (created_by_id, collage_id, title_group_id, note)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (collage_id, title_group_id) WHERE title_group_id IS NOT NULL
+                DO UPDATE SET note = EXCLUDED.note
+                "#,
+                user_id,
+                collage_id,
+                tg_id,
+                note
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 }

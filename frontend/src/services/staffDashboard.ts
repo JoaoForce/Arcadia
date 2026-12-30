@@ -133,6 +133,7 @@ const requestSubjects = new Map([
   ['Your request has been filled', 'conversation.request_filled'],
   ['A request you filled has been reopened', 'conversation.request_reopened'],
   ['A torrent request you filled has been unfilled', 'conversation.request_reopened'],
+  ['A request you voted on has been deleted', 'conversation.request_deleted'],
   ['A torrent request you voted on has been deleted', 'conversation.request_deleted'],
 ])
 export function staffConversationSubject(senderId: number, subject: string, translate: (key: string) => string): string {

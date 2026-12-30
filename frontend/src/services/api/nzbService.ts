@@ -2,7 +2,11 @@ import api from './api'
 
 export type NzbReleaseStatus = 'pending' | 'approved' | 'rejected' | 'flagged_duplicate'
 
+export type Availability = 'available' | 'partial' | 'unavailable' | 'unknown'
 export interface NzbReleaseSummary {
+  availability?: Availability | null
+  availability_checked_at?: string | null
+  title_aliases?: string[]
   id: number
   guid: string
   title_group_id: number | null
@@ -99,6 +103,7 @@ export interface NzbReleaseDetail {
 }
 
 export interface UpdateNzbReleaseRequest {
+  availability?: Availability
   verified_media?: import('@/services/api-schema').NzbVerifiedMedia
   clean_title?: string | null
   newznab_category_id?: number | null
@@ -168,6 +173,10 @@ export interface CreatedApiKeyWithLimits {
 }
 
 export interface NzbSearchQuery {
+  is_batch?: boolean
+  release_group?: string
+  mal_id?: string
+  needs_review?: boolean
   q?: string
   category_id?: number
   group?: string
@@ -414,5 +423,105 @@ export async function createApiKeyWithLimits(body: {
 
 export async function rotateApiKey(id: number): Promise<CreatedApiKeyWithLimits> {
   const res = await api.post<Envelope<CreatedApiKeyWithLimits>>(`/api/users/api-keys/${id}/rotate`)
+  return res.data.data
+}
+
+export interface IntegrationEvent {
+  id: number
+  display_name: string
+  event_type: string
+  succeeded: boolean
+  http_status: number | null
+  duration_ms: number | null
+  created_at: string
+}
+export async function recentIntegrationEvents(): Promise<IntegrationEvent[]> {
+  const res = await api.get<Envelope<IntegrationEvent[]>>('/api/nzb/integration-events')
+  return res.data.data
+}
+
+export type MalRankingKind = 'special' | 'all' | 'tv' | 'movie' | 'ova' | 'bypopularity'
+
+export interface MalTopItem {
+  mal_id: number
+  anilist_id: number | null
+  rank: number
+  title: string
+  title_english: string | null
+  title_japanese: string | null
+  synonyms: string[]
+  media_type: string
+  episodes: number | null
+  score: number | null
+  year: number | null
+  synopsis: string
+  cover_url: string | null
+  banner_url: string | null
+  studios: string[]
+  genres: string[]
+  mal_url: string
+  title_group_id: number | null
+  available_nzbs: number
+  has_dual_audio: boolean
+  has_ptbr_subs: boolean
+  top_source: string | null
+  top_resolution: string | null
+}
+
+export interface MalTopResponse {
+  kind: MalRankingKind
+  provider: string
+  source_url: string
+  cached_at: string
+  total_items: number
+  covered_items: number
+  items: MalTopItem[]
+}
+
+export interface ImportMalAnimeResponse {
+  title_group_id: number
+  created: boolean
+  mal_id: number
+  anilist_id: number | null
+  title: string
+  aliases: string[]
+  media_type: string
+  episodes: number | null
+  score: number | null
+  year: number | null
+  cover_url: string | null
+  banner_url: string | null
+  studios: string[]
+  mal_url: string
+}
+
+export interface SyncMalCollageResponse {
+  collage_id: number
+  collage_name: string
+  kind: string
+  total_entries: number
+  covered_entries: number
+  imported_titles: number
+}
+
+export async function getMalTopAnime(kind: MalRankingKind = 'special', limit = 18, refresh = false): Promise<MalTopResponse> {
+  const res = await api.get<Envelope<MalTopResponse>>('/api/nzb/anime/mal/top', {
+    params: { kind, limit, refresh: refresh || undefined },
+  })
+  return res.data.data
+}
+
+export async function importMalAnime(malId: string): Promise<ImportMalAnimeResponse> {
+  const res = await api.post<Envelope<ImportMalAnimeResponse>>('/api/nzb/anime/mal/import', {
+    mal_id: malId,
+  })
+  return res.data.data
+}
+
+export async function syncMalCollage(kind: MalRankingKind = 'special', limit = 12): Promise<SyncMalCollageResponse> {
+  const res = await api.post<Envelope<SyncMalCollageResponse>>('/api/nzb/anime/mal/sync-collage', {
+    kind,
+    limit,
+  })
   return res.data.data
 }

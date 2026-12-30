@@ -14,7 +14,7 @@
       </PanelMenu>
     </template>
   </Drawer>
-  <Button class="md:hidden" icon="pi pi-bars" severity="contrast" size="small" @click="onOpenMenu" />
+  <Button class="md:hidden" icon="pi pi-bars" severity="secondary" outlined size="small" :aria-label="t('nav.home')" @click="onOpenMenu" />
 </template>
 
 <script setup lang="ts">

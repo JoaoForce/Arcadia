@@ -421,6 +421,9 @@ use arcadia_storage::models::user_stats::{UserStatsDataPoint, UserStatsResponse}
         crate::handlers::nzb::list_watchlist,
         crate::handlers::nzb::upsert_watchlist,
         crate::handlers::nzb::delete_watchlist,
+        crate::handlers::nzb::mal::get_mal_top,
+        crate::handlers::nzb::mal::import_mal_anime,
+        crate::handlers::nzb::mal::sync_mal_collage,
     ),
     components(schemas(
         UserTorrentsArchiveKind,
@@ -630,11 +633,19 @@ use arcadia_storage::models::user_stats::{UserStatsDataPoint, UserStatsResponse}
         arcadia_storage::models::nzb::UpsertNzbIntegrationRequest,
         arcadia_storage::models::nzb::NzbAnimeWatchlistRow,
         arcadia_storage::models::nzb::UpsertAnimeWatchlistRequest,
+        arcadia_storage::models::nzb::NzbMalCatalogMatchRow,
         crate::handlers::nzb::UploadNzbForm,
         crate::handlers::nzb::BatchImportNzbForm,
         crate::handlers::nzb::NzbIntegrationHealthResponse,
         crate::handlers::nzb::PushNzbRequest,
         crate::handlers::nzb::PushNzbResponse,
+        crate::handlers::nzb::mal::MalTopQuery,
+        crate::handlers::nzb::mal::MalTopItem,
+        crate::handlers::nzb::mal::MalTopResponse,
+        crate::handlers::nzb::mal::ImportMalAnimeRequest,
+        crate::handlers::nzb::mal::ImportMalAnimeResponse,
+        crate::handlers::nzb::mal::SyncMalCollageRequest,
+        crate::handlers::nzb::mal::SyncMalCollageResponse,
     ),)
 )]
 pub struct ApiDoc;

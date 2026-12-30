@@ -19,6 +19,9 @@
           </p>
         </div>
         <div class="staff-quick-links">
+          <RouterLink v-if="canModerateNzb" to="/nzb?review=1" class="staff-top-btn"
+            ><i class="pi pi-check-square" aria-hidden="true" />{{ t('nzb.review') }}</RouterLink
+          >
           <RouterLink to="/nzb/integrations" class="staff-top-btn">
             <i class="pi pi-link" aria-hidden="true" />
             <span>{{ pt ? 'Integrações Usenet' : 'Usenet Integrations' }}</span>
@@ -60,6 +63,7 @@
           v-if="canModerateNzb"
           type="button"
           class="staff-nav-item"
+          :aria-current="currentTab === 'nzbModeration' ? 'page' : undefined"
           :class="{ 'is-active': currentTab === 'nzbModeration' }"
           @click="tabChanged('nzbModeration')"
         >
@@ -72,6 +76,7 @@
           :key="tab.value"
           type="button"
           class="staff-nav-item"
+          :aria-current="currentTab === tab.value ? 'page' : undefined"
           :class="{ 'is-active': currentTab === tab.value }"
           @click="tabChanged(tab.value)"
         >
@@ -108,7 +113,20 @@
             </div>
           </div>
 
-          <DataTable class="moderation-table" :value="modReleases" :loading="modLoading" size="small" striped-rows tableStyle="table-layout: fixed">
+          <Message v-if="modError" severity="error"
+            >{{ pt ? 'Não foi possível carregar a fila.' : 'Could not load the queue.' }}
+            <Button severity="secondary" :label="pt ? 'Tentar novamente' : 'Retry'" @click="loadModerationQueue(modOffset)"
+          /></Message>
+          <DataTable
+            v-else
+            class="moderation-table"
+            scrollable
+            :value="modReleases"
+            :loading="modLoading"
+            size="small"
+            striped-rows
+            tableStyle="table-layout: fixed"
+          >
             <template #empty>
               <div class="py-3 text-center opacity-70">
                 {{ pt ? 'Nenhum release NZB encontrado neste filtro.' : 'No NZB releases found for this filter.' }}
@@ -116,7 +134,7 @@
             </template>
             <Column :header="t('nzb.release_name')">
               <template #body="{ data }">
-                <RouterLink :to="`/nzb/${data.id}`" class="mod-rel-link">{{ data.release_name }}</RouterLink>
+                <RouterLink :to="`/nzb/${data.id}`" class="mod-rel-link">{{ data.release_name }}</RouterLink><NzbQuality :release="data" />
                 <div class="text-xs opacity-70 mt-1">{{ categoryLabel(data.newznab_category_id) }} · {{ bytesToReadable(data.total_size_bytes) }}</div>
               </template>
             </Column>
@@ -148,6 +166,7 @@
               </template>
             </Column>
           </DataTable>
+          <Paginator v-if="modTotal > 30" :rows="30" :totalRecords="modTotal" :first="modOffset" @page="loadModerationQueue($event.first)" />
         </div>
 
         <!-- EXISTING ARCADIA STAFF MODULES -->
@@ -165,10 +184,13 @@
 </template>
 
 <script setup lang="ts">
+import NzbQuality from './nzb/NzbQuality.vue'
+import { useConfirmAction } from '@/composables/useConfirmAction'
+const confirmAction = useConfirmAction()
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Column, DataTable, Tag } from 'primevue'
+import { Button, Column, DataTable, Tag, Message, Paginator } from 'primevue'
 import { useUserStore } from '@/stores/user'
 import { bytesToReadable, formatNumber, routeValue } from '@/services/helpers'
 import { visibleStaffDashboardTabs } from '@/services/staffDashboard'
@@ -196,6 +218,10 @@ const canModerateNzb = computed(() => userStore.permissions.includes('moderate_n
 const tabs = computed(() => visibleStaffDashboardTabs(userStore.permissions))
 
 const modLoading = ref(false)
+const modError = ref(false)
+const modOffset = ref(0)
+const modTotal = ref(0)
+let queueVersion = 0
 const modReleases = ref<NzbReleaseSummary[]>([])
 const modStatusFilter = ref<'all' | NzbReleaseStatus>('all')
 
@@ -243,22 +269,30 @@ function loadStats() {
     .catch(() => {})
 }
 
-function loadModerationQueue() {
+function loadModerationQueue(offset = 0) {
+  const version = ++queueVersion
+  modOffset.value = offset
+  modError.value = false
   if (!canModerateNzb.value) return
   modLoading.value = true
   searchNzbReleases({
     status: modStatusFilter.value === 'all' ? undefined : modStatusFilter.value,
     limit: 30,
-    offset: 0,
+    offset,
   })
     .then((res) => {
+      if (version !== queueVersion) return
+      modTotal.value = res.total
       modReleases.value = res.items
     })
     .catch(() => {
+      if (version !== queueVersion) return
+      modError.value = true
+      modTotal.value = 0
       modReleases.value = []
     })
     .finally(() => {
-      modLoading.value = false
+      if (version === queueVersion) modLoading.value = false
     })
 }
 
@@ -268,6 +302,13 @@ function setModFilter(next: 'all' | NzbReleaseStatus) {
 }
 
 function moderateRow(id: number, status: NzbReleaseStatus) {
+  if (status === 'rejected') {
+    confirmAction(t('nzb.reject') + ' #' + id, () => submitModeration(id, status))
+    return
+  }
+  submitModeration(id, status)
+}
+function submitModeration(id: number, status: NzbReleaseStatus) {
   moderateNzbRelease(id, status)
     .then(() => {
       showToast('NZB', pt.value ? 'Status atualizado.' : 'Status updated.', 'success', 2000)
@@ -524,6 +565,16 @@ watch(
 .staff-nav-card,
 .staff-kpi-box {
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+.staff-content-card :deep(.p-datatable-table-container) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.staff-content-card :deep(.p-datatable-tbody td) {
+  overflow-wrap: anywhere;
+}
+.staff-content-card :deep(.p-message-error) {
   overflow-wrap: anywhere;
 }
 .staff-content-card {

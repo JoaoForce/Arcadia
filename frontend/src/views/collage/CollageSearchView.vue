@@ -18,8 +18,14 @@
     </header>
 
     <section v-if="collages.length > 0" class="collage-cards-grid">
-      <article v-for="col in collages.slice(0, 6)" :key="col.id" class="collage-card">
-        <img :src="col.cover || defaultCover" :alt="col.name" class="collage-card-cover" loading="lazy" @error="onCoverError" />
+      <article v-for="(col, idx) in collages.slice(0, 6)" :key="col.id" class="collage-card">
+        <img
+          :src="col.cover || defaultCover"
+          :alt="col.name"
+          class="collage-card-cover"
+          :fetchpriority="idx === 0 ? 'high' : undefined"
+          @error="onCoverError"
+        />
         <div class="collage-card-body">
           <div class="collage-card-top">
             <span class="collage-cat-pill">{{ formatCategory(col.category) }}</span>

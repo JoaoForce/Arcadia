@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH targets AS (\n                SELECT\n                    u.mal_id,\n                    u.mal_url,\n                    (\n                        SELECT tg.id\n                        FROM title_groups tg\n                        WHERE u.mal_url = ANY(tg.external_links)\n                           OR EXISTS (\n                               SELECT 1\n                               FROM nzb_releases r0\n                               WHERE r0.title_group_id = tg.id\n                                 AND r0.deleted_at IS NULL\n                                 AND r0.mal_id = u.mal_id\n                           )\n                        ORDER BY tg.id ASC\n                        LIMIT 1\n                    ) AS matched_tg_id\n                FROM UNNEST($1::TEXT[], $2::TEXT[]) AS u(mal_id, mal_url)\n            )\n            SELECT\n                t.mal_id AS \"mal_id!\",\n                t.matched_tg_id AS \"title_group_id?\",\n                COUNT(r.id)::BIGINT AS \"nzb_count!\",\n                COALESCE(BOOL_OR(r.dual_audio), FALSE) AS \"has_dual_audio!\",\n                COALESCE(\n                    BOOL_OR('pt-BR' = ANY(r.subtitle_languages) OR 'pt-BR' = ANY(r.languages)),\n                    FALSE\n                ) AS \"has_ptbr_subs!\",\n                MAX(r.source) AS \"top_source?\",\n                MAX(r.resolution) AS \"top_resolution?\"\n            FROM targets t\n            LEFT JOIN nzb_releases r\n              ON r.deleted_at IS NULL\n             AND r.status = 'approved'\n             AND (\n                 r.mal_id = t.mal_id\n                 OR (t.matched_tg_id IS NOT NULL AND r.title_group_id = t.matched_tg_id)\n             )\n            GROUP BY t.mal_id, t.matched_tg_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mal_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "title_group_id?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "nzb_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "has_dual_audio!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "has_ptbr_subs!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "top_source?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "top_resolution?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "33d434f1bf989ae9131bf6c901e547905a2e6cd5e80140b2e1e9d6d5782242f4"
+}

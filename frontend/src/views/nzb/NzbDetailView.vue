@@ -85,6 +85,10 @@
         </div>
       </div>
 
+      <section class="surface-card p-3 border-round mb-3">
+        <h3 class="mb-2">{{ t('nzb.observation') }}</h3>
+        <NzbQuality :release="detail.release" />
+      </section>
       <section v-if="verifiedFacts.length" class="surface-card p-3 border-round mb-3">
         <h3 class="mt-0">{{ t('nzb.verified_media') }}</h3>
         <dl class="grid m-0">
@@ -100,8 +104,19 @@
           <InputText v-model="modReason" :placeholder="t('nzb.reason')" class="flex-1" />
           <Button :label="t('nzb.approve')" severity="success" size="small" @click="applyModeration('approved')" />
           <Button :label="t('nzb.flag_duplicate')" severity="warn" size="small" @click="applyModeration('flagged_duplicate')" />
-          <Button :label="t('nzb.reject')" severity="danger" size="small" @click="applyModeration('rejected')" />
-          <Button :label="t('nzb.delete')" severity="danger" outlined size="small" @click="removeRelease" />
+          <Button
+            :label="t('nzb.reject')"
+            severity="danger"
+            size="small"
+            @click="confirmAction(t('nzb.reject') + ' #' + detail.release.id, () => applyModeration('rejected'))"
+          />
+          <Button
+            :label="t('nzb.delete')"
+            severity="danger"
+            outlined
+            size="small"
+            @click="confirmAction(t('nzb.delete') + ' #' + detail.release.id, removeRelease)"
+          />
         </div>
       </div>
 
@@ -137,8 +152,20 @@
         </DataTable>
       </template>
 
-      <Dialog v-model:visible="editDialogVisible" modal :header="t('nzb.edit_metadata')" :style="{ width: '32rem' }">
+      <Dialog :breakpoints="{ '560px': '94vw' }" v-model:visible="editDialogVisible" modal :header="t('nzb.edit_metadata')" :style="{ width: '32rem' }">
         <form class="flex flex-column gap-3" @submit.prevent="saveMetadata">
+          <div>
+            <label for="observation" class="block mb-1">{{ t('nzb.observation') }}</label>
+            <Select
+              inputId="observation"
+              v-model="observation"
+              :options="observations"
+              :optionLabel="(value: string) => t('nzb.' + value)"
+              showClear
+              class="w-full"
+            />
+            <small>{{ t('nzb.observation_hint') }}</small>
+          </div>
           <Message v-if="editErrorMsg" severity="error">{{ editErrorMsg }}</Message>
           <div>
             <label for="edit-clean-title" class="block text-sm mb-1">{{ t('nzb.clean_title') }}</label>
@@ -227,6 +254,11 @@
 </template>
 
 <script setup lang="ts">
+import { useConfirmAction } from '@/composables/useConfirmAction'
+const confirmAction = useConfirmAction()
+import NzbQuality from './NzbQuality.vue'
+import type { Availability } from '@/services/api/nzbService'
+
 import { AudioChannels, AudioCodec, AudioBitrateSampling, Features, Language, Source, type NzbVerifiedMedia } from '@/services/api-schema'
 import { isAxiosError } from 'axios'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -266,6 +298,8 @@ const selectedPushTargetId = ref<number | null>(null)
 const pushing = ref(false)
 const pushFeedback = ref('')
 const editDialogVisible = ref(false)
+const observation = ref<Availability>()
+const observations = ['available', 'partial', 'unavailable', 'unknown']
 const editErrorMsg = ref('')
 const savingMeta = ref(false)
 
@@ -370,6 +404,7 @@ function openEditDialog() {
   if (!detail.value) return
   editErrorMsg.value = ''
   const r = detail.value.release
+  observation.value = undefined
   const media = detail.value.verified_media
   verified.value = {
     ...media,
@@ -453,6 +488,7 @@ function saveMetadata() {
     tvdb_id: optText('tvdb_id', editForm.tvdb_id),
     imdb_id: optText('imdb_id', editForm.imdb_id),
     anilist_id: optText('anilist_id', editForm.anilist_id),
+    availability: observation.value,
     verified_media: { ...verified.value, container: verified.value.container?.trim() || null },
     clear_fields: clearFields,
   })

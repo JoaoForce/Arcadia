@@ -450,3 +450,14 @@ pub struct NzbIntegrationEvent {
     #[schema(value_type = String, format = DateTime)]
     pub created_at: DateTime<Utc>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
+pub struct NzbMalCatalogMatchRow {
+    pub mal_id: String,
+    pub title_group_id: Option<i32>,
+    pub nzb_count: i64,
+    pub has_dual_audio: bool,
+    pub has_ptbr_subs: bool,
+    pub top_source: Option<String>,
+    pub top_resolution: Option<String>,
+}

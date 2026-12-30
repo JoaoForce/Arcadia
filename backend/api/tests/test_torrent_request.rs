@@ -638,9 +638,7 @@ async fn test_filler_is_notified_when_their_fill_is_undone(pool: PgPool) {
     let unfill_conversation = conversations
         .results
         .iter()
-        .find(|conversation| {
-            conversation.subject == "A request you filled has been reopened"
-        })
+        .find(|conversation| conversation.subject == "A request you filled has been reopened")
         .expect("the filler did not receive the unfill message");
     assert_eq!(unfill_conversation.sender_id, 1);
 }
@@ -738,14 +736,14 @@ async fn test_fill_and_reopen_nzb_request(pool: PgPool) {
     "with_request_nzb"
 ))]
 async fn test_nzb_verified_media_requires_moderation(pool: PgPool) {
-    sqlx::query!(
-        "UPDATE users SET permissions = array_append(permissions, 'moderate_nzb') WHERE id = 101"
+    sqlx::query(
+        "UPDATE users SET permissions = array_append(permissions, 'moderate_nzb') WHERE id = 101",
     )
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::query!(
-        "UPDATE torrent_requests SET audio_channels = '{2.0}', features = '{Remux}' WHERE id = 1"
+    sqlx::query(
+        "UPDATE torrent_requests SET audio_channels = '{2.0}', features = '{Remux}' WHERE id = 1",
     )
     .execute(&pool)
     .await

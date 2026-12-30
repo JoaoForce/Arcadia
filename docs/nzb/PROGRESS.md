@@ -58,3 +58,6 @@ Align dark surfaces, link colors, muted text, status indicators, and form border
 
 ### Discovery, release quality and observability
 Migration 20261230181500 adds staff availability observations and a recent index. REST and Newznab share ranked title/alias matching and codec equivalents. GET /api/nzb adds is_batch, release_group and needs_review. GET /api/nzb/integration-events requires ManageNzbIntegrations and omits raw errors. Run cargo test -p arcadia-api --test it test_nzb. The frontend health check uses the internal HTTP listener.
+
+### MyAnimeList Top Specials, 1-Click Import & Official Collage Sync (2026-12-30)
+Added `/api/nzb/anime/mal/{top,import,sync-collage}` and built-in `/api/external-sources/myanimelist` with 6h TTL cache (`mal_v2` / `jikan_v4` / `anilist_mal_bridge` fallback) + compile-time SQLx coverage lookup. Added `Top MyAnimeList` (`★ Top Especiais`) tab in `/anime`, 1-click MAL import in `/nzb/upload`, official collage sync `"Top Especiais — MyAnimeList"`, regenerated OpenAPI `api-schema`, and verified Clippy offline + Rust ITs + Vitest (18/18 files, 392/392 tests) + live preview QA.

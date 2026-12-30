@@ -100,11 +100,25 @@
         </div>
         <div class="col-6 md:col-2">
           <label for="nzb-res" class="block text-sm mb-1">{{ t('nzb.resolution') }}</label>
-          <Select id="nzb-res" v-model="filters.resolution" :options="['2160p', '1080p', '720p', '480p']" show-clear placeholder="Any" class="w-full" />
+          <Select
+            id="nzb-res"
+            v-model="filters.resolution"
+            :options="['2160p', '1080p', '720p', '480p']"
+            show-clear
+            :placeholder="t('nzb.every')"
+            class="w-full"
+          />
         </div>
         <div class="col-6 md:col-2">
           <label for="nzb-codec" class="block text-sm mb-1">{{ t('nzb.codec') }}</label>
-          <Select id="nzb-codec" v-model="filters.video_codec" :options="['H.265', 'H.264', 'AV1', 'VP9']" show-clear placeholder="Any" class="w-full" />
+          <Select
+            id="nzb-codec"
+            v-model="filters.video_codec"
+            :options="['H.265', 'H.264', 'AV1', 'VP9']"
+            show-clear
+            :placeholder="t('nzb.every')"
+            class="w-full"
+          />
         </div>
         <div class="col-6 md:col-2 flex gap-2">
           <Button type="submit" :label="t('nzb.search')" icon="pi pi-search" class="flex-1" />
@@ -115,6 +129,35 @@
         <Checkbox v-model="dualAudioOnly" input-id="nzb-dual" binary />
         <label for="nzb-dual" class="text-sm">{{ t('nzb.dual_audio') }}</label>
       </div>
+      <div class="flex flex-wrap gap-2 my-2 align-items-center">
+        <Select
+          v-model="filters.is_batch"
+          :aria-label="t('nzb.scope')"
+          :options="[
+            { label: t('nzb.pack'), value: true },
+            { label: t('nzb.individual'), value: false },
+          ]"
+          optionLabel="label"
+          optionValue="value"
+          showClear
+          :placeholder="t('nzb.scope')"
+        />
+        <Checkbox binary v-model="filters.needs_review" inputId="review" /><label for="review">{{ t('nzb.review') }}</label>
+        <Checkbox binary v-model="remember" inputId="remember" /><label for="remember">{{ t('nzb.save_filters') }}</label>
+      </div>
+      <p v-if="filters.needs_review" class="muted">{{ t('nzb.review_hint') }}</p>
+      <details>
+        <summary class="cursor-pointer">{{ t('nzb.advanced_search') }}</summary>
+        <div class="grid mt-2">
+          <label class="col-12 md:col-3">{{ t('nzb.release_team') }}<InputText v-model.trim="filters.release_group" placeholder="Sora" class="w-full" /></label>
+          <label class="col-12 md:col-3">{{ t('nzb.language') }}<InputText v-model.trim="filters.language" class="w-full" /></label>
+          <label class="col-6 md:col-3">{{ t('nzb.season') }}<InputNumber v-model="filters.season" :min="0" :max="32767" fluid /></label>
+          <label class="col-6 md:col-3">{{ t('nzb.episode') }}<InputNumber v-model="filters.episode" :min="0" :max="32767" fluid /></label>
+          <label v-for="key in ids" :key="key" class="col-6 md:col-2"
+            >{{ key.split('_')[0]?.toUpperCase() }}<InputText v-model.trim="filters[key]" class="w-full"
+          /></label>
+        </div>
+      </details>
     </form>
 
     <Message v-if="errorMsg" severity="error" class="mb-3">{{ errorMsg }}</Message>
@@ -123,7 +166,7 @@
       <div v-if="loading" class="nzb-cards-grid mb-3">
         <Skeleton v-for="idx in 8" :key="idx" height="20rem" borderRadius="10px" />
       </div>
-      <p v-else-if="results.items.length === 0" class="opacity-75">{{ t('nzb.empty') }}</p>
+      <p v-else-if="results.items.length === 0" class="opacity-75">{{ t('nzb.no_matches') }}</p>
       <div v-else class="nzb-cards-grid mb-3">
         <article v-for="item in results.items" :key="item.id" class="nzb-cover-card surface-card border-round overflow-hidden flex flex-column">
           <RouterLink :to="item.title_group_id ? `/title-group/${item.title_group_id}?nzbId=${item.id}` : `/nzb/${item.id}`" class="nzb-card-poster-wrap">
@@ -156,7 +199,8 @@
                 :value="`S${String(item.season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')}`"
               />
               <Tag v-else-if="item.absolute_episode !== null" :value="`Ep #${item.absolute_episode}`" />
-              <Tag v-if="item.is_batch" value="BATCH" severity="warn" />
+              <Tag :value="t(item.is_batch ? 'nzb.pack' : 'nzb.individual')" severity="secondary" />
+              <NzbQuality :release="item" />
               <Tag v-if="item.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
               <Tag v-if="item.languages.some((l) => l.toLowerCase() === 'pt-br')" value="PT-BR" severity="success" />
               <Tag v-if="item.video_codec" :value="item.video_codec" severity="secondary" />
@@ -186,10 +230,11 @@
       :first="results.offset"
       :total-records="results.total"
       striped-rows
-      tableStyle="table-layout: fixed"
+      scrollable
+      tableStyle="table-layout: fixed; min-width: 60rem"
       @page="onPage"
     >
-      <template #empty>{{ t('nzb.empty') }}</template>
+      <template #empty>{{ t('nzb.no_matches') }}</template>
       <Column :header="t('nzb.release_name')">
         <template #body="{ data }">
           <div class="flex align-items-center gap-2">
@@ -210,6 +255,8 @@
                 <RouterLink v-if="data.title_group_id" :to="`/nzb/${data.id}`" class="text-xs opacity-75">[NZB #{{ data.id }}]</RouterLink>
               </div>
               <div class="flex flex-wrap gap-1">
+                <Tag :value="t(data.is_batch ? 'nzb.pack' : 'nzb.individual')" severity="secondary" />
+                <NzbQuality :release="data" />
                 <Tag v-if="data.resolution" :value="data.resolution" severity="info" />
                 <Tag v-if="data.video_codec" :value="data.video_codec" severity="secondary" />
                 <Tag v-if="data.dual_audio" :value="t('nzb.dual_audio')" severity="success" />
@@ -244,10 +291,11 @@
 </template>
 
 <script setup lang="ts">
+import NzbQuality from './NzbQuality.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Button, Checkbox, Column, DataTable, InputText, Message, Paginator, Select, Skeleton, Tag, type DataTablePageEvent } from 'primevue'
+import { Button, Checkbox, Column, DataTable, InputNumber, InputText, Message, Paginator, Select, Skeleton, Tag, type DataTablePageEvent } from 'primevue'
 import ContentContainer from '@/components/ContentContainer.vue'
 import defaultCover from '@/assets/default_cover'
 import { bytesToReadable, formatNumber } from '@/services/helpers'
@@ -299,24 +347,49 @@ const filters = reactive<NzbSearchQuery>({
   video_codec: undefined,
 })
 
+const ids: Array<'anilist_id' | 'mal_id' | 'imdb_id' | 'tvdb_id' | 'tmdb_id'> = ['anilist_id', 'mal_id', 'imdb_id', 'tvdb_id', 'tmdb_id']
+const prefKey = 'arcadia_nzb_preferences'
+const remember = ref(false)
+try {
+  const stored = JSON.parse(localStorage.getItem(prefKey) ?? 'null')
+  if (stored) {
+    for (const key of ['resolution', 'video_codec', 'release_group', 'language'] as const) {
+      if (typeof stored[key] === 'string') filters[key] = stored[key]
+    }
+    dualAudioOnly.value = stored.dual_audio === true
+    remember.value = true
+  }
+} catch {
+  localStorage.removeItem(prefKey)
+}
+watch(remember, (enabled) => {
+  if (!enabled) localStorage.removeItem(prefKey)
+})
+let searchVersion = 0
 function runSearch(offset = 0) {
+  const version = ++searchVersion
+  const { resolution, video_codec, release_group, language } = filters
+  if (remember.value && !filters.needs_review)
+    localStorage.setItem(prefKey, JSON.stringify({ resolution, video_codec, release_group, language, dual_audio: dualAudioOnly.value }))
+
   loading.value = true
   errorMsg.value = ''
   searchNzbReleases({
-    ...filters,
+    ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== null && v !== undefined && v !== '')),
     q: filters.q?.trim() || undefined,
     dual_audio: dualAudioOnly.value ? true : undefined,
     offset,
     limit: pageSize,
   })
     .then((res) => {
-      results.value = res
+      if (version === searchVersion) results.value = res
     })
     .catch((err) => {
+      if (version !== searchVersion) return
       errorMsg.value = err instanceof Error ? err.message : t('general.error')
     })
     .finally(() => {
-      loading.value = false
+      if (version === searchVersion) loading.value = false
     })
 }
 
@@ -333,6 +406,9 @@ function applyPreset(categoryId: number | undefined) {
 }
 
 function clearFilters() {
+  for (const key of Object.keys(filters)) Reflect.deleteProperty(filters, key)
+  remember.value = false
+  localStorage.removeItem(prefKey)
   filters.q = ''
   filters.category_id = undefined
   filters.resolution = undefined
@@ -346,6 +422,12 @@ function onPage(event: DataTablePageEvent) {
 }
 
 onMounted(() => {
+  if (route.query.review === '1') {
+    for (const key of Object.keys(filters)) Reflect.deleteProperty(filters, key)
+    filters.needs_review = true
+    dualAudioOnly.value = false
+  }
+
   if (typeof route.query.q === 'string' && route.query.q.trim()) {
     filters.q = route.query.q.trim()
   }

@@ -848,8 +848,8 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
     assert_eq!(tg_created.uploaded_by_id, 0);
     assert_eq!(tg_created.uploaded_by_username, "anonymous");
 
-    sqlx::query!(
-        "UPDATE title_groups SET name_aliases = ARRAY['Sousou no Frieren','Frieren'] WHERE id = 1"
+    sqlx::query(
+        "UPDATE title_groups SET name_aliases = ARRAY['Sousou no Frieren','Frieren'] WHERE id = 1",
     )
     .execute(&raw_pool)
     .await
@@ -998,4 +998,201 @@ async fn test_nzb_end_to_end_and_newznab_contract(pool: PgPool) {
             .status(),
         StatusCode::TOO_MANY_REQUESTS
     );
+}
+
+#[sqlx::test(fixtures("with_test_users"))]
+async fn test_myanimelist_top_import_and_collage_sync(pool: PgPool) {
+    use actix_web::{App, HttpResponse, HttpServer, web};
+    use arcadia_api::{
+        config::Config,
+        handlers::nzb::mal::{ImportMalAnimeResponse, MalTopResponse, SyncMalCollageResponse},
+    };
+
+    sqlx::query(
+        "UPDATE users SET permissions = permissions || ARRAY['upload_nzb'::user_permissions_enum, 'download_nzb'::user_permissions_enum, 'moderate_nzb'::user_permissions_enum, 'edit_collage'::user_permissions_enum, 'edit_title_group'::user_permissions_enum] WHERE id = 100",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    let mock_server = HttpServer::new(|| {
+        App::new()
+            .route(
+                "/v4/top/anime",
+                web::get().to(|| async {
+                    HttpResponse::Ok().json(serde_json::json!({
+                        "data": [
+                            {
+                                "mal_id": 60022,
+                                "rank": 1,
+                                "title": "ONE PIECE FAN LETTER",
+                                "title_english": "One Piece Fan Letter",
+                                "title_japanese": "ONE PIECE FAN LETTER",
+                                "title_synonyms": ["OP Special 25th"],
+                                "type": "Special",
+                                "episodes": 1,
+                                "score": 8.90,
+                                "year": 2024,
+                                "synopsis": "Special 25th anniversary episode.",
+                                "images": {
+                                    "jpg": {
+                                        "large_image_url": "https://cdn.example/op_fan_letter.jpg"
+                                    }
+                                },
+                                "studios": [{ "name": "Toei Animation" }],
+                                "genres": [{ "name": "Action" }, { "name": "Adventure" }]
+                            },
+                            {
+                                "mal_id": 51535,
+                                "rank": 2,
+                                "title": "Shingeki no Kyojin: The Final Season - Kanketsu-hen",
+                                "title_english": "Attack on Titan: The Final Chapters",
+                                "type": "Special",
+                                "episodes": 2,
+                                "score": 8.87,
+                                "year": 2023,
+                                "synopsis": "Final special episodes.",
+                                "images": {
+                                    "jpg": {
+                                        "large_image_url": "https://cdn.example/aot_special.jpg"
+                                    }
+                                },
+                                "studios": [{ "name": "MAPPA" }],
+                                "genres": [{ "name": "Action" }, { "name": "Drama" }]
+                            }
+                        ]
+                    }))
+                }),
+            )
+            .route(
+                "/v4/anime/60022",
+                web::get().to(|| async {
+                    HttpResponse::Ok().json(serde_json::json!({
+                        "data": {
+                            "mal_id": 60022,
+                            "rank": 1,
+                            "title": "ONE PIECE FAN LETTER",
+                            "title_english": "One Piece Fan Letter",
+                            "title_synonyms": ["OP Special 25th"],
+                            "type": "Special",
+                            "episodes": 1,
+                            "score": 8.90,
+                            "year": 2024,
+                            "synopsis": "Special 25th anniversary episode.",
+                            "images": {
+                                "jpg": {
+                                    "large_image_url": "https://cdn.example/op_fan_letter.jpg"
+                                }
+                            },
+                            "studios": [{ "name": "Toei Animation" }],
+                            "genres": [{ "name": "Action" }, { "name": "Adventure" }]
+                        }
+                    }))
+                }),
+            )
+    })
+    .listen(listener)
+    .unwrap()
+    .run();
+    let server_handle = mock_server.handle();
+    tokio::spawn(mock_server);
+
+    let mut config = Config::load();
+    config.api.jikan_base_url = Some(format!("http://{mock_addr}/v4"));
+
+    let arc_pool = Arc::new(ConnectionPool::with_pg_pool(pool));
+    let service = crate::common::create_test_app_with_config(arc_pool, config).await;
+    let user = login_as(&service, TestUser::Standard).await;
+
+    // 1. Built-in external source `/api/external-sources/myanimelist`
+    let ext_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/external-sources/myanimelist?url=https://myanimelist.net/anime/60022")
+        .to_request();
+    let ext_body: serde_json::Value = call_and_read_body_json(&service, ext_req).await;
+    assert_eq!(
+        ext_body["title_group"]["name"].as_str(),
+        Some("ONE PIECE FAN LETTER")
+    );
+
+    // 2. Top Specials ranking before importing/uploading
+    let top_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/mal/top?kind=special&limit=10")
+        .to_request();
+    let top_before: MalTopResponse = call_and_read_body_json(&service, top_req).await;
+    assert_eq!(top_before.kind, "special");
+    assert_eq!(top_before.provider, "jikan_v4");
+    assert_eq!(top_before.total_items, 2);
+    assert_eq!(top_before.covered_items, 0);
+
+    // 3. 1-click import of MAL #60022 into Arcadia TitleGroups (and idempotent re-import)
+    let imp_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/mal/import")
+        .set_json(serde_json::json!({ "mal_id": "https://myanimelist.net/anime/60022/One_Piece_Fan_Letter" }))
+        .to_request();
+    let imported: ImportMalAnimeResponse = call_and_read_body_json(&service, imp_req).await;
+    assert!(imported.created);
+    assert_eq!(imported.mal_id, 60022);
+
+    let imp_again_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/mal/import")
+        .set_json(serde_json::json!({ "mal_id": "60022" }))
+        .to_request();
+    let imported_again: ImportMalAnimeResponse =
+        call_and_read_body_json(&service, imp_again_req).await;
+    assert!(!imported_again.created);
+    assert_eq!(imported_again.title_group_id, imported.title_group_id);
+
+    // 4. Upload an NZB linked to `mal_id=60022` and verify live coverage reflects `available_nzbs == 1`
+    let nzb_bytes = SAMPLE_NZB
+        .replace("sulmar-001", "mal60022-001")
+        .replace("sulmar-002", "mal60022-002")
+        .into_bytes();
+    let mut form = multipart::Form::default();
+    form.add_reader_file(
+        "nzb_file",
+        Cursor::new(nzb_bytes),
+        "One.Piece.Fan.Letter.SPECIAL.1080p.BluRay.HEVC.Dual-Audio.nzb",
+    );
+    form.add_text("category_id", "5070");
+    form.add_text("title_group_id", imported.title_group_id.to_string());
+    form.add_text("mal_id", "60022");
+    let up_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .insert_header((header::CONTENT_TYPE, form.content_type()))
+        .uri("/api/nzb")
+        .set_payload(to_bytes(multipart::Body::from(form)).await.unwrap())
+        .to_request();
+    let _: NzbReleaseSummary =
+        call_and_read_body_json_with_status(&service, up_req, StatusCode::CREATED).await;
+
+    let top_after_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/mal/top?kind=special&limit=10")
+        .to_request();
+    let top_after: MalTopResponse = call_and_read_body_json(&service, top_after_req).await;
+    assert_eq!(top_after.covered_items, 1);
+    let first_item = top_after.items.first().unwrap();
+    assert_eq!(first_item.available_nzbs, 1);
+    assert_eq!(first_item.title_group_id, Some(imported.title_group_id));
+
+    // 5. Auto-sync official collage "Top Especiais — MyAnimeList"
+    let sync_req = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/mal/sync-collage")
+        .set_json(serde_json::json!({ "kind": "special", "limit": 10 }))
+        .to_request();
+    let synced: SyncMalCollageResponse = call_and_read_body_json(&service, sync_req).await;
+    assert!(synced.collage_id > 0);
+    assert_eq!(synced.collage_name, "Top Especiais — MyAnimeList");
+    assert_eq!(synced.total_entries, 2);
+    assert_eq!(synced.covered_entries, 1);
+    assert_eq!(synced.imported_titles, 1);
+
+    server_handle.stop(true).await;
 }
