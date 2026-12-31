@@ -2245,18 +2245,26 @@ impl ConnectionPool {
     // resolutions and large images/aliases for cards the Home will not show.
     pub async fn home_candidates(&self, limit: i64) -> Result<Vec<serde_json::Value>> {
         Ok(sqlx::query_scalar(r#"
-WITH releases AS (
+WITH releases AS NOT MATERIALIZED (
  SELECT r.*, CASE WHEN title_group_id IS NOT NULL THEN NULL
  ELSE 'nzb-'||lower(coalesce(nullif(clean_title,''),release_name)) END AS k
  FROM nzb_releases r WHERE deleted_at IS NULL AND status='approved' AND newznab_category_id=5070
 ), groups AS (
- SELECT coalesce(k,'tg-'||title_group_id) AS k, title_group_id, count(*) AS n, max(created_at) AS recent,
+ SELECT 'tg-'||title_group_id AS k, title_group_id, count(*) AS n, max(created_at) AS recent,
  sum(grab_count) FILTER (WHERE created_at >= now()-interval '7 days') AS popularity,
- min(coalesce(nullif(clean_title,''),release_name)) FILTER (WHERE title_group_id IS NULL) AS label,
+ NULL::text AS label,
  max(anilist_id) AS aid,
  bool_or(is_batch) AS pack, bool_and(upper(coalesce(special_kind,''))='OVA') AS ova,
  bool_and(lower(coalesce(special_kind,''))='special') AS special
- FROM releases GROUP BY k,title_group_id
+ FROM releases WHERE title_group_id IS NOT NULL GROUP BY title_group_id
+ UNION ALL
+ SELECT coalesce(k,'tg-'||title_group_id) AS k, title_group_id, count(*) AS n, max(created_at) AS recent,
+ sum(grab_count) FILTER (WHERE created_at >= now()-interval '7 days') AS popularity,
+ min(coalesce(nullif(clean_title,''),release_name)) AS label,
+ max(anilist_id) AS aid,
+ bool_or(is_batch) AS pack, bool_and(upper(coalesce(special_kind,''))='OVA') AS ova,
+ bool_and(lower(coalesce(special_kind,''))='special') AS special
+ FROM releases WHERE title_group_id IS NULL GROUP BY k,title_group_id
 ), cards AS (
  SELECT t.id, coalesce(g.k,'tg-'||t.id) AS key, coalesce(t.name,g.label) AS title,
  coalesce(g.n,0) AS "nzbCount", coalesce(g.popularity,0) AS popularity,g.recent AS "latest", coalesce(g.pack,false) AS "hasPack",
@@ -2266,8 +2274,9 @@ WITH releases AS (
  coalesce(m.anilist_id::text,g.aid::text) AS "anilistId"
  FROM title_groups t FULL JOIN groups g ON g.title_group_id=t.id
  LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id=t.id
- CROSS JOIN LATERAL (SELECT ARRAY(SELECT lower(tag.name) FROM title_group_applied_tags a
- JOIN title_group_tags tag ON tag.id=a.tag_id WHERE a.title_group_id=t.id AND tag.deleted_at IS NULL) AS names) tags
+ LEFT JOIN (SELECT a.title_group_id,array_agg(lower(tag.name) ORDER BY a.tag_id) AS names
+ FROM title_group_applied_tags a JOIN title_group_tags tag ON tag.id=a.tag_id
+ WHERE tag.deleted_at IS NULL GROUP BY a.title_group_id) tags ON tags.title_group_id=t.id
  WHERE g.k IS NOT NULL OR m.title_group_id IS NOT NULL OR 'anime'=ANY(tags.names)
 )
 SELECT row_to_json(cards) FROM cards LEFT JOIN nzb_spotlights spot ON spot.title_group_id=cards.id ORDER BY spot.position NULLS LAST,latest DESC NULLS LAST,key LIMIT $1
