@@ -2230,7 +2230,14 @@ impl ConnectionPool {
         sqlx::query("INSERT INTO nzb_quality_preferences(user_id,preference) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET preference=excluded.preference").bind(user).bind(value).execute(&self.pool).await?;
         Ok(())
     }
-    pub async fn anime_cards(&self, offset: i64) -> Result<Vec<serde_json::Value>> {
+    pub async fn coverage_title(
+        &self,
+        id: i32,
+    ) -> Result<(crate::models::title_group::ContentType, Vec<String>)> {
+        let row=sqlx::query!(r#"SELECT content_type AS "kind: crate::models::title_group::ContentType", external_links AS "links!: Vec<String>" FROM title_groups WHERE id=$1"#,id).fetch_optional(&self.pool).await?.ok_or(Error::TitleGroupNotFound)?;
+        Ok((row.kind, row.links))
+    }
+    pub async fn anime_cards(&self, offset: i64, limit: i64) -> Result<Vec<serde_json::Value>> {
         Ok(sqlx::query_scalar(r#"
 WITH releases AS (
  SELECT r.*, CASE WHEN title_group_id IS NOT NULL THEN 'tg-'||title_group_id
@@ -2264,8 +2271,8 @@ WITH releases AS (
  JOIN title_group_tags tag ON tag.id=a.tag_id WHERE a.title_group_id=t.id AND tag.deleted_at IS NULL) AS names) tags
  WHERE g.k IS NOT NULL OR m.title_group_id IS NOT NULL OR 'anime'=ANY(tags.names)
 )
-SELECT to_jsonb(cards)||jsonb_build_object('position',spot.position) FROM cards LEFT JOIN nzb_spotlights spot ON spot.title_group_id=cards.id ORDER BY spot.position NULLS LAST,latest DESC NULLS LAST,key LIMIT 500 OFFSET $1
-"#).bind(offset).fetch_all(&self.pool).await?)
+SELECT to_jsonb(cards)||jsonb_build_object('position',spot.position) FROM cards LEFT JOIN nzb_spotlights spot ON spot.title_group_id=cards.id ORDER BY spot.position NULLS LAST,latest DESC NULLS LAST,key LIMIT $2 OFFSET $1
+"#).bind(offset).bind(limit).fetch_all(&self.pool).await?)
     }
 
     pub async fn anime_day(&self, day: chrono::NaiveDate) -> Result<Vec<serde_json::Value>> {
@@ -2524,5 +2531,57 @@ ORDER BY r.created_at DESC,r.id DESC LIMIT 501
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+}
+
+impl ConnectionPool {
+    pub async fn staff_page(
+        &self,
+        kind: &str,
+        q: &str,
+        sort: &str,
+        desc: bool,
+        offset: i64,
+        secret: bool,
+    ) -> Result<serde_json::Value> {
+        Ok(sqlx::query_scalar!(r#"
+WITH source AS (
+ SELECT b.id,b.name,b.sort_order, b.description||' '||c.name AS extra,to_jsonb(b)||jsonb_build_object('category',c.name) AS item
+ FROM user_badges b JOIN user_badge_categories c ON c.id=b.category_id
+ WHERE $1='badges' AND ($6 OR NOT b.is_secret) AND b.badge_type<>'torrents_uploaded'
+ UNION ALL
+ SELECT c.id,c.name,0,'',to_jsonb(c) FROM user_badge_categories c WHERE $1='categories'
+ UNION ALL
+ SELECT e.id,e.name,e.sort_order,coalesce(e.unicode_character,''),jsonb_build_object(
+ 'id',e.id,'name',e.name,'unicode_character',e.unicode_character,'enabled',e.enabled,'sort_order',e.sort_order,
+ 'image_version',extract(epoch from e.updated_at)::bigint,'uses',(select count(*) from forum_post_reactions r where r.emoji_id=e.id))
+ FROM emojis e WHERE $1='emojis'
+), filtered AS MATERIALIZED (
+ SELECT id,item,sort_order FROM source WHERE $2='' OR strpos(
+ translate(lower(name||' '||extra),'áàãâäéèêëíìîïóòõôöúùûüç','aaaaaeeeeiiiiooooouuuuc'),
+ translate(lower($2),'áàãâäéèêëíìîïóòõôöúùûüç','aaaaaeeeeiiiiooooouuuuc'))>0
+), page AS (
+ SELECT item FROM filtered ORDER BY
+ CASE WHEN $3='uses' THEN (item->>'uses')::bigint * CASE WHEN $4 THEN -1 ELSE 1 END END,
+ CASE WHEN $3='sort_order' THEN sort_order * CASE WHEN $4 THEN -1 ELSE 1 END END,
+ CASE WHEN NOT $4 AND $3 NOT IN ('uses','sort_order') THEN lower(item->>$3) END,
+ CASE WHEN $4 AND $3 NOT IN ('uses','sort_order') THEN lower(item->>$3) END DESC,id LIMIT 20 OFFSET $5
+)
+SELECT jsonb_build_object('total',(SELECT count(*) FROM filtered),'items',coalesce((SELECT jsonb_agg(item) FROM page),'[]')) AS "result!"
+"#,kind,q,sort,desc,offset,secret).fetch_one(&self.pool).await?)
+    }
+}
+
+impl ConnectionPool {
+    pub async fn discovery_watchlist(&self, id: i32) -> Result<Vec<(Option<String>, String)>> {
+        Ok(sqlx::query!(
+            "SELECT anilist_id,title FROM nzb_anime_watchlist WHERE user_id=$1",
+            id
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(|r| (r.anilist_id, r.title))
+        .collect())
     }
 }

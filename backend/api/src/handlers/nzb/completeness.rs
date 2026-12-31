@@ -776,10 +776,10 @@ pub async fn get_title_group_completeness(
     _user: Authdata,
 ) -> Result<HttpResponse> {
     let title_group_id = path.into_inner();
-    let tg = arc.pool.find_title_group(title_group_id).await?;
+    let (content_type, external_links) = arc.pool.coverage_title(title_group_id).await?;
     let existing_meta = arc.pool.get_title_anime_metadata(title_group_id).await?;
     let is_episodic = is_episodic_title(
-        &tg.content_type,
+        &content_type,
         existing_meta
             .as_ref()
             .and_then(|m| m.format_kind.as_deref()),
@@ -818,7 +818,7 @@ pub async fn get_title_group_completeness(
             try_lazy_backfill_metadata(
                 &arc,
                 title_group_id,
-                &tg.external_links,
+                &external_links,
                 existing_meta.as_ref(),
             ),
         )
@@ -919,6 +919,27 @@ pub async fn get_catalog_gaps(
     let snapshot = {
         let mut cache = arc.completeness.gaps.lock().await;
         if let Some(snapshot) = cache.as_ref().filter(|v| v.fresh()) {
+            if snapshot.built.elapsed() >= std::time::Duration::from_secs(4)
+                && let Ok(guard) = arc.completeness.gap_rebuild.clone().try_lock_owned()
+            {
+                let state = arc.clone();
+                let previous = snapshot.clone();
+                actix_web::rt::spawn(async move {
+                    let _guard = guard;
+                    if let Ok(items) = build_catalog_gaps(&state).await {
+                        let mut current = state.completeness.gaps.lock().await;
+                        if current
+                            .as_ref()
+                            .is_some_and(|v| std::sync::Arc::ptr_eq(v, &previous))
+                        {
+                            *current = Some(std::sync::Arc::new(GapSnapshot {
+                                built: std::time::Instant::now(),
+                                items,
+                            }));
+                        }
+                    }
+                });
+            }
             snapshot.clone()
         } else {
             let items = build_catalog_gaps(&arc).await?;
@@ -941,6 +962,8 @@ pub async fn get_catalog_gaps(
 
 #[derive(Default)]
 pub(crate) struct CompletenessState {
+    pub(super) cards: tokio::sync::Mutex<Option<super::discovery::Catalog>>,
+    gap_rebuild: std::sync::Arc<tokio::sync::Mutex<()>>,
     gaps: tokio::sync::Mutex<Option<std::sync::Arc<GapSnapshot>>>,
     refreshing: std::sync::Mutex<BTreeSet<i32>>,
 }
@@ -969,7 +992,7 @@ struct GapSnapshot {
 }
 impl GapSnapshot {
     fn fresh(&self) -> bool {
-        self.built.elapsed() < std::time::Duration::from_secs(5)
+        self.built.elapsed() < std::time::Duration::from_secs(8)
     }
     fn page(
         &self,

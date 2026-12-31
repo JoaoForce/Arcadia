@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT anilist_id,title FROM nzb_anime_watchlist WHERE user_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "anilist_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_anime_watchlist",
+            "name": "anilist_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_anime_watchlist",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "872fc4ccd45af219ffe7da1d936f871e0816728150e35d7f632fbb5289cedaea"
+}

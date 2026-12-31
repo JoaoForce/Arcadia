@@ -1,4 +1,5 @@
 pub mod completeness;
+mod discovery;
 pub mod mal;
 pub mod quality;
 
@@ -152,6 +153,7 @@ pub fn config(cfg: &mut ServiceConfig) {
             .route(get().to(preference))
             .route(put().to(save_preference)),
     );
+    cfg.service(resource("/staff-page").route(get().to(discovery::staff_page)));
     cfg.service(resource("/anime/cards").route(get().to(anime_read)));
     cfg.service(resource("/catalog-gaps").route(get().to(completeness::get_catalog_gaps)));
     cfg.service(
@@ -611,6 +613,7 @@ pub async fn upload_nzb(
             .await;
         spawn_nzb_webhooks(arc.clone(), "nzb.uploaded", &created);
         arc.home_page_cache.latest_uploads.invalidate();
+        *arc.completeness.cards.lock().await = None;
     }
     Ok(HttpResponse::Created().json(created))
 }
@@ -940,6 +943,7 @@ pub async fn update_release(
         .update_nzb_release_metadata(path.into_inner(), &body)
         .await?;
     arc.home_page_cache.latest_uploads.invalidate();
+    *arc.completeness.cards.lock().await = None;
     Ok(HttpResponse::Ok().json(updated))
 }
 
@@ -987,6 +991,7 @@ pub async fn moderate_release(
     }
     spawn_nzb_webhooks(arc.clone(), "nzb.moderated", &updated);
     arc.home_page_cache.latest_uploads.invalidate();
+    *arc.completeness.cards.lock().await = None;
     Ok(HttpResponse::Ok().json(updated))
 }
 
@@ -1011,6 +1016,7 @@ pub async fn delete_release(
         .soft_delete_nzb_release(path.into_inner(), user.sub, None)
         .await?;
     arc.home_page_cache.latest_uploads.invalidate();
+    *arc.completeness.cards.lock().await = None;
     Ok(HttpResponse::NoContent().finish())
 }
 
@@ -1417,6 +1423,7 @@ pub async fn push_release_to_integration(
 
 #[derive(Deserialize)]
 struct AnimeRead {
+    home: Option<bool>,
     airing: Option<chrono::NaiveDate>,
     offset: Option<u32>,
     day: Option<chrono::NaiveDate>,
@@ -1450,9 +1457,13 @@ async fn anime_read(
     let rows = if let Some(day) = query.day {
         arc.pool.anime_day(day).await?
     } else {
-        arc.pool
-            .anime_cards(i64::from(query.offset.unwrap_or_default()))
-            .await?
+        discovery::cards(
+            &arc,
+            user.sub,
+            query.offset.unwrap_or_default() as usize,
+            query.home.unwrap_or_default(),
+        )
+        .await?
     };
     Ok(HttpResponse::Ok().json(rows))
 }
@@ -1476,6 +1487,7 @@ async fn set_spotlights(
     {
         return Err(Error::NzbInvalid("Invalid spotlight titles".into()));
     }
+    *arc.completeness.cards.lock().await = None;
     Ok(HttpResponse::Ok().json(ids))
 }
 async fn preference(arc: Data<Arcadia>, user: Authdata) -> Result<HttpResponse> {
