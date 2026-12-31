@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { brZone, localDay, shiftDay, getDay, type DailyRelease } from '@/services/animeFeed'
+import { brZone, localDay, shiftDay, getDay, getBroadcasts, type Broadcast, type DailyRelease } from '@/services/animeFeed'
 const { locale } = useI18n()
 const pt = computed(() => locale.value === 'pt-BR')
 const selected = ref(localDay())
@@ -12,12 +12,40 @@ const dateLabel = (day: string, options: Intl.DateTimeFormatOptions) =>
 const rows = ref<DailyRelease[]>([]),
   busy = ref(false),
   failed = ref(false)
+const airing = ref(false),
+  broadcasts = ref<Broadcast[]>([]),
+  more = ref(false)
+const outside = computed(() => Math.abs(Date.parse(selected.value + 'T03:00Z') - Date.now()) > 32 * 86400000)
 let seq = 0
 function load() {
   const n = ++seq
   busy.value = true
   failed.value = false
   rows.value = []
+  broadcasts.value = []
+  more.value = false
+  if (airing.value) {
+    if (outside.value) {
+      busy.value = false
+      return
+    }
+    return getBroadcasts(selected.value)
+      .then((result) => {
+        if (n !== seq) return
+        if (!result) {
+          failed.value = true
+          return
+        }
+        broadcasts.value = result.rows
+        more.value = result.more
+      })
+      .catch(() => {
+        if (n === seq) failed.value = true
+      })
+      .finally(() => {
+        if (n === seq) busy.value = false
+      })
+  }
   return getDay(selected.value)
     .then((res) => {
       if (n === seq) rows.value = res
@@ -29,12 +57,23 @@ function load() {
       if (n === seq) busy.value = false
     })
 }
-watch(selected, load, { immediate: true })
+watch([selected, airing], load, { immediate: true })
 </script>
 <template>
   <section class="agenda">
-    <h1>{{ pt ? 'Calendário de indexações' : 'Indexing calendar' }}</h1>
-    <p>{{ pt ? 'NZBs aprovados por data de inclusão · Horário de Brasília' : 'Approved NZBs by submission date · Brasília time' }}</p>
+    <h1>{{ pt ? 'Calendário de lançamentos' : 'Release calendar' }}</h1>
+    <div class="week">
+      <button :aria-pressed="!airing" @click="airing = false">{{ pt ? 'NZBs indexados' : 'Indexed NZBs' }}</button>
+      <button :aria-pressed="airing" @click="airing = true">{{ pt ? 'Exibições · AniList' : 'Broadcasts · AniList' }}</button>
+    </div>
+    <p v-if="airing">
+      {{
+        pt
+          ? 'Programação do AniList em horário de Brasília. A exibição não garante disponibilidade em NZB.'
+          : 'AniList broadcast times in Brasília. NZB availability may differ.'
+      }}
+    </p>
+    <p v-else>{{ pt ? 'NZBs aprovados por data de inclusão · Horário de Brasília' : 'Approved NZBs by submission date · Brasília time' }}</p>
     <div class="week">
       <button aria-label="Semana anterior" @click="selected = shiftDay(selected, -7)">←</button
       ><button @click="selected = localDay()">{{ pt ? 'Hoje' : 'Today' }}</button
@@ -51,10 +90,46 @@ watch(selected, load, { immediate: true })
       <p v-else-if="failed" role="alert">
         {{ pt ? 'Calendário indisponível' : 'Calendar unavailable' }} <button @click="load">{{ pt ? 'Tentar novamente' : 'Retry' }}</button>
       </p>
-      <p v-else-if="selected > localDay()">{{ pt ? 'Não há previsão de exibição confirmada.' : 'No confirmed broadcast schedule.' }}</p>
+      <p v-else-if="airing && outside">{{ pt ? 'Escolha uma data até 31 dias antes ou depois de hoje.' : 'Select a date within 31 days.' }}</p>
+      <p v-else-if="airing">
+        {{
+          more
+            ? pt
+              ? 'Primeiras 50 exibições antes dos filtros.'
+              : 'First 50 broadcasts before filtering.'
+            : broadcasts.length
+              ? ''
+              : pt
+                ? 'Nenhum horário confirmado.'
+                : 'No confirmed airings.'
+        }}
+      </p>
       <p v-else-if="!rows.length">{{ pt ? 'Nenhuma indexação neste dia.' : 'No NZBs for this date.' }}</p>
       <p v-if="rows.length > 500">{{ pt ? 'Exibindo as 500 inclusões mais recentes.' : 'Showing the latest 500.' }}</p>
     </div>
+    <a
+      class="slot"
+      v-for="r in broadcasts"
+      :key="r.mediaId + '-' + r.episode"
+      :href="'https://anilist.co/anime/' + r.mediaId"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <time>{{ new Date(r.airingAt * 1000).toLocaleTimeString(locale, { timeZone: brZone, hour: '2-digit', minute: '2-digit' }) }}</time>
+      <div class="art">
+        <img
+          v-if="r.media.bannerImage || r.media.coverImage?.large"
+          :src="r.media.bannerImage || r.media.coverImage?.large || undefined"
+          alt=""
+          loading="lazy"
+        />
+      </div>
+      <div>
+        <strong>{{ r.media.title.english || r.media.title.romaji }}</strong>
+        <p>{{ pt ? 'Episódio' : 'Episode' }} {{ r.episode }} · AniList</p>
+      </div>
+      <i class="pi pi-external-link"
+    /></a>
     <RouterLink class="slot" v-for="r in rows.slice(0, 500)" :key="r.id" :to="'/nzb/' + r.id">
       <time :datetime="r.created">{{ new Date(r.created).toLocaleTimeString(locale, { timeZone: brZone, hour: '2-digit', minute: '2-digit' }) }}</time>
       <div class="art">

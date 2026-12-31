@@ -58,3 +58,13 @@ export function getCards(offset = 0) {
 export function getDay(day: string) {
   return api.get<{ data: DailyRelease[] }>('/api/nzb/anime/cards', { params: { day } }).then((res) => res.data.data)
 }
+
+export interface Broadcast {
+  mediaId: number
+  airingAt: number
+  episode: number
+  media: { title: { romaji: string; english: string | null }; bannerImage: string | null; coverImage: { large: string | null } | null }
+}
+export function getBroadcasts(airing: string) {
+  return api.get<{ data: { rows: Broadcast[]; more: boolean } | null }>('/api/nzb/anime/cards', { params: { airing } }).then((res) => res.data.data)
+}

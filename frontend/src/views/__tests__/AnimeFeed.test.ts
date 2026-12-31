@@ -48,3 +48,17 @@ test('Calendar requests a different date next week and never invents episodes', 
   expect(page.findAll('.slot')).toHaveLength(0)
   page.unmount()
 })
+
+test('unavailable broadcast provider leaves local calendar usable', async () => {
+  get.mockResolvedValue({ data: { data: [] } })
+  const page = mount(CalendarView, { global })
+  await flushPromises()
+  get.mockResolvedValueOnce({ data: { data: null } })
+  await page.get('.week button:nth-child(2)').trigger('click')
+  await flushPromises()
+  expect(page.find('[role=alert]').exists()).toBe(true)
+  await page.get('.week button:first-child').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('Nenhuma indexação')
+  page.unmount()
+})
