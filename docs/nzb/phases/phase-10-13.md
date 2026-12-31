@@ -58,3 +58,6 @@ Preview verification on 2026-12-30: moderator 5 reviewed release 1 (E04 to E05, 
 
 ### Gap review
 Use local numbering for overlapping seasons unless absolute numbering is explicit. Recover partial ranges and inspect batch files before assuming full coverage. Retry missing provider data independently. Catalog gaps use offset and limit with title ID as the final sort key.
+
+### Catalog load and provider resilience
+A per-instance snapshot shares sorted catalog gaps for up to five seconds. Search, filtering and paging run against this snapshot. Matrix backfill uses at most eight concurrent titles, skips duplicates and falls back to local data after 2.5 seconds. A subsequent request can retry.

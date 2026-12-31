@@ -811,13 +811,22 @@ pub async fn get_title_group_completeness(
         return Ok(HttpResponse::Ok().json(computed.response));
     }
 
-    let meta = try_lazy_backfill_metadata(
-        &arc,
-        title_group_id,
-        &tg.external_links,
-        existing_meta.as_ref(),
-    )
-    .await;
+    // Keep local coverage available while a provider is slow or a refresh is in progress.
+    let meta = if let Some(_guard) = arc.completeness.try_refresh(title_group_id) {
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2500),
+            try_lazy_backfill_metadata(
+                &arc,
+                title_group_id,
+                &tg.external_links,
+                existing_meta.as_ref(),
+            ),
+        )
+        .await
+        .unwrap_or(existing_meta)
+    } else {
+        existing_meta
+    };
 
     let batch_ids: Vec<i64> = releases
         .iter()
@@ -906,6 +915,91 @@ pub async fn get_catalog_gaps(
         .map(str::to_ascii_lowercase);
     let limit = usize::try_from(query.limit.unwrap_or(48).clamp(1, 100)).unwrap_or(48);
 
+    // One sorted, user-independent snapshot per API instance. Never cache failures.
+    let snapshot = {
+        let mut cache = arc.completeness.gaps.lock().await;
+        if let Some(snapshot) = cache.as_ref().filter(|v| v.fresh()) {
+            snapshot.clone()
+        } else {
+            let items = build_catalog_gaps(&arc).await?;
+            let snapshot = std::sync::Arc::new(GapSnapshot {
+                built: std::time::Instant::now(),
+                items,
+            });
+            *cache = Some(snapshot.clone());
+            snapshot
+        }
+    };
+    let result = snapshot.page(
+        kind_filter,
+        q_lower.as_deref(),
+        query.offset.unwrap_or_default() as usize,
+        limit,
+    );
+    Ok(HttpResponse::Ok().json(result))
+}
+
+#[derive(Default)]
+pub(crate) struct CompletenessState {
+    gaps: tokio::sync::Mutex<Option<std::sync::Arc<GapSnapshot>>>,
+    refreshing: std::sync::Mutex<BTreeSet<i32>>,
+}
+struct RefreshGuard<'a>(&'a CompletenessState, i32);
+impl Drop for RefreshGuard<'_> {
+    fn drop(&mut self) {
+        self.0
+            .refreshing
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.1);
+    }
+}
+impl CompletenessState {
+    fn try_refresh(&self, id: i32) -> Option<RefreshGuard<'_>> {
+        let mut ids = self.refreshing.lock().unwrap_or_else(|e| e.into_inner());
+        if ids.len() >= 8 || !ids.insert(id) {
+            return None;
+        }
+        Some(RefreshGuard(self, id))
+    }
+}
+struct GapSnapshot {
+    built: std::time::Instant,
+    items: Vec<NzbCatalogGapItem>,
+}
+impl GapSnapshot {
+    fn fresh(&self) -> bool {
+        self.built.elapsed() < std::time::Duration::from_secs(5)
+    }
+    fn page(
+        &self,
+        kind: &str,
+        q: Option<&str>,
+        offset: usize,
+        limit: usize,
+    ) -> NzbCatalogGapsResponse {
+        let mut total_incomplete = 0;
+        let mut items = Vec::with_capacity(limit);
+        for item in &self.items {
+            if (kind == "missing_episode" && item.missing_episodes == 0)
+                || (kind == "pack_only" && item.missing_episodes != 0)
+                || q.is_some_and(|term| !item.title.to_ascii_lowercase().contains(term))
+            {
+                continue;
+            }
+            if total_incomplete >= offset && items.len() < limit {
+                items.push(item.clone());
+            }
+            total_incomplete += 1;
+        }
+        NzbCatalogGapsResponse {
+            total_incomplete,
+            items,
+        }
+    }
+}
+
+async fn build_catalog_gaps(arc: &Arcadia) -> Result<Vec<NzbCatalogGapItem>> {
     let titles = arc.pool.list_episodic_catalog_titles_for_gaps().await?;
     let all_releases = arc
         .pool
@@ -937,11 +1031,6 @@ pub async fn get_catalog_gaps(
 
     let mut items = Vec::new();
     for t in titles {
-        if let Some(ref q) = q_lower
-            && !t.title.to_ascii_lowercase().contains(q)
-        {
-            continue;
-        }
         let tg_releases = releases_by_tg
             .get(&t.title_group_id)
             .map(Vec::as_slice)
@@ -971,15 +1060,6 @@ pub async fn get_catalog_gaps(
         let is_missing = missing > 0;
         let is_pack_only = !is_missing && expected > 0 && individual < expected && has_pack;
         if !is_missing && !is_pack_only {
-            continue;
-        }
-
-        let include = match kind_filter {
-            "missing_episode" => is_missing,
-            "pack_only" => is_pack_only,
-            _ => true,
-        };
-        if !include {
             continue;
         }
 
@@ -1014,17 +1094,7 @@ pub async fn get_catalog_gaps(
             .then_with(|| a.title_group_id.cmp(&b.title_group_id))
     });
 
-    let total_incomplete = items.len();
-    let items = items
-        .into_iter()
-        .skip(query.offset.unwrap_or_default() as usize)
-        .take(limit)
-        .collect();
-
-    Ok(HttpResponse::Ok().json(NzbCatalogGapsResponse {
-        total_incomplete,
-        items,
-    }))
+    Ok(items)
 }
 
 #[cfg(test)]
@@ -1403,6 +1473,19 @@ mod tests {
 #[cfg(test)]
 mod regression {
     use super::*;
+    #[test]
+    fn refresh_is_bounded_and_released_on_cancel() {
+        let state = CompletenessState::default();
+        let guards: Vec<_> = (0..8).filter_map(|i| state.try_refresh(i)).collect();
+        assert_eq!(guards.len(), 8);
+        assert!(state.try_refresh(9).is_none());
+        drop(guards);
+        let guard = state.try_refresh(9);
+        assert!(guard.is_some());
+        assert!(state.try_refresh(9).is_none());
+        drop(guard);
+        assert!(state.try_refresh(9).is_some());
+    }
     #[test]
     fn retry_missing_provider_independently() {
         assert!(!missing_anime_counts(Some(12), None));

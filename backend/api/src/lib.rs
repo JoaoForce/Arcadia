@@ -66,6 +66,7 @@ pub struct Arcadia {
     pub mal_ranking_cache: MalRankingCache,
     /// 24-hour cached AniDB title dump, Fribb cross-map, and rate-limited AniDB HTTP client state.
     pub anime_hub: AnimeHubState,
+    pub(crate) completeness: handlers::nzb::completeness::CompletenessState,
 }
 
 impl Deref for Arcadia {
@@ -146,6 +147,7 @@ impl Arcadia {
             integration_breakers: CircuitBreakerRegistry::default(),
             mal_ranking_cache: MalRankingCache::default(),
             anime_hub: AnimeHubState::default(),
+            completeness: Default::default(),
         })
     }
 
