@@ -41,3 +41,34 @@ it('ignores universal tags but can explain a format match', () => {
   a.formatLabel = b.formatLabel = 'TV'
   expect(recommendations([b], [a])[0].reason).toBe('TV')
 })
+
+import { decodeRules, encodeRules, rankEpisodes, extendCatalog } from '../discovery'
+import { searchable } from '../../components/staff/tableSearch'
+it('prefers a matching primary before a newer alternative and separates seasons', () => {
+  const main = { id: 1, season: 1, tags: ['1080p', 'Dual'] }
+  const alt = { id: 2, season: 1, tags: ['720p'] }
+  const rules = [['1080p', 'Dual'], ['720p']]
+  expect(decodeRules(encodeRules(rules))).toEqual(rules)
+  expect(decodeRules('H.265')).toEqual([['HEVC']])
+  expect(rankEpisodes([{ number: 1, releases: [alt, main, { ...alt, id: 3, season: 2 }] }], rules, (r) => r.tags)).toEqual([
+    { id: 1, rank: 0 },
+    { id: 3, rank: 1 },
+  ])
+})
+it('deduplicates across pages and prevents a repeated page loop', async () => {
+  const page = Array.from({ length: 500 }, (_, i) => card(String(i), []))
+  const all = await extendCatalog(
+    page,
+    async (offset) => [page[0], card(String(offset), [])],
+    () => false,
+  )
+  expect(all).toHaveLength(501)
+  await expect(
+    extendCatalog(
+      page,
+      async () => page,
+      () => false,
+    ),
+  ).rejects.toThrow()
+})
+it('matches accents and case in staff searches', () => expect(searchable(' Edição  ÁGIL ')).toBe('edicao  agil'))

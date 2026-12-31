@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import defaultCover from '@/assets/default_cover'
 import { bytesToReadable } from '@/services/helpers'
@@ -12,7 +12,7 @@ import { useNotificationsStore } from '@/stores/notifications'
 const notifications = useNotificationsStore()
 const { locale, t } = useI18n()
 const pt = computed(() => locale.value === 'pt-BR')
-const cards = ref<CatalogCardEntry[]>([]),
+const cards = shallowRef<CatalogCardEntry[]>([]),
   recent = ref<NzbReleaseSummary[]>([]),
   list = ref<NzbAnimeWatchlistRow[]>([])
 const slide = ref(0),
@@ -22,7 +22,7 @@ const slide = ref(0),
   saveError = ref(false),
   listFailed = ref(false)
 const lookup = (c: CatalogCardEntry) => list.value.find((w) => matchesAnime(w, c.title, c.anilistId))
-import { genres, highlights, recommendations } from '@/services/discovery'
+import { extendCatalog, genres, highlights, recommendations } from '@/services/discovery'
 const broken = ref<string[]>([])
 const featured = computed(() => highlights(cards.value.filter((c) => !broken.value.includes(c.key))))
 function skipBanner(key: string) {
@@ -47,7 +47,12 @@ const rails = computed(() =>
   ].filter((r, i) => r.items.length >= (i === 3 ? 3 : 1)),
 )
 const todayCount = computed(() => recent.value.filter((r) => localDay(new Date(r.created_at)) === localDay()).length)
+let generation = 0
+onUnmounted(() => {
+  generation++
+})
 function load() {
+  const run = ++generation
   loading.value = true
   failed.value = false
   listFailed.value = false
@@ -62,7 +67,23 @@ function load() {
     })
   return Promise.allSettled([getCards(), searchNzbReleases({ category_id: 5070, status: 'approved', limit: 30, offset: 0 }), listAnimeWatchlist()])
     .then(([a, b, c]) => {
-      if (a.status === 'fulfilled') cards.value = a.value
+      if (run !== generation) return
+      if (a.status === 'fulfilled') {
+        cards.value = a.value
+        if (a.value.length === 500) {
+          extendCatalog(a.value, getCards, () => generation !== run)
+            .then((all) => {
+              if (run !== generation) return
+              const active = hero.value?.key
+              cards.value = all
+              const index = featured.value.findIndex((c) => c.key === active)
+              slide.value = index < 0 ? 0 : index
+            })
+            .catch(() => {
+              if (run === generation) failed.value = true
+            })
+        }
+      }
       if (b.status === 'fulfilled') recent.value = b.value.items
       if (c.status === 'fulfilled') list.value = c.value
       listFailed.value = c.status === 'rejected'
@@ -488,6 +509,25 @@ aside header:not(:first-of-type) {
   }
   .feature h1 {
     font-size: 1.9rem;
+  }
+}
+@media (width<576px) {
+  .feature {
+    align-items: flex-end;
+  }
+  .feature img {
+    height: auto;
+    max-height: 60%;
+    object-fit: contain;
+    object-position: top center;
+    mask-image: linear-gradient(to bottom, var(--p-surface-950) 68%, transparent);
+  }
+  .feature::after {
+    background: linear-gradient(0deg, var(--p-surface-950) 43%, transparent 75%);
+  }
+  .feature .copy {
+    padding-top: clamp(9rem, 43vw, 15rem);
+    width: 100%;
   }
 }
 </style>

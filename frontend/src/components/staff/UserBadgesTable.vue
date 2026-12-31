@@ -12,8 +12,12 @@
               <i class="pi pi-plus" aria-hidden="true" /> {{ t('user_badge.create_user_badge') }}
             </button>
           </div>
+          <StaffFilter v-model="visibleBadgesQuery" :count="visibleBadgesRows.length" />
           <DataTable
-            :value="visibleBadges"
+            :key="visibleBadgesQuery"
+            v-bind="pageProps"
+            :paginator="visibleBadgesRows.length > 20"
+            :value="visibleBadgesRows"
             :loading="loadingBadges"
             size="small"
             :sortField="badgesSort.sortField.value === 'category' ? categoryNameOf : badgesSort.sortField.value"
@@ -102,8 +106,12 @@
               <i class="pi pi-plus" aria-hidden="true" /> {{ t('user_badge.create_user_badge_category') }}
             </button>
           </div>
+          <StaffFilter v-model="categoriesQuery" :count="categoriesRows.length" />
           <DataTable
-            :value="categories"
+            :key="categoriesQuery"
+            v-bind="pageProps"
+            :paginator="categoriesRows.length > 20"
+            :value="categoriesRows"
             :loading="loadingCategories"
             size="small"
             stripedRows
@@ -179,6 +187,8 @@
 </template>
 
 <script setup lang="ts">
+import StaffFilter from './StaffFilter.vue'
+import { searchable, pageProps } from './tableSearch'
 import TimeAgo from '@/components/TimeAgo.vue'
 import { ref, computed, onMounted } from 'vue'
 import { legacyTracker } from '@/services/legacy'
@@ -321,6 +331,16 @@ onMounted(() => {
     .finally(() => {
       loadingCategories.value = false
     })
+})
+const visibleBadgesQuery = ref('')
+const visibleBadgesRows = computed(() => {
+  const q = searchable(visibleBadgesQuery.value)
+  return q ? visibleBadges.value.filter((item) => searchable(item.name + ' ' + item.description + ' ' + categoryNameOf(item)).includes(q)) : visibleBadges.value
+})
+const categoriesQuery = ref('')
+const categoriesRows = computed(() => {
+  const q = searchable(categoriesQuery.value)
+  return q ? categories.value.filter((item) => searchable(item.name).includes(q)) : categories.value
 })
 </script>
 

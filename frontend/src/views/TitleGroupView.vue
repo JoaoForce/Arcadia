@@ -46,11 +46,31 @@
               <button type="button" class="quick-upload-pill" @click="resetQuality">
                 {{ pt ? 'Mais recente' : 'Latest' }}
               </button>
-              <div aria-live="polite">{{ matched.length }} {{ pt ? 'episódios compatíveis' : 'matching episodes' }}</div>
+              <div class="fallback-rule" v-for="(row, i) in alternatives" :key="i">
+                <strong>{{ pt ? 'Alternativa' : 'Fallback' }} {{ i + 1 }}</strong>
+                <button class="quick-upload-pill" @click="moveUpQuality(i)">{{ pt ? 'Subir prioridade' : 'Move up' }}</button>
+                <button class="quick-upload-pill" @click="removeAlternative(i)">{{ pt ? 'Remover' : 'Remove' }}</button>
+                <label v-for="option in new Set([...versionOptions, ...row])" :key="option"
+                  ><input type="checkbox" v-model="alternatives[i]" :value="option" @change="changeQuality" />{{ option }}</label
+                >
+              </div>
+              <button v-if="alternatives.length < 3" :disabled="!preference.length || incompleteRules" class="quick-upload-pill" @click="addAlternative">
+                {{ pt ? '+ Alternativa' : '+ Fallback' }}
+              </button>
+              <div v-if="tooLong" role="alert">
+                {{ pt ? 'Reduza os critérios para salvar (limite de 128 caracteres).' : 'Reduce criteria to save (128 character limit).' }}
+              </div>
+              <div v-if="incompleteRules">
+                {{ pt ? 'Escolha ao menos um critério em cada prioridade.' : 'Choose at least one condition for each priority.' }}
+              </div>
+              <div v-else aria-live="polite">
+                {{ matched.length }} {{ pt ? 'episódios compatíveis' : 'matching episodes' }}
+                <span v-if="alternatives.length"> · {{ ranked.filter((x) => x.rank > 0).length }} {{ pt ? 'por alternativa' : 'via fallback' }}</span>
+              </div>
             </fieldset>
-            <button class="quick-upload-pill" :disabled="savingQuality || (!!preference.length && !matched.length)" @click="persistQuality">
+            <button class="quick-upload-pill" :disabled="savingQuality || tooLong || incompleteRules || !matched.length" @click="persistQuality">
               {{ pt ? 'Salvar preferência' : 'Save preference' }}</button><span role="status">{{ qualityMessage }}</span>
-            <button class="quick-upload-pill" :disabled="!matched.length" @click="chooseVersions">
+            <button class="quick-upload-pill" :disabled="incompleteRules || !matched.length" @click="chooseVersions">
               {{ pt ? 'Uma versão por episódio' : 'One per episode' }}
             </button>
             <button class="quick-upload-pill" @click="selectedReleaseIds = []">{{ pt ? 'Limpar' : 'Clear' }}</button>
@@ -1162,19 +1182,48 @@ const episodeGroups = computed<EpisodeGroupCard[]>(() => {
 const episodeSwitchCount = computed(() => allEpisodeGroups.value.length)
 
 import { readQuality, saveQuality } from '@/services/animeFeed'
-import { canonical, criteria, fits } from '@/services/discovery'
+import { canonical, decodeRules, encodeRules, rankEpisodes } from '@/services/discovery'
 const preference = ref<string[]>([])
+const alternatives = ref<string[][]>([])
+const rules = computed(() => [preference.value, ...alternatives.value])
+const encoded = computed(() => encodeRules(rules.value))
+const tooLong = computed(() => Array.from(encoded.value).length > 128)
+const edited = ref(false)
+function addAlternative() {
+  alternatives.value.push([])
+  changeQuality()
+}
+function moveUpQuality(index: number) {
+  const rows = rules.value.slice()
+  const previous = rows[index]
+  rows[index] = rows[index + 1]
+  rows[index + 1] = previous
+  preference.value = rows[0]
+  alternatives.value = rows.slice(1)
+  changeQuality()
+}
+function removeAlternative(index: number) {
+  alternatives.value.splice(index, 1)
+  changeQuality()
+}
 const savingQuality = ref(false),
   qualityMessage = ref('')
 watch(
   () => userStore.id,
   (id) => {
     preference.value = []
+    alternatives.value = []
+    edited.value = false
     qualityMessage.value = ''
     if (!id) return
     readQuality()
       .then((value) => {
-        if (userStore.id === id && !preference.value.length) preference.value = criteria(value)
+        if (userStore.id === id && !edited.value) {
+          const [first, ...rest] = decodeRules(value)
+          preference.value = first
+          alternatives.value = rest
+          if (first.length) selectedReleaseIds.value = []
+        }
       })
       .catch(() => {
         qualityMessage.value = pt.value ? 'Preferência indisponível' : 'Preference unavailable'
@@ -1183,16 +1232,18 @@ watch(
   { immediate: true },
 )
 function changeQuality() {
+  edited.value = true
   selectedReleaseIds.value = []
   qualityMessage.value = ''
 }
 function resetQuality() {
   changeQuality()
+  alternatives.value = []
   preference.value = []
 }
 function persistQuality() {
   savingQuality.value = true
-  saveQuality(preference.value.length ? JSON.stringify(preference.value) : '')
+  saveQuality(encoded.value)
     .then(() => {
       qualityMessage.value = pt.value ? 'Preferência salva na conta.' : 'Saved to account.'
     })
@@ -1210,18 +1261,9 @@ function traits(r: NzbReleaseSummary) {
   )
 }
 const versionOptions = computed(() => Array.from(new Set(episodeGroups.value.flatMap((ep) => ep.releases.flatMap(traits)))))
-const matched = computed(() => {
-  const seen = new Set<string>()
-  const selected: number[] = []
-  for (const ep of episodeGroups.value)
-    for (const r of ep.releases) {
-      const key = [r.season ?? 1, r.special_kind, ep.number].join('/')
-      if (seen.has(key) || !fits(traits(r), preference.value)) continue
-      seen.add(key)
-      selected.push(r.id)
-    }
-  return selected
-})
+const ranked = computed(() => rankEpisodes(episodeGroups.value, rules.value, traits))
+const matched = computed(() => ranked.value.map((entry) => entry.id))
+const incompleteRules = computed(() => alternatives.value.length > 0 && rules.value.some((rule) => !rule.length))
 function chooseVersions() {
   selectedReleaseIds.value = [...matched.value]
 }
@@ -2471,6 +2513,15 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   align-items: center;
   width: 100%;
   min-width: 0;
+}
+.fallback-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  border-top: 1px solid var(--p-surface-700);
+  padding-top: 1rem;
 }
 .quality-list label {
   display: flex;

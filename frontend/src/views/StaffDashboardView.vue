@@ -785,4 +785,20 @@ watch(
     min-width: 0;
   }
 }
+@media (width<576px) {
+  .staff-content-card :deep(.p-paginator) {
+    gap: 0;
+    padding: 0.5rem 0;
+  }
+  .staff-content-card :deep(.p-paginator button) {
+    min-width: 2.25rem;
+    width: 2.25rem;
+  }
+  .staff-content-card :deep(.p-paginator-current) {
+    font-size: 0.82rem;
+  }
+  .staff-content-card :deep(.user-badges-table tbody td.desktop-only) {
+    display: none;
+  }
+}
 </style>

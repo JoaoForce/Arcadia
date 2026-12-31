@@ -1,8 +1,12 @@
 <template>
   <div class="emojis-manager">
     <p>{{ t('emoji_management.description') }}</p>
+    <StaffFilter v-model="emojisQuery" :count="emojisRows.length" />
     <DataTable
-      :value="emojis"
+      :key="emojisQuery"
+      v-bind="pageProps"
+      :paginator="emojisRows.length > 20"
+      :value="emojisRows"
       size="small"
       dataKey="id"
       :sortField="sortField === 'uses' ? usesOf : sortField"
@@ -56,7 +60,7 @@
             size="small"
             text
             rounded
-            :disabled="reordering || !manualOrderShown || isFirst(slotProps.data)"
+            :disabled="reordering || !!emojisQuery.trim() || !manualOrderShown || isFirst(slotProps.data)"
             v-tooltip.top="t('emoji_management.move_up')"
             @click="moveUp(slotProps.data)"
           />
@@ -65,7 +69,7 @@
             size="small"
             text
             rounded
-            :disabled="reordering || !manualOrderShown || isLast(slotProps.data)"
+            :disabled="reordering || !!emojisQuery.trim() || !manualOrderShown || isLast(slotProps.data)"
             v-tooltip.top="t('emoji_management.move_down')"
             @click="moveDown(slotProps.data)"
           />
@@ -122,6 +126,8 @@
 </template>
 
 <script setup lang="ts">
+import StaffFilter from './StaffFilter.vue'
+import { searchable, pageProps } from './tableSearch'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DataTable from 'primevue/datatable'
@@ -345,6 +351,11 @@ const onEmojiDeleted = () => {
   emojisStore.invalidate()
   loadCatalogue()
 }
+const emojisQuery = ref('')
+const emojisRows = computed(() => {
+  const q = searchable(emojisQuery.value)
+  return q ? emojis.value.filter((item) => searchable(item.name + ' ' + (item.unicode_character ?? '')).includes(q)) : emojis.value
+})
 </script>
 
 <style scoped>

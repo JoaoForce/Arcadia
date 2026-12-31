@@ -61,3 +61,49 @@ export function criteria(value: string): string[] {
 export function fits(options: string[], selected: string[]) {
   return selected.every((x) => options.includes(x))
 }
+
+export function decodeRules(value: string): string[][] {
+  if (value.startsWith('[[')) {
+    try {
+      const parsed: unknown = JSON.parse(value)
+      if (Array.isArray(parsed) && parsed.length <= 4 && parsed.every((row) => Array.isArray(row) && row.length > 0 && row.every((v) => typeof v === 'string')))
+        return parsed.map((row) => row.map(canonical))
+    } catch {
+      /* Keep a legacy string as a single condition. */
+    }
+  }
+  return [criteria(value)]
+}
+export function encodeRules(rules: string[][]) {
+  if (rules.length === 1) return rules[0].length ? JSON.stringify(rules[0]) : ''
+  return JSON.stringify(rules)
+}
+
+export function rankEpisodes<T extends { id: number; season?: number | null; special_kind?: string | null }>(
+  episodes: { number: number; releases: T[] }[],
+  rules: string[][],
+  traits: (release: T) => string[],
+) {
+  const chosen = new Map<string, { id: number; rank: number }>()
+  for (const episode of episodes)
+    for (const release of episode.releases) {
+      const key = [release.season ?? 1, release.special_kind, episode.number].join('/')
+      const options = traits(release)
+      const rank = rules.findIndex((rule) => fits(options, rule))
+      if (rank >= 0 && rank < (chosen.get(key)?.rank ?? Infinity)) chosen.set(key, { id: release.id, rank })
+    }
+  return [...chosen.values()]
+}
+
+export function extendCatalog(first: Card[], next: (offset: number) => Promise<Card[]>, cancelled: () => boolean) {
+  const unique = new Map<string, Card>()
+  function consume(rows: Card[], offset: number): Promise<Card[]> {
+    const previous = unique.size
+    for (const card of rows) if (!unique.has(card.key)) unique.set(card.key, card)
+    if (rows.length === 500 && unique.size === previous) throw new Error('Repeated catalog page')
+    if (rows.length < 500 || cancelled()) return Promise.resolve(Array.from(unique.values()))
+    const start = offset + rows.length
+    return next(start).then((page) => consume(page, start))
+  }
+  return consume(first, 0)
+}
