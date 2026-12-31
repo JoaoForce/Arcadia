@@ -40,7 +40,7 @@
             <fieldset class="quality-list" :disabled="savingQuality">
               <legend>{{ pt ? 'Combinar critérios · todos obrigatórios' : 'Match all criteria' }}</legend>
               <label v-for="option in new Set([...versionOptions, ...preference])" :key="option"
-                ><input type="checkbox" v-model="preference" :value="option" @change="qualityMessage = ''" />{{ option }}
+                ><input type="checkbox" v-model="preference" :value="option" @change="changeQuality" />{{ option }}
                 {{ versionOptions.includes(option) ? '' : pt ? '(indisponível)' : '(unavailable)' }}</label
               >
               <button type="button" class="quick-upload-pill" @click="resetQuality">
@@ -48,7 +48,7 @@
               </button>
               <div aria-live="polite">{{ matched.length }} {{ pt ? 'episódios compatíveis' : 'matching episodes' }}</div>
             </fieldset>
-            <button class="quick-upload-pill" :disabled="savingQuality" @click="persistQuality">
+            <button class="quick-upload-pill" :disabled="savingQuality || (!!preference.length && !matched.length)" @click="persistQuality">
               {{ pt ? 'Salvar preferência' : 'Save preference' }}</button><span role="status">{{ qualityMessage }}</span>
             <button class="quick-upload-pill" :disabled="!matched.length" @click="chooseVersions">
               {{ pt ? 'Uma versão por episódio' : 'One per episode' }}
@@ -1162,7 +1162,7 @@ const episodeGroups = computed<EpisodeGroupCard[]>(() => {
 const episodeSwitchCount = computed(() => allEpisodeGroups.value.length)
 
 import { readQuality, saveQuality } from '@/services/animeFeed'
-import { criteria, fits } from '@/services/discovery'
+import { canonical, criteria, fits } from '@/services/discovery'
 const preference = ref<string[]>([])
 const savingQuality = ref(false),
   qualityMessage = ref('')
@@ -1182,9 +1182,13 @@ watch(
   },
   { immediate: true },
 )
-function resetQuality() {
-  preference.value = []
+function changeQuality() {
+  selectedReleaseIds.value = []
   qualityMessage.value = ''
+}
+function resetQuality() {
+  changeQuality()
+  preference.value = []
 }
 function persistQuality() {
   savingQuality.value = true
@@ -1201,7 +1205,9 @@ function persistQuality() {
 }
 
 function traits(r: NzbReleaseSummary) {
-  return [r.release_group, r.source, r.resolution, r.video_codec, r.dual_audio ? 'Dual' : null].filter((x): x is string => Boolean(x))
+  return [r.release_group, r.source && canonical(r.source), r.resolution, r.video_codec && canonical(r.video_codec), r.dual_audio ? 'Dual' : null].filter(
+    (x): x is string => Boolean(x),
+  )
 }
 const versionOptions = computed(() => Array.from(new Set(episodeGroups.value.flatMap((ep) => ep.releases.flatMap(traits)))))
 const matched = computed(() => {

@@ -33,3 +33,11 @@ it('excludes followed and unrelated titles', () => {
   const a = card('a', ['Drama'])
   expect(recommendations([a, card('b', ['Drama']), card('c', [])], [a]).map((x) => x.card.key)).toEqual(['b'])
 })
+
+it('ignores universal tags but can explain a format match', () => {
+  const a = card('a', ['anime'])
+  const b = card('b', ['anime'])
+  expect(recommendations([b], [a])).toEqual([])
+  a.formatLabel = b.formatLabel = 'TV'
+  expect(recommendations([b], [a])[0].reason).toBe('TV')
+})

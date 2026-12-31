@@ -22,7 +22,7 @@ const slide = ref(0),
   saveError = ref(false),
   listFailed = ref(false)
 const lookup = (c: CatalogCardEntry) => list.value.find((w) => matchesAnime(w, c.title, c.anilistId))
-import { highlights, recommendations } from '@/services/discovery'
+import { genres, highlights, recommendations } from '@/services/discovery'
 const broken = ref<string[]>([])
 const featured = computed(() => highlights(cards.value.filter((c) => !broken.value.includes(c.key))))
 function skipBanner(key: string) {
@@ -114,7 +114,7 @@ onMounted(load)
         <div class="copy">
           <small><i class="pi pi-sparkles" /> {{ pt ? 'Destaque do catálogo' : 'Spotlight' }}</small>
           <h1>{{ hero.title }}</h1>
-          <div class="genres" v-if="hero.tags?.length">{{ hero.tags.slice(0, 3).join(' · ') }}</div>
+          <div class="genres" v-if="genres(hero.tags).length">{{ genres(hero.tags).slice(0, 3).join(' · ') }}</div>
           <p>{{ [hero.year, hero.formatLabel, ...hero.resolutions.slice(0, 2), nzbLabel(hero.nzbCount)].filter(Boolean).join('  ·  ') }}</p>
           <div class="actions">
             <RouterLink class="primary" :to="hero.href">{{ pt ? 'Ver detalhes' : 'View details' }} <i class="pi pi-arrow-right" /></RouterLink>
