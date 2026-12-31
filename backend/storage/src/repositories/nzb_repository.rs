@@ -2123,7 +2123,8 @@ impl ConnectionPool {
                     tg.master_group_id,
                     tg.series_id,
                     m.tvdb_id,
-                    m.tmdb_id
+                    m.tmdb_id,
+                    m.primary_season
                 FROM title_groups tg
                 LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id
                 WHERE tg.id = $1
@@ -2135,10 +2136,20 @@ impl ConnectionPool {
             FROM title_groups tg
             JOIN target t ON tg.id <> t.id
             LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id
-            WHERE (t.master_group_id IS NOT NULL AND tg.master_group_id = t.master_group_id)
-               OR (t.series_id IS NOT NULL AND tg.series_id = t.series_id)
-               OR (t.tvdb_id IS NOT NULL AND m.tvdb_id = t.tvdb_id)
-               OR (t.tmdb_id IS NOT NULL AND m.tmdb_id = t.tmdb_id)
+            WHERE tg.content_type NOT IN ('movie', 'music', 'book')
+              AND COALESCE(LOWER(m.format_kind), 'tv') NOT IN ('filme', 'especial', 'ova')
+              AND (
+                  (t.master_group_id IS NOT NULL AND tg.master_group_id = t.master_group_id)
+                  OR (t.series_id IS NOT NULL AND tg.series_id = t.series_id)
+                  OR (
+                      (
+                          (t.tvdb_id IS NOT NULL AND m.tvdb_id = t.tvdb_id)
+                          OR (t.tmdb_id IS NOT NULL AND m.tmdb_id = t.tmdb_id)
+                      )
+                      AND m.primary_season IS NOT NULL
+                      AND m.primary_season IS DISTINCT FROM COALESCE(t.primary_season, 1)
+                  )
+              )
             ORDER BY m.primary_season ASC NULLS LAST, tg.id ASC
             "#,
             title_group_id

@@ -300,8 +300,13 @@ pub fn compute_title_completeness(
             continue;
         }
 
+        let is_standalone_special_title = season_counts.is_empty()
+            && matches!(
+                meta.format_kind.map(|s| s.to_ascii_lowercase()).as_deref(),
+                Some("especial" | "special" | "ova" | "ona")
+            );
         let is_special = is_special_release(special_kind.as_deref(), season_opt);
-        let season_num = if is_special {
+        let season_num = if is_special && !(is_standalone_special_title && season_opt.is_none()) {
             0
         } else {
             season_opt.unwrap_or(primary_season).max(1)
@@ -376,9 +381,16 @@ pub fn compute_title_completeness(
         }
 
         if is_special {
-            let season_entry = coverage.entry(0).or_default();
-            season_entry.unnumbered_special_releases =
-                season_entry.unnumbered_special_releases.saturating_add(1);
+            if season_num > 0 {
+                let season_entry = coverage.entry(season_num).or_default();
+                let hit = season_entry.episodes.entry(1).or_default();
+                hit.individual_hits = hit.individual_hits.saturating_add(1);
+                season_entry.max_seen_episode = season_entry.max_seen_episode.max(1);
+            } else {
+                let season_entry = coverage.entry(0).or_default();
+                season_entry.unnumbered_special_releases =
+                    season_entry.unnumbered_special_releases.saturating_add(1);
+            }
         }
     }
 
@@ -1297,5 +1309,42 @@ mod tests {
         );
         assert_eq!(without_sp.response.seasons.len(), 1);
         assert_eq!(without_sp.response.seasons[0].season_number, 1);
+    }
+
+    #[test]
+    fn standalone_special_title_counts_unnumbered_special_as_covered() {
+        let mut sp = mk_rel(
+            71,
+            "One.Piece.Fan.Letter.SPECIAL.1080p.BluRay.HEVC.Dual-Audio.PT-BR-Arcadia",
+            None,
+            None,
+            None,
+            None,
+            false,
+        );
+        sp.special_kind = Some("special".to_owned());
+        let computed = compute_title_completeness(
+            25,
+            true,
+            CompletenessMeta {
+                total_episodes: Some(1),
+                aired_episodes: None,
+                primary_season: None,
+                season_episode_counts: None,
+                episode_titles: None,
+                format_kind: Some("Especial"),
+            },
+            &[sp],
+            &HashMap::new(),
+            Vec::new(),
+        );
+        assert_eq!(computed.response.covered_episodes, 1);
+        assert_eq!(computed.response.expected_episodes, 1);
+        assert_eq!(computed.response.completion_percent, 100);
+        assert_eq!(computed.missing_episodes, 0);
+        assert!(computed.sample_missing_codes.is_empty());
+        assert_eq!(computed.response.seasons.len(), 1);
+        assert_eq!(computed.response.seasons[0].season_number, 1);
+        assert_eq!(computed.response.seasons[0].status, "complete");
     }
 }
