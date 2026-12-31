@@ -1399,7 +1399,7 @@ pub async fn resolve_and_optionally_import_anime(
             .by_norm_key
             .iter()
             .filter(|(k, _)| one_edit(&key, k))
-            .flat_map(|(_, v)| v.iter().filter(|(_, w)| *w >= 3).map(|(id, _)| *id))
+            .flat_map(|(_, v)| v.iter().filter(|(_, w)| *w > 0).map(|(id, _)| *id))
             .collect();
         near.sort_unstable();
         near.dedup();
