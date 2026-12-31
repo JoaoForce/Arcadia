@@ -52,6 +52,14 @@ function move(i: number, step: number) {
   if (step) selected.value.splice(i + step, 0, ...item)
   notice.value = ''
 }
+function add(id: number | null) {
+  if (id) selected.value.push(id)
+  notice.value = ''
+}
+function undo() {
+  selected.value = [...saved.value]
+  notice.value = ''
+}
 function save() {
   saving.value = true
   notice.value = ''
@@ -100,10 +108,7 @@ onMounted(load)
           <button
             v-for="c in results"
             :key="c.key"
-            @click="
-              c.titleGroupId && selected.push(c.titleGroupId)
-              notice = ''
-            "
+            @click="add(c.titleGroupId)"
           >
             + {{ c.title }}
           </button>
@@ -114,10 +119,7 @@ onMounted(load)
         <button class="publish" :disabled="!dirty" @click="save">{{ pt ? 'Publicar destaques' : 'Publish' }} ({{ selected.length }}/5)</button>
         <button
           v-if="dirty"
-          @click="
-            selected = [...saved]
-            notice = ''
-          "
+          @click="undo"
         >
           {{ pt ? 'Desfazer' : 'Undo' }}
         </button>
