@@ -37,7 +37,7 @@ const dismiss = (message: ToastMessageOptions) => {
 }
 
 const show = (category: string, detail: string, severity: string = 'info') => {
-  if (!dismissedCategories.has(category)) showToast(category, detail, severity, severity === 'info' ? 8000 : undefined, false, 'bottom-right')
+  if (!dismissedCategories.has(category)) showToast(category, detail, severity, severity === 'info' ? 4000 : undefined, false, 'bottom-right')
 }
 
 const viewRoutes = computed<Record<string, string>>(() => ({

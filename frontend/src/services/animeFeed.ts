@@ -1,6 +1,7 @@
 import api from './api/api'
 import type { NzbAnimeWatchlistRow } from './api/nzbService'
 export interface CatalogCardEntry {
+  position?: number | null
   key: string
   banner: string | null
   latest: string | null
@@ -67,4 +68,14 @@ export interface Broadcast {
 }
 export function getBroadcasts(airing: string) {
   return api.get<{ data: { rows: Broadcast[]; more: boolean } | null }>('/api/nzb/anime/cards', { params: { airing } }).then((res) => res.data.data)
+}
+
+export function saveSpotlights(ids: number[]) {
+  return api.put<{ data: number[] }>('/api/nzb/anime/spotlights', ids).then((r) => r.data.data)
+}
+export function readQuality() {
+  return api.get<{ data: string }>('/api/nzb/anime/preference').then((r) => r.data.data)
+}
+export function saveQuality(preference: string) {
+  return api.put<{ data: string }>('/api/nzb/anime/preference', { preference }).then((r) => r.data.data)
 }

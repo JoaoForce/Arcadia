@@ -1,5 +1,7 @@
 <template>
   <div class="site-highlights-manager">
+    <HomeSpotlights />
+    <h3>{{ locale === 'pt-BR' ? 'Destaques vinculados ao fórum' : 'Forum highlights' }}</h3>
     <div class="text-center mb-3" style="color: var(--p-text-color)">
       <button type="button" class="staff-create" @click="openDialog()"><i class="pi pi-plus" aria-hidden="true" /> {{ t('site_highlights.add_new') }}</button>
     </div>
@@ -68,7 +70,8 @@ import { useSortQuery } from '@/composables/useSortQuery'
 import { siteHighlightLink } from '@/services/helpers'
 import { showToast } from '@/main'
 
-const { t } = useI18n()
+import HomeSpotlights from './HomeSpotlights.vue'
+const { t, locale } = useI18n()
 
 const highlights = ref<SiteHighlight[]>([])
 const { sortField, sortOrder, onSort } = useSortQuery(

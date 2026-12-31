@@ -36,17 +36,19 @@
           size="small"
           @change="search"
         />
-        <span>{{ t('applied_tag.user_applied_tags_period') }}</span>
-        <Select
-          v-model="period"
-          :options="
-            ['last_day', 'last_week', 'last_month', 'last_year', 'all_time', 'custom_range'].map((value) => ({ label: t(`applied_tag.${value}`), value }))
-          "
-          optionLabel="label"
-          optionValue="value"
-          size="small"
-          @change="period !== 'custom_range' && search()"
-        />
+        <div class="flex align-items-center gap-2 flex-wrap">
+          <span>{{ t('applied_tag.user_applied_tags_period') }}</span>
+          <Select
+            v-model="period"
+            :options="
+              ['last_day', 'last_week', 'last_month', 'last_year', 'all_time', 'custom_range'].map((value) => ({ label: t(`applied_tag.${value}`), value }))
+            "
+            optionLabel="label"
+            optionValue="value"
+            size="small"
+            @change="period !== 'custom_range' && search()"
+          />
+        </div>
         <DatePicker
           v-if="period === 'custom_range'"
           v-model="customRange"
@@ -240,6 +242,8 @@ onMounted(fetchAppliedTags)
 
 <style scoped>
 .explanation {
+  color: var(--p-text-color);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-background-secondary));
   margin-bottom: 1rem;
 }
 .search-inputs {

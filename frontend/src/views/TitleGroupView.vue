@@ -39,12 +39,19 @@
           <div v-if="episodeGroups.length" class="flex flex-wrap align-items-center gap-2 mb-3">
             <label
               >{{ pt ? 'Preferência' : 'Preference' }}
-              <select v-model="preference" class="version-filter">
+              <select :disabled="savingQuality" @change="qualityMessage = ''" v-model="preference" class="version-filter">
                 <option value="">{{ pt ? 'Mais recente' : 'Latest' }}</option>
+                <option v-if="preference && !versionOptions.includes(preference)" :value="preference">
+                  {{ preference }} · {{ pt ? 'indisponível' : 'unavailable' }}
+                </option>
                 <option v-for="option in versionOptions" :key="option" :value="option">{{ option }}</option>
               </select></label
             >
-            <button class="quick-upload-pill" @click="chooseVersions">{{ pt ? 'Uma versão por episódio' : 'One per episode' }}</button>
+            <button class="quick-upload-pill" :disabled="savingQuality" @click="persistQuality">
+              {{ pt ? 'Salvar preferência' : 'Save preference' }}</button><span role="status">{{ qualityMessage }}</span>
+            <button class="quick-upload-pill" :disabled="!!preference && !versionOptions.includes(preference)" @click="chooseVersions">
+              {{ pt ? 'Uma versão por episódio' : 'One per episode' }}
+            </button>
             <button class="quick-upload-pill" @click="selectedReleaseIds = []">{{ pt ? 'Limpar' : 'Clear' }}</button>
           </div>
           <div v-if="episodeGroups.length === 0" class="empty-episodes-box">
@@ -1153,7 +1160,40 @@ const episodeGroups = computed<EpisodeGroupCard[]>(() => {
 
 const episodeSwitchCount = computed(() => allEpisodeGroups.value.length)
 
+import { readQuality, saveQuality } from '@/services/animeFeed'
 const preference = ref('')
+const savingQuality = ref(false),
+  qualityMessage = ref('')
+watch(
+  () => userStore.id,
+  (id) => {
+    preference.value = ''
+    qualityMessage.value = ''
+    if (!id) return
+    readQuality()
+      .then((value) => {
+        if (userStore.id === id && !preference.value) preference.value = value
+      })
+      .catch(() => {
+        qualityMessage.value = pt.value ? 'Preferência indisponível' : 'Preference unavailable'
+      })
+  },
+  { immediate: true },
+)
+function persistQuality() {
+  savingQuality.value = true
+  saveQuality(preference.value)
+    .then(() => {
+      qualityMessage.value = pt.value ? 'Preferência salva na conta.' : 'Saved to account.'
+    })
+    .catch(() => {
+      qualityMessage.value = pt.value ? 'Falha ao salvar. Tente novamente.' : 'Could not save.'
+    })
+    .finally(() => {
+      savingQuality.value = false
+    })
+}
+
 function traits(r: NzbReleaseSummary) {
   return [r.release_group, r.source, r.resolution, r.video_codec, r.dual_audio ? 'Dual' : null].filter((x): x is string => Boolean(x))
 }

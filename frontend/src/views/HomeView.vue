@@ -20,7 +20,12 @@ const slide = ref(0),
   saveError = ref(false),
   listFailed = ref(false)
 const lookup = (c: CatalogCardEntry) => list.value.find((w) => matchesAnime(w, c.title, c.anilistId))
-const featured = computed(() => cards.value.filter((c) => c.banner && c.nzbCount).slice(0, 5))
+const featured = computed(() => {
+  const eligible = cards.value.filter((c) => c.banner && c.nzbCount)
+  const pinned = eligible.filter((c) => c.position)
+  return (pinned.length ? pinned : eligible).slice(0, 5)
+})
+const nzbLabel = (count: number) => count + (count === 1 ? ' NZB' : ' NZBs')
 const hero = computed(() => featured.value[slide.value] ?? cards.value[0])
 const following = computed(() => cards.value.filter((c) => c.nzbCount && lookup(c)))
 const enabled = computed(() => hero.value && lookup(hero.value)?.notify_new_releases)
@@ -102,7 +107,7 @@ onMounted(load)
         <div class="copy">
           <small><i class="pi pi-sparkles" /> {{ pt ? 'Destaque do catálogo' : 'Spotlight' }}</small>
           <h1>{{ hero.title }}</h1>
-          <p>{{ [hero.year, hero.formatLabel, ...hero.resolutions.slice(0, 2), hero.nzbCount + ' NZBs'].filter(Boolean).join('  ·  ') }}</p>
+          <p>{{ [hero.year, hero.formatLabel, ...hero.resolutions.slice(0, 2), nzbLabel(hero.nzbCount)].filter(Boolean).join('  ·  ') }}</p>
           <div class="actions">
             <RouterLink class="primary" :to="hero.href">{{ pt ? 'Ver detalhes' : 'View details' }} <i class="pi pi-arrow-right" /></RouterLink>
             <button :disabled="saving || listFailed" :aria-pressed="!!enabled" @click="toggle(hero)">
@@ -129,7 +134,15 @@ onMounted(load)
               <strong>{{ r.title_group_name || r.clean_title || r.release_name }}</strong>
               <span>{{
                 [
-                  r.is_batch ? (pt ? 'Pacote' : 'Pack') : r.episode != null ? 'E' + String(r.episode).padStart(2, '0') : r.special_kind,
+                  r.is_batch
+                    ? pt
+                      ? 'Pacote'
+                      : 'Pack'
+                    : r.episode != null
+                      ? 'E' + String(r.episode).padStart(2, '0')
+                      : pt && r.special_kind?.toLowerCase() === 'special'
+                        ? 'Especial'
+                        : r.special_kind,
                   r.release_group,
                   r.source,
                   r.video_codec,
@@ -186,7 +199,7 @@ onMounted(load)
         <div class="strip">
           <RouterLink v-for="c in rail.items.slice(0, 14)" :key="c.key" :to="c.href"
             ><img loading="lazy" :src="c.cover || defaultCover" alt="" @error="fallback" /><strong>{{ c.title }}</strong
-            ><span>{{ c.year }} · {{ c.nzbCount }} NZBs</span></RouterLink
+            ><span>{{ [c.year, nzbLabel(c.nzbCount)].filter(Boolean).join(' · ') }}</span></RouterLink
           >
         </div>
       </section>
@@ -244,7 +257,7 @@ onMounted(load)
     linear-gradient(
       90deg,
       color-mix(in srgb, var(--p-surface-950) 97%, transparent),
-      color-mix(in srgb, var(--p-surface-950) 74%, transparent) 36%,
+      color-mix(in srgb, var(--p-surface-950) 65%, transparent) 34%,
       transparent 80%
     ),
     linear-gradient(0deg, color-mix(in srgb, var(--p-surface-950) 40%, transparent), transparent);
@@ -420,11 +433,11 @@ aside header:not(:first-child) {
   }
   .copy {
     max-width: 100%;
-    padding-top: 6rem;
+    padding-top: 9rem;
     padding-bottom: 3rem;
   }
   .feature::after {
-    background: linear-gradient(0deg, var(--p-surface-950), color-mix(in srgb, var(--p-surface-950) 81%, transparent) 54%, transparent);
+    background: linear-gradient(0deg, var(--p-surface-950), color-mix(in srgb, var(--p-surface-950) 76%, transparent) 45%, transparent);
   }
 }
 @media (width<576px) {

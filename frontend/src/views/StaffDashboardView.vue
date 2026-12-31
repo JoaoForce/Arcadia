@@ -70,31 +70,33 @@
           :placeholder="pt ? 'Localizar ferramenta' : 'Find tool'"
           :aria-label="pt ? 'Localizar ferramenta' : 'Find tool'"
         />
-        <small v-if="!showQueue && !filteredTabs.length">{{ pt ? 'Nenhuma ferramenta encontrada' : 'No matching tools' }}</small>
-        <button
-          v-if="showQueue"
-          type="button"
-          class="staff-nav-item"
-          :aria-current="currentTab === 'nzbModeration' ? 'page' : undefined"
-          :class="{ 'is-active': currentTab === 'nzbModeration' }"
-          @click="tabChanged('nzbModeration')"
-        >
-          <i class="pi pi-check-circle" aria-hidden="true" />
-          <span>{{ pt ? 'Moderação NZB' : 'NZB Moderation' }}</span>
-        </button>
+        <div class="panel-options">
+          <small v-if="!showQueue && !filteredTabs.length">{{ pt ? 'Nenhuma ferramenta encontrada' : 'No matching tools' }}</small>
+          <button
+            v-if="showQueue"
+            type="button"
+            class="staff-nav-item"
+            :aria-current="currentTab === 'nzbModeration' ? 'page' : undefined"
+            :class="{ 'is-active': currentTab === 'nzbModeration' }"
+            @click="tabChanged('nzbModeration')"
+          >
+            <i class="pi pi-check-circle" aria-hidden="true" />
+            <span>{{ pt ? 'Moderação NZB' : 'NZB Moderation' }}</span>
+          </button>
 
-        <button
-          v-for="tab in filteredTabs"
-          :key="tab.value"
-          type="button"
-          class="staff-nav-item"
-          :aria-current="currentTab === tab.value ? 'page' : undefined"
-          :class="{ 'is-active': currentTab === tab.value }"
-          @click="tabChanged(tab.value)"
-        >
-          <i :class="iconForTab(tab.value)" aria-hidden="true" />
-          <span>{{ tab.labelPlural ? t(tab.labelKey, 2) : t(tab.labelKey) }}</span>
-        </button>
+          <button
+            v-for="tab in filteredTabs"
+            :key="tab.value"
+            type="button"
+            class="staff-nav-item"
+            :aria-current="currentTab === tab.value ? 'page' : undefined"
+            :class="{ 'is-active': currentTab === tab.value }"
+            @click="tabChanged(tab.value)"
+          >
+            <i :class="iconForTab(tab.value)" aria-hidden="true" />
+            <span>{{ tab.labelPlural ? t(tab.labelKey, 2) : t(tab.labelKey) }}</span>
+          </button>
+        </div>
       </nav>
 
       <section ref="contentCard" class="staff-content-card">
@@ -479,6 +481,9 @@ watch(
   color: var(--color-primary);
 }
 
+.panel-options {
+  display: contents;
+}
 .staff-workspace {
   display: grid;
   grid-template-columns: 16rem minmax(0, 1fr);
@@ -689,6 +694,12 @@ watch(
     padding: 0.85rem;
   }
   .staff-nav-card {
+    flex-direction: column;
+  }
+  .panel-options {
+    display: flex;
+    width: 100%;
+    gap: 0.5rem;
     flex-wrap: nowrap;
     overflow-x: auto;
   }
