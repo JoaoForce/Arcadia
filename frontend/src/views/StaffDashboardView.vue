@@ -100,15 +100,7 @@
               </p>
             </div>
             <div class="flex flex-wrap align-items-center gap-2">
-              <Button
-                type="button"
-                size="small"
-                severity="secondary"
-                icon="pi pi-sync"
-                :loading="reconcilingAnime"
-                :label="pt ? 'Reconciliar Nomes & IDs (AniDB / AniList / MAL)' : 'Reconcile Names & IDs (AniDB / AniList / MAL)'"
-                @click="onReconcileAnime"
-              />
+              <Button type="button" size="small" severity="secondary" icon="pi pi-sync" :label="t('nzb.anime_quality')" @click="tabChanged('animeQuality')" />
               <div class="mod-filter-pills">
                 <button
                   v-for="st in modStatuses"
@@ -123,14 +115,6 @@
               </div>
             </div>
           </div>
-
-          <Message v-if="reconcileSummary" severity="success">
-            {{
-              pt
-                ? `Reconciliação concluída: ${reconcileSummary.scanned_releases} releases analisados, ${reconcileSummary.updated_releases} nomes/IDs reparados, ${reconcileSummary.linked_releases} vinculados a títulos e ${reconcileSummary.updated_title_groups} fichas de anime atualizadas.`
-                : `Reconciliation finished: ${reconcileSummary.scanned_releases} releases scanned, ${reconcileSummary.updated_releases} names/IDs repaired, ${reconcileSummary.linked_releases} linked to titles, and ${reconcileSummary.updated_title_groups} anime title groups updated.`
-            }}
-          </Message>
 
           <Message v-if="modError" severity="error"
             >{{ pt ? 'Não foi possível carregar a fila.' : 'Could not load the queue.' }}
@@ -218,12 +202,10 @@ import {
   categoryLabel,
   getNzbStats,
   moderateNzbRelease,
-  reconcileAnimeCatalog,
   searchNzbReleases,
   type NzbReleaseStatus,
   type NzbReleaseSummary,
   type NzbStatsResponse,
-  type ReconcileAnimeResponse,
 } from '@/services/api/nzbService'
 
 const { t, locale } = useI18n()
@@ -245,8 +227,6 @@ const modTotal = ref(0)
 let queueVersion = 0
 const modReleases = ref<NzbReleaseSummary[]>([])
 const modStatusFilter = ref<'all' | NzbReleaseStatus>('all')
-const reconcilingAnime = ref(false)
-const reconcileSummary = ref<ReconcileAnimeResponse | null>(null)
 
 const modStatuses = computed<Array<{ label: string; value: 'all' | NzbReleaseStatus }>>(() => [
   { label: pt.value ? 'Todos' : 'All', value: 'all' },
@@ -258,6 +238,7 @@ const modStatuses = computed<Array<{ label: string; value: 'all' | NzbReleaseSta
 
 function iconForTab(val: string): string {
   const icons: Record<string, string> = {
+    animeQuality: 'pi pi-check-square',
     userApplications: 'pi pi-user-plus',
     staffPms: 'pi pi-inbox',
     cssSheets: 'pi pi-palette',
@@ -322,31 +303,6 @@ function loadModerationQueue(offset = 0) {
 function setModFilter(next: 'all' | NzbReleaseStatus) {
   modStatusFilter.value = next
   loadModerationQueue()
-}
-
-function onReconcileAnime() {
-  if (reconcilingAnime.value) return
-  reconcilingAnime.value = true
-  reconcileAnimeCatalog()
-    .then((res) => {
-      reconcileSummary.value = res
-      showToast(
-        'AniDB · AniList · MAL',
-        pt.value
-          ? `${res.updated_releases} releases e ${res.updated_title_groups} fichas reconciliadas.`
-          : `${res.updated_releases} releases and ${res.updated_title_groups} entries reconciled.`,
-        'success',
-        3500,
-      )
-      loadModerationQueue(modOffset.value)
-      loadStats()
-    })
-    .catch((err) => {
-      showToast(t('general.error'), err instanceof Error ? err.message : t('general.error'), 'error', 3500)
-    })
-    .finally(() => {
-      reconcilingAnime.value = false
-    })
 }
 
 function moderateRow(id: number, status: NzbReleaseStatus) {

@@ -15,6 +15,12 @@ export interface StaffDashboardTab {
 // to anyone who can see at least one of these tabs.
 export const staffDashboardTabs: StaffDashboardTab[] = [
   {
+    value: 'animeQuality',
+    labelKey: 'nzb.anime_quality',
+    permissions: ['moderate_nzb'],
+    component: defineAsyncComponent(() => import('@/components/staff/AnimeQuality.vue')),
+  },
+  {
     value: 'userApplications',
     labelKey: 'staff.user_application.user_application',
     labelPlural: true,

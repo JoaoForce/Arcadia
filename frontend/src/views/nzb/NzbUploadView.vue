@@ -82,6 +82,7 @@
               <InputText
                 id="mal-quick-input"
                 v-model="malQuickInput"
+                @input="resetCatalogSelection"
                 :placeholder="
                   pt
                     ? 'https://anidb.net/anime/17861, anilist.co, myanimelist.net ou nome .nzb'
@@ -95,11 +96,31 @@
                 size="small"
                 icon="pi pi-download"
                 :loading="malImporting"
-                :label="pt ? 'Resolver & Importar' : 'Resolve & Import'"
+                :label="pt ? 'Consultar' : 'Look up'"
                 @click="onQuickImportMal"
               />
             </div>
             <div v-if="resolvedAnimeMeta" class="mal-imported-strip mt-2">
+              <strong>{{ resolvedAnimeMeta.canonical_title }} · {{ resolvedAnimeMeta.confidence }}</strong>
+              <Button
+                v-if="trusted(resolvedAnimeMeta) && !resolvedAnimeMeta.title_group_id"
+                type="button"
+                size="small"
+                :disabled="malImporting"
+                :label="pt ? 'Confirmar importação' : 'Confirm import'"
+                @click="resolveInput(true)"
+              />
+              <template v-if="!trusted(resolvedAnimeMeta)"
+                ><span>{{ pt ? 'Confira a temporada e escolha um ID.' : 'Verify season and select an ID.' }}</span>
+                <Button
+                  v-for="id in resolvedAnimeMeta.candidate_anidb_ids"
+                  :key="id"
+                  type="button"
+                  outlined
+                  size="small"
+                  :label="'AniDB #' + id"
+                  @click="chooseCandidate(id)"
+              /></template>
               <span v-if="resolvedAnimeMeta.mal_score !== null" class="mal-imported-badge"> ★ {{ resolvedAnimeMeta.mal_score.toFixed(2) }} MAL </span>
               <span v-if="resolvedAnimeMeta.anidb_score !== null" class="mal-imported-badge"> ★ {{ resolvedAnimeMeta.anidb_score.toFixed(2) }} AniDB </span>
               <span v-if="resolvedAnimeMeta.ids.anidb_id" class="provider-id-chip">AniDB #{{ resolvedAnimeMeta.ids.anidb_id }}</span>
@@ -265,7 +286,7 @@
             <button type="button" class="btn-cancel-outline" @click="onCancel">
               {{ pt ? 'Cancelar' : 'Cancel' }}
             </button>
-            <button type="submit" class="btn-publish-mint" :disabled="!singleFile || !fileValidated || submitting">
+            <button type="submit" class="btn-publish-mint" :disabled="!singleFile || !fileValidated || malImporting || submitting">
               <i v-if="submitting" class="pi pi-spin pi-spinner" aria-hidden="true" />
               <span>{{ pt ? 'Publicar NZB' : 'Publish NZB' }}</span>
             </button>
@@ -538,6 +559,10 @@ function openFilePicker() {
 }
 
 function inspectAndApplyFile(file: File | null) {
+  resetCatalogSelection()
+  malQuickInput.value = ''
+  meta.season = '01'
+  meta.episode = '01'
   singleFile.value = file
   fileValidated.value = false
   if (!file) return
@@ -566,26 +591,9 @@ function inspectAndApplyFile(file: File | null) {
   if (/dual/i.test(fname)) meta.audio = 'Dual'
   else if (/multi/i.test(fname)) meta.audio = 'Multi'
 
-  const matchedTg = catalogTitles.value.find((tg) => {
-    const short = cleanShortTitle(tg.name).toLowerCase()
-    return (
-      short.length >= 3 &&
-      fname
-        .toLowerCase()
-        .replace(/[._-]+/g, ' ')
-        .includes(short)
-    )
-  })
-  if (matchedTg) {
-    selectedTitleGroupId.value = matchedTg.id
-    hydrateTitleGroup(matchedTg.id)
-  } else {
+  if (single.category_id === 5070) {
     malQuickInput.value = fname
-    resolveAnimeMetadata(fname, false)
-      .then((resolved) => {
-        applyResolvedAnimeToForm(resolved)
-      })
-      .catch(() => {})
+    onQuickImportMal()
   }
 
   // Validate header bytes (gzip 1f 8b or XML <nzb / <?xml / <!DOCTYPE)
@@ -593,6 +601,7 @@ function inspectAndApplyFile(file: File | null) {
     .slice(0, 4096)
     .arrayBuffer()
     .then((buf) => {
+      if (singleFile.value !== file) return
       const bytes = new Uint8Array(buf)
       const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b
       if (isGzip) {
@@ -603,7 +612,7 @@ function inspectAndApplyFile(file: File | null) {
       fileValidated.value = /<nzb[\s>]|<!DOCTYPE\s+nzb|<\?xml/i.test(headText)
     })
     .catch(() => {
-      fileValidated.value = false
+      if (singleFile.value === file) fileValidated.value = false
     })
 }
 
@@ -637,6 +646,7 @@ function onBatchFiles(event: Event) {
 }
 
 function hydrateTitleGroup(tgId: number) {
+  const seq = lookupSeq
   if (tgId === 0) {
     hydratedSelectedTg.value = null
     titleGroupStore.$reset()
@@ -645,7 +655,7 @@ function hydrateTitleGroup(tgId: number) {
   }
   getTitleGroup(tgId)
     .then((full) => {
-      if (selectedTitleGroupId.value === tgId) {
+      if (seq === lookupSeq && selectedTitleGroupId.value === tgId) {
         hydratedSelectedTg.value = full
         titleGroupStore.id = full.title_group.id
         titleGroupStore.name = full.title_group.name
@@ -659,14 +669,25 @@ function hydrateTitleGroup(tgId: number) {
 }
 
 function onAnimeChanged() {
-  if (resolvedAnimeMeta.value && resolvedAnimeMeta.value.title_group_id !== selectedTitleGroupId.value) {
-    resolvedAnimeMeta.value = null
-  }
-  hydrateTitleGroup(selectedTitleGroupId.value)
+  const id = selectedTitleGroupId.value
+  resetCatalogSelection()
+  selectedTitleGroupId.value = id
+  malQuickInput.value = ''
+  hydrateTitleGroup(id)
+}
+let lookupSeq = 0
+function trusted(r: ResolvedAnimeMetadata) {
+  return ['exact', 'high'].includes(r.confidence)
+}
+function chooseCandidate(id: number) {
+  malQuickInput.value = 'anidb:' + id
+  onQuickImportMal()
 }
 
 function applyResolvedAnimeToForm(resolved: ResolvedAnimeMetadata) {
   resolvedAnimeMeta.value = resolved
+  if (!trusted(resolved)) return
+  const seq = lookupSeq
   if (resolved.ids.anidb_id) single.anidb_id = resolved.ids.anidb_id
   if (resolved.ids.anilist_id) single.anilist_id = resolved.ids.anilist_id
   if (resolved.ids.mal_id) single.mal_id = resolved.ids.mal_id
@@ -692,6 +713,7 @@ function applyResolvedAnimeToForm(resolved: ResolvedAnimeMetadata) {
     selectedTitleGroupId.value = resolved.title_group_id
     getTitleGroup(resolved.title_group_id)
       .then((full) => {
+        if (seq !== lookupSeq) return
         hydratedSelectedTg.value = full
         if (!catalogTitles.value.some((tg) => tg.id === full.title_group.id)) {
           searchTorrents({
@@ -718,20 +740,25 @@ function applyResolvedAnimeToForm(resolved: ResolvedAnimeMetadata) {
 }
 
 function onQuickImportMal() {
+  resolveInput(false)
+}
+function resolveInput(write: boolean) {
   const raw = malQuickInput.value.trim()
   if (!raw || malImporting.value) return
+  resetCatalogSelection()
+  const seq = lookupSeq
   malImporting.value = true
   errorMsg.value = ''
-  const query = /^\d+$/.test(raw) ? `mal:${raw}` : raw
-  resolveAnimeMetadata(query, true)
-    .then((resolved) => {
-      applyResolvedAnimeToForm(resolved)
+  const query = /^\d+$/.test(raw) ? 'mal:' + raw : raw
+  resolveAnimeMetadata(query, write)
+    .then((r) => {
+      if (seq === lookupSeq) applyResolvedAnimeToForm(r)
     })
-    .catch((err) => {
-      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    .catch(() => {
+      if (seq === lookupSeq) errorMsg.value = pt.value ? 'Confira o nome ou informe um ID de anime.' : 'Check the name or enter an anime ID.'
     })
     .finally(() => {
-      malImporting.value = false
+      if (seq === lookupSeq) malImporting.value = false
     })
 }
 
@@ -768,6 +795,11 @@ function onEditionDone(eg: EditionGroupInfoLite) {
 }
 
 function resetCatalogSelection() {
+  lookupSeq++
+  malImporting.value = false
+  resolvedAnimeMeta.value = null
+  single.anidb_id = single.anilist_id = single.mal_id = single.tmdb_id = single.tvdb_id = single.imdb_id = ''
+
   selectedTitleGroupId.value = 0
   hydratedSelectedTg.value = null
   titleGroupStore.$reset()
@@ -798,7 +830,7 @@ function pickMatchingEditionId(): number {
 }
 
 function submitSingle() {
-  if (!singleFile.value || !fileValidated.value) return
+  if (malImporting.value || !singleFile.value || !fileValidated.value) return
   submitting.value = true
   errorMsg.value = ''
   const form = new FormData()
@@ -905,10 +937,7 @@ onMounted(() => {
   })
     .then((res) => {
       catalogTitles.value = res.results
-      if (selectedTitleGroupId.value === 0 && res.results.length > 0) {
-        const frieren = res.results.find((tg) => tg.name.toLowerCase().includes('frieren')) ?? res.results[0]
-        selectedTitleGroupId.value = frieren.id
-      }
+
       if (selectedTitleGroupId.value !== 0) {
         hydrateTitleGroup(selectedTitleGroupId.value)
       }

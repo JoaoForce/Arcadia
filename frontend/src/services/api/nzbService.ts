@@ -542,6 +542,7 @@ interface AnimeCrossIds {
 }
 
 export interface ResolvedAnimeMetadata {
+  candidate_anidb_ids?: number[]
   confidence: string
   matched_by: string
   parsed_clean_title: string
@@ -587,13 +588,6 @@ export interface NzbTitleAnimeMetadataRow {
   updated_at: string
 }
 
-export interface ReconcileAnimeResponse {
-  scanned_releases: number
-  updated_releases: number
-  linked_releases: number
-  updated_title_groups: number
-}
-
 export async function resolveAnimeMetadata(query: string, importToCatalog = true): Promise<ResolvedAnimeMetadata> {
   const res = await api.post<Envelope<ResolvedAnimeMetadata>>('/api/nzb/anime/resolve', {
     query,
@@ -611,7 +605,42 @@ export async function getTitleAnimeMetadata(titleGroupId: number): Promise<NzbTi
   }
 }
 
-export async function reconcileAnimeCatalog(): Promise<ReconcileAnimeResponse> {
-  const res = await api.post<Envelope<ReconcileAnimeResponse>>('/api/nzb/anime/reconcile')
-  return res.data.data
+type Snapshot = Record<string, string | number | null>
+export interface QualityRow {
+  id: number
+  name: string
+  issues: string[]
+  anidb: string | null
+  anilist: string | null
+  mal: string | null
+  group: number | null
+  season: number | null
+  episode: number | null
+}
+export interface QualityEvent {
+  id: number
+  release_id: number
+  actor_id: number
+  created_at: string
+  previous: Snapshot
+  proposed: Snapshot
+  reversed_id: number | null
+}
+export interface QualityPreview {
+  before: Snapshot
+  after: Snapshot
+  title: string
+  confidence: string
+  options: number[]
+}
+
+const qualityPath = '/api/nzb/anime/quality'
+export function loadAnimeQuality() {
+  return api.get<Envelope<{ items: QualityRow[]; history: QualityEvent[] }>>(qualityPath)
+}
+export function previewAnimeCorrection(id: number, hint: string) {
+  return api.post<Envelope<QualityPreview>>(qualityPath, { id, hint })
+}
+export function saveAnimeCorrection(body: object) {
+  return api.post(qualityPath, body)
 }

@@ -204,6 +204,7 @@
     "health_event": "Connection check",
     "push_event": "Push",
     "event_type": "Event",
+    "anime_quality": "Metadata quality",
     "verified_media": "Verified media details",
     "verify_hint": "Enter only facts confirmed for this release. These fields are used to validate requests.",
     "container": "Container",

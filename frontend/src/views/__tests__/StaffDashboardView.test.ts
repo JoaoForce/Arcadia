@@ -30,7 +30,7 @@ it.each(routes)('selects the authorized Portuguese panel for %s', (tab) => {
   session.permissions = import.meta.env.VITE_TEST_STAFF_PERMISSIONS?.split(',') ?? ['moderate_nzb', ...staffDashboardTabs.flatMap((t) => t.permissions)]
   session.tab = tab
   const wrapper = shallowMount(StaffDashboardView, { global: { plugins: [createI18n({ legacy: false, locale: 'pt-BR', messages: { 'pt-BR': pt } })] } })
-  expect(wrapper.findAll('nav button')).toHaveLength(16)
+  expect(wrapper.findAll('nav button')).toHaveLength(17)
   const active = wrapper.get('nav button[aria-current=page]')
   expect(
     wrapper

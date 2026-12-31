@@ -129,6 +129,7 @@
     "health_event": "Teste de conexão",
     "push_event": "Envio",
     "event_type": "Evento",
+    "anime_quality": "Qualidade dos metadados",
     "verified_media": "Dados técnicos verificados",
     "verify_hint": "Preencha apenas o que puder confirmar no release. Os pedidos usam estes dados durante a validação.",
     "container": "Contêiner",
