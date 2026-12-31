@@ -74,7 +74,7 @@ describe('TitleCompletenessCard', () => {
     expect(wrapper.text()).toContain('COMPLETUDE DO CATÁLOGO')
     expect(wrapper.text()).toContain('80% completo (4/5)')
     expect(wrapper.text()).toContain('Disponível')
-    expect(wrapper.text()).toContain('Só via NZB de temporada completa')
+    expect(wrapper.text()).toContain('Só via pacote NZB')
     expect(wrapper.text()).toContain('Faltando')
     expect(wrapper.text()).toContain('2/2')
     expect(wrapper.text()).toContain('2/3')
@@ -130,7 +130,7 @@ describe('TitleCompletenessCard', () => {
     const missingBtn = wrapper.findAll('.ep-slot-btn.is-missing').find((b) => b.attributes('aria-label')?.includes('S01E03'))
 
     expect(coveredBtn?.attributes('aria-label')).toContain('Disponível')
-    expect(packBtn?.attributes('aria-label')).toContain('Só via NZB de temporada completa')
+    expect(packBtn?.attributes('aria-label')).toContain('Só via pacote NZB')
     expect(missingBtn?.attributes('aria-label')).toContain('Faltando')
 
     await coveredBtn?.trigger('click')
