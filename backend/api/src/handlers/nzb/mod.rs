@@ -1411,6 +1411,7 @@ pub async fn push_release_to_integration(
 
 #[derive(Deserialize)]
 struct AnimeRead {
+    airing: Option<chrono::NaiveDate>,
     offset: Option<u32>,
     day: Option<chrono::NaiveDate>,
 }
@@ -1429,6 +1430,16 @@ async fn anime_read(
         return Err(Error::RateLimitExceeded {
             retry_after_seconds: 3600,
         });
+    }
+    if let Some(day) = query.airing {
+        let result = tokio::time::timeout(
+            std::time::Duration::from_millis(2600),
+            crate::services::anime_hub_service::broadcast_day(&arc, day),
+        )
+        .await
+        .ok()
+        .flatten();
+        return Ok(HttpResponse::Ok().json(result));
     }
     let rows = if let Some(day) = query.day {
         arc.pool.anime_day(day).await?

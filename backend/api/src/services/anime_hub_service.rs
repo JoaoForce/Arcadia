@@ -223,7 +223,48 @@ struct AniDbLiveDetail {
     episode_titles: BTreeMap<String, String>,
 }
 
+// Only the public time range leaves the server. No account or watchlist identifiers.
+pub async fn broadcast_day(arc: &Arcadia, day: NaiveDate) -> Option<serde_json::Value> {
+    let start = day.and_hms_opt(3, 0, 0)?.and_utc().timestamp();
+    let now = chrono::Utc::now().timestamp();
+    if start.abs_diff(now) > 32 * 86400 {
+        return None;
+    }
+    let mut cache = arc.anime_hub.broadcast_cache.lock().await;
+    cache.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(900));
+    if let Some((value, _)) = cache.get(&day) {
+        return Some(value.clone());
+    }
+    let custom = arc
+        .api
+        .anilist_graphql_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    if custom.is_none() && any_mock_endpoint_configured(arc) {
+        return None;
+    }
+    let result=arc.http_client.post(custom.unwrap_or(ANILIST_GRAPHQL_URL))
+      .timeout(Duration::from_millis(2400))
+      .json(&serde_json::json!({"query":"query($a:Int,$b:Int){ Page(page:1,perPage:50){pageInfo{hasNextPage} airingSchedules(airingAt_greater:$a,airingAt_lesser:$b,sort:TIME){airingAt episode mediaId media {isAdult title {romaji english} bannerImage coverImage {large}}}}}","variables":{"a":start-1,"b":start+86400}}))
+      .send().await.ok()?.error_for_status().ok()?.json::<serde_json::Value>().await.ok()?;
+    let page = &result["data"]["Page"];
+    let mut rows = page["airingSchedules"].as_array()?.clone();
+    rows.retain(|v| {
+        v["media"]["isAdult"] == false
+            && v["mediaId"].as_u64().is_some()
+            && v["episode"].as_u64().is_some()
+            && v["airingAt"]
+                .as_i64()
+                .is_some_and(|t| (start..start + 86400).contains(&t))
+    });
+    let value = serde_json::json!({"rows":rows,"more":page["pageInfo"]["hasNextPage"]==true});
+    cache.insert(day, (value.clone(), Instant::now()));
+    Some(value)
+}
+
 pub struct AnimeHubState {
+    broadcast_cache: tokio::sync::Mutex<HashMap<NaiveDate, (serde_json::Value, Instant)>>,
     titles_cache: Mutex<Option<(Arc<AniDbTitleIndex>, Instant)>>,
     cross_cache: Mutex<Option<(Arc<AnimeCrossMap>, Instant)>>,
     anidb_detail_cache: Mutex<HashMap<i64, (Arc<AniDbLiveDetail>, Instant)>>,
@@ -238,6 +279,7 @@ impl Default for AnimeHubState {
             titles_cache: Mutex::new(None),
             cross_cache: Mutex::new(None),
             anidb_detail_cache: Mutex::new(HashMap::new()),
+            broadcast_cache: Default::default(),
             anilist_cache: Mutex::new(HashMap::new()),
             anidb_banned_until: Mutex::new(None),
             anidb_throttle: tokio::sync::Mutex::new(None),
