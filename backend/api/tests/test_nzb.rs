@@ -1774,6 +1774,19 @@ async fn test_title_group_catalog_completeness_and_gaps(pool: PgPool) {
     assert!(daily.len() >= 3);
     assert!(daily.iter().all(|row| row["created"].is_string()));
 
+    let save = test::TestRequest::put()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/preference")
+        .set_json(serde_json::json!({"preference":"1080p"}))
+        .to_request();
+    let saved: String = call_and_read_body_json(&service, save).await;
+    assert_eq!(saved, "1080p");
+    let read = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/preference")
+        .to_request();
+    let loaded: String = call_and_read_body_json(&service, read).await;
+    assert_eq!(loaded, saved);
     // 4. Catalog gaps filtered by kind=missing_episode
     let gaps_req = test::TestRequest::get()
         .insert_header(auth_header(&user.token))

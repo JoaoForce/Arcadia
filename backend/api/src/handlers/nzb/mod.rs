@@ -146,6 +146,12 @@ pub fn config(cfg: &mut ServiceConfig) {
         resource("/title-groups/{title_group_id}/completeness")
             .route(get().to(completeness::get_title_group_completeness)),
     );
+    cfg.service(resource("/anime/spotlights").route(put().to(set_spotlights)));
+    cfg.service(
+        resource("/anime/preference")
+            .route(get().to(preference))
+            .route(put().to(save_preference)),
+    );
     cfg.service(resource("/anime/cards").route(get().to(anime_read)));
     cfg.service(resource("/catalog-gaps").route(get().to(completeness::get_catalog_gaps)));
     cfg.service(
@@ -1449,4 +1455,51 @@ async fn anime_read(
             .await?
     };
     Ok(HttpResponse::Ok().json(rows))
+}
+
+async fn set_spotlights(
+    arc: Data<Arcadia>,
+    user: Authdata,
+    req: HttpRequest,
+    ids: Json<Vec<i32>>,
+) -> Result<HttpResponse> {
+    if user.api_key_id.is_some() {
+        return Ok(HttpResponse::Forbidden().finish());
+    }
+    arc.pool
+        .require_permission(user.sub, &UserPermission::ManageSiteHighlights, req.path())
+        .await?;
+    let ids = ids.into_inner();
+    if ids.len() > 5
+        || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len()
+        || !arc.pool.set_spotlights(&ids).await?
+    {
+        return Err(Error::NzbInvalid("Invalid spotlight titles".into()));
+    }
+    Ok(HttpResponse::Ok().json(ids))
+}
+async fn preference(arc: Data<Arcadia>, user: Authdata) -> Result<HttpResponse> {
+    if user.api_key_id.is_some() {
+        return Ok(HttpResponse::Forbidden().finish());
+    }
+    Ok(HttpResponse::Ok().json(arc.pool.quality_preference(user.sub).await?))
+}
+#[derive(Deserialize)]
+struct QualityChoice {
+    preference: String,
+}
+async fn save_preference(
+    arc: Data<Arcadia>,
+    user: Authdata,
+    choice: Json<QualityChoice>,
+) -> Result<HttpResponse> {
+    if user.api_key_id.is_some() {
+        return Ok(HttpResponse::Forbidden().finish());
+    }
+    let value = choice.preference.trim();
+    if value.chars().count() > 128 || value.chars().any(char::is_control) {
+        return Err(Error::NzbInvalid("Invalid preference".into()));
+    }
+    arc.pool.save_quality_preference(user.sub, value).await?;
+    Ok(HttpResponse::Ok().json(value))
 }

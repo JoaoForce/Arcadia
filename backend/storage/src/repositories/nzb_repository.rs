@@ -2197,6 +2197,39 @@ impl ConnectionPool {
         Ok(rows)
     }
 
+    pub async fn set_spotlights(&self, ids: &[i32]) -> Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("LOCK TABLE nzb_spotlights IN EXCLUSIVE MODE")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM nzb_spotlights")
+            .execute(&mut *tx)
+            .await?;
+        let n=sqlx::query("INSERT INTO nzb_spotlights(position,title_group_id)
+ SELECT pick.pos::int,t.id FROM unnest($1::int[]) WITH ORDINALITY pick(id,pos)
+ JOIN title_groups t ON t.id=pick.id WHERE nullif(trim(t.screenshots[1]),'') IS NOT NULL AND EXISTS
+ (SELECT FROM nzb_releases r WHERE r.title_group_id=t.id AND r.newznab_category_id=5070 AND r.status='approved' AND r.deleted_at IS NULL)")
+ .bind(ids).execute(&mut *tx).await?.rows_affected();
+        if n != ids.len() as u64 {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+    pub async fn quality_preference(&self, user: i32) -> Result<String> {
+        Ok(
+            sqlx::query_scalar("SELECT preference FROM nzb_quality_preferences WHERE user_id=$1")
+                .bind(user)
+                .fetch_optional(&self.pool)
+                .await?
+                .unwrap_or_default(),
+        )
+    }
+    pub async fn save_quality_preference(&self, user: i32, value: &str) -> Result<()> {
+        sqlx::query("INSERT INTO nzb_quality_preferences(user_id,preference) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET preference=excluded.preference").bind(user).bind(value).execute(&self.pool).await?;
+        Ok(())
+    }
     pub async fn anime_cards(&self, offset: i64) -> Result<Vec<serde_json::Value>> {
         Ok(sqlx::query_scalar(r#"
 WITH releases AS (
@@ -2231,7 +2264,7 @@ WITH releases AS (
  JOIN title_group_tags tag ON tag.id=a.tag_id WHERE a.title_group_id=t.id AND tag.deleted_at IS NULL) AS names) tags
  WHERE g.k IS NOT NULL OR m.title_group_id IS NOT NULL OR 'anime'=ANY(tags.names)
 )
-SELECT to_jsonb(cards) FROM cards ORDER BY latest DESC NULLS LAST,key LIMIT 500 OFFSET $1
+SELECT to_jsonb(cards)||jsonb_build_object('position',spot.position) FROM cards LEFT JOIN nzb_spotlights spot ON spot.title_group_id=cards.id ORDER BY spot.position NULLS LAST,latest DESC NULLS LAST,key LIMIT 500 OFFSET $1
 "#).bind(offset).fetch_all(&self.pool).await?)
     }
 
