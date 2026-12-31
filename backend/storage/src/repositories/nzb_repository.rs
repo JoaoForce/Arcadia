@@ -2238,11 +2238,56 @@ impl ConnectionPool {
         Ok((row.kind, row.links))
     }
     pub async fn anime_cards(&self, offset: i64, limit: i64) -> Result<Vec<serde_json::Value>> {
+        self.card_details(offset, limit, None, None).await
+    }
+
+    // Only fields used for ranking. Avoid per-release language regexes, distinct
+    // resolutions and large images/aliases for cards the Home will not show.
+    pub async fn home_candidates(&self, limit: i64) -> Result<Vec<serde_json::Value>> {
+        Ok(sqlx::query_scalar(r#"
+WITH releases AS (
+ SELECT r.*, CASE WHEN title_group_id IS NOT NULL THEN NULL
+ ELSE 'nzb-'||lower(coalesce(nullif(clean_title,''),release_name)) END AS k
+ FROM nzb_releases r WHERE deleted_at IS NULL AND status='approved' AND newznab_category_id=5070
+), groups AS (
+ SELECT coalesce(k,'tg-'||title_group_id) AS k, title_group_id, count(*) AS n, max(created_at) AS recent,
+ sum(grab_count) FILTER (WHERE created_at >= now()-interval '7 days') AS popularity,
+ min(coalesce(nullif(clean_title,''),release_name)) FILTER (WHERE title_group_id IS NULL) AS label,
+ max(anilist_id) AS aid,
+ bool_or(is_batch) AS pack, bool_and(upper(coalesce(special_kind,''))='OVA') AS ova,
+ bool_and(lower(coalesce(special_kind,''))='special') AS special
+ FROM releases GROUP BY k,title_group_id
+), cards AS (
+ SELECT t.id, coalesce(g.k,'tg-'||t.id) AS key, coalesce(t.name,g.label) AS title,
+ coalesce(g.n,0) AS "nzbCount", coalesce(g.popularity,0) AS popularity,g.recent AS "latest", coalesce(g.pack,false) AS "hasPack",
+ tags.names AS tags, CASE WHEN t.content_type='movie' THEN 'Filme'
+ WHEN g.ova OR 'ova'=ANY(tags.names) THEN 'OVA'
+ WHEN g.special OR tags.names && ARRAY['especial','special'] THEN 'Especial' ELSE 'TV' END AS "formatLabel",
+ coalesce(m.anilist_id::text,g.aid::text) AS "anilistId"
+ FROM title_groups t FULL JOIN groups g ON g.title_group_id=t.id
+ LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id=t.id
+ CROSS JOIN LATERAL (SELECT ARRAY(SELECT lower(tag.name) FROM title_group_applied_tags a
+ JOIN title_group_tags tag ON tag.id=a.tag_id WHERE a.title_group_id=t.id AND tag.deleted_at IS NULL) AS names) tags
+ WHERE g.k IS NOT NULL OR m.title_group_id IS NOT NULL OR 'anime'=ANY(tags.names)
+)
+SELECT row_to_json(cards) FROM cards LEFT JOIN nzb_spotlights spot ON spot.title_group_id=cards.id ORDER BY spot.position NULLS LAST,latest DESC NULLS LAST,key LIMIT $1
+"#).bind(limit).fetch_all(&self.pool).await?)
+    }
+
+    pub async fn card_details(
+        &self,
+        offset: i64,
+        limit: i64,
+        ids: Option<&[i32]>,
+        orphans: Option<&[String]>,
+    ) -> Result<Vec<serde_json::Value>> {
         Ok(sqlx::query_scalar(r#"
 WITH releases AS (
  SELECT r.*, CASE WHEN title_group_id IS NOT NULL THEN 'tg-'||title_group_id
  ELSE 'nzb-'||lower(coalesce(nullif(clean_title,''),release_name)) END AS k
  FROM nzb_releases r WHERE deleted_at IS NULL AND status='approved' AND newznab_category_id=5070
+ AND ($3::int[] IS NULL OR title_group_id=ANY($3) OR (title_group_id IS NULL AND
+ 'nzb-'||lower(coalesce(nullif(clean_title,''),release_name))=ANY($4::text[])))
 ), groups AS (
  SELECT k, title_group_id, count(*) AS n, max(created_at) AS recent,
  sum(grab_count) FILTER (WHERE created_at >= now()-interval '7 days') AS popularity, max(id) AS rid, min(coalesce(nullif(clean_title,''),release_name)) AS label, max(year) AS yr,
@@ -2265,14 +2310,14 @@ WITH releases AS (
  coalesce(g.resolutions,'{}') AS resolutions, coalesce(g.dual,false) AS "hasDualAudio",
  coalesce(g.pt,false) AS "hasPtBrAudio",coalesce(g.subpt,false) AS "hasPtBrSubs",
  coalesce(g.suben,false) AS "hasEngSubs",coalesce(m.anilist_id::text,g.aid::text) AS "anilistId"
- FROM title_groups t FULL JOIN groups g ON g.title_group_id=t.id
+ FROM (SELECT * FROM title_groups WHERE $3::int[] IS NULL OR id=ANY($3)) t FULL JOIN groups g ON g.title_group_id=t.id
  LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id=t.id
  CROSS JOIN LATERAL (SELECT ARRAY(SELECT lower(tag.name) FROM title_group_applied_tags a
  JOIN title_group_tags tag ON tag.id=a.tag_id WHERE a.title_group_id=t.id AND tag.deleted_at IS NULL) AS names) tags
  WHERE g.k IS NOT NULL OR m.title_group_id IS NOT NULL OR 'anime'=ANY(tags.names)
 )
 SELECT to_jsonb(cards)||jsonb_build_object('position',spot.position) FROM cards LEFT JOIN nzb_spotlights spot ON spot.title_group_id=cards.id ORDER BY spot.position NULLS LAST,latest DESC NULLS LAST,key LIMIT $2 OFFSET $1
-"#).bind(offset).bind(limit).fetch_all(&self.pool).await?)
+"#).bind(offset).bind(limit).bind(ids).bind(orphans).fetch_all(&self.pool).await?)
     }
 
     pub async fn anime_day(&self, day: chrono::NaiveDate) -> Result<Vec<serde_json::Value>> {
@@ -2298,8 +2343,7 @@ ORDER BY r.created_at DESC,r.id DESC LIMIT 501
     pub async fn list_all_approved_episodic_releases_for_gaps(
         &self,
     ) -> Result<Vec<crate::models::nzb::NzbCompletenessReleaseRow>> {
-        let rows = sqlx::query_as!(
-            crate::models::nzb::NzbCompletenessReleaseRow,
+        let mut rows = sqlx::query_as::<_, crate::models::nzb::NzbCompletenessReleaseRow>(
             r#"
             SELECT
                 r.id,
@@ -2320,11 +2364,22 @@ ORDER BY r.created_at DESC,r.id DESC LIMIT 501
               AND r.status = 'approved'
               AND tg.content_type NOT IN ('movie', 'music', 'book')
               AND COALESCE(LOWER(m.format_kind), '') <> 'filme'
-            ORDER BY r.title_group_id ASC, r.season ASC NULLS LAST, r.episode ASC NULLS LAST, r.id ASC
-            "#
+            "#,
         )
         .fetch_all(&self.pool)
         .await?;
+        // The complete result is already resident. Keep PostgreSQL NULLS LAST
+        // semantics without an external merge sort on release names.
+        rows.sort_unstable_by_key(|r| {
+            (
+                r.title_group_id,
+                r.season.is_none(),
+                r.season,
+                r.episode.is_none(),
+                r.episode,
+                r.id,
+            )
+        });
         Ok(rows)
     }
 
@@ -2535,6 +2590,39 @@ ORDER BY r.created_at DESC,r.id DESC LIMIT 501
 }
 
 impl ConnectionPool {
+    pub async fn staff_emoji_usage(&self, id: i32) -> Result<i64> {
+        Ok(
+            sqlx::query_scalar("SELECT count(*) FROM forum_post_reactions WHERE emoji_id=$1")
+                .bind(id)
+                .fetch_one(&self.pool)
+                .await?,
+        )
+    }
+
+    pub async fn move_staff_emoji(&self, id: i32, step: i32) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("LOCK TABLE emojis IN SHARE ROW EXCLUSIVE MODE")
+            .execute(&mut *tx)
+            .await?;
+        // Use the same tie breaker as the paged view. Normalize ties and gaps
+        // without sending the full order to the client or rewriting unchanged rows.
+        let changed=sqlx::query(r#"
+WITH ranked AS MATERIALIZED (
+ SELECT id,row_number() OVER (ORDER BY sort_order,id)-1 AS pos FROM emojis
+), pair AS (
+ SELECT a.pos AS src,b.pos AS dst FROM ranked a JOIN ranked b ON b.pos=a.pos+$2::int WHERE a.id=$1
+), desired AS (
+ SELECT id,CASE pos WHEN src THEN dst WHEN dst THEN src ELSE pos END AS ord FROM ranked CROSS JOIN pair
+)
+UPDATE emojis e SET sort_order=d.ord::smallint FROM desired d WHERE e.id=d.id AND e.sort_order<>d.ord
+"#).bind(id).bind(step).execute(&mut *tx).await?;
+        if changed.rows_affected() == 0 {
+            return Err(arcadia_common::error::Error::EmojiNotFound);
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn staff_page(
         &self,
         kind: &str,

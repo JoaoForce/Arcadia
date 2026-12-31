@@ -166,7 +166,12 @@
       :header="badgeBeingEdited ? t('user_badge.edit_user_badge') : t('user_badge.create_user_badge')"
       v-model:visible="badgeDialogVisible"
     >
-      <CreateOrEditUserBadgeDialog v-if="badgeDialogVisible" :categories="options" :initialBadge="badgeBeingEdited" @done="onBadgeSaved" />
+      <CreateOrEditUserBadgeDialog
+        v-if="badgeDialogVisible"
+        :initialCategoryName="badgeBeingEdited ? categoryNameOf(badgeBeingEdited) : undefined"
+        :initialBadge="badgeBeingEdited"
+        @done="onBadgeSaved"
+      />
     </Dialog>
 
     <Dialog
@@ -204,7 +209,6 @@ import { legacyTracker } from '@/services/legacy'
 import { useI18n } from 'vue-i18n'
 import { Column, DataTable, Dialog, Button, Tabs, TabList, Tab, TabPanels, TabPanel } from 'primevue'
 import {
-  listUserBadgeCategories,
   deleteUserBadge as deleteUserBadgeApi,
   deleteUserBadgeCategory as deleteUserBadgeCategoryApi,
   type UserBadge,
@@ -228,7 +232,6 @@ const categoriesSort = useSortQuery(['name', 'created_at'] as const, null, Order
 
 const badges = ref<UserBadgeListItem[]>([])
 const categories = ref<UserBadgeCategory[]>([])
-const options = ref<UserBadgeCategory[]>([])
 const badgesPage = useStaffPage(
   'badges',
   badges,
@@ -270,12 +273,7 @@ const canDeleteCategory = computed(() => userStore.permissions.includes('delete_
 
 const openBadgeDialog = (badge?: UserBadge) => {
   badgeBeingEdited.value = badge
-  listUserBadgeCategories()
-    .then((data) => {
-      options.value = data
-      badgeDialogVisible.value = true
-    })
-    .catch(() => {})
+  badgeDialogVisible.value = true
 }
 
 const openCategoryDialog = (category?: UserBadgeCategory) => {

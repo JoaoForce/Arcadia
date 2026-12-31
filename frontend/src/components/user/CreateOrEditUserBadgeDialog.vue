@@ -17,9 +17,35 @@
     <img v-if="badge.image_url" :src="badge.image_url" class="badge-preview" alt="badge preview" />
 
     <FloatLabel>
-      <Select v-model="badge.category_id" :options="categories" optionLabel="name" optionValue="id" size="small" class="w-full" />
+      <Select
+        v-model="badge.category_id"
+        :options="choices"
+        :loading="categoryPage.loading.value"
+        optionLabel="name"
+        optionValue="id"
+        size="small"
+        class="w-full"
+      />
       <label>{{ t('user_badge.category') }}</label>
     </FloatLabel>
+
+    <InputText
+      v-if="categoryPage.total.value > 20 || categoryPage.filter.value"
+      v-model="categoryPage.filter.value"
+      type="search"
+      :placeholder="t('user_badge.category')"
+      :aria-label="t('user_badge.category')"
+      maxlength="128"
+    />
+    <Paginator
+      v-if="categoryPage.total.value > 20"
+      :first="categoryPage.first.value"
+      :rows="20"
+      :totalRecords="categoryPage.total.value"
+      template="PrevPageLink CurrentPageReport NextPageLink"
+      @page="categoryPage.page"
+    />
+    <Button v-if="categoryPage.failed.value" :label="t('user_badge.category')" icon="pi pi-refresh" @click="categoryPage.load()" />
 
     <FloatLabel>
       <Select
@@ -143,13 +169,20 @@
     </template>
 
     <div class="text-center mt-3">
-      <Button :label="t('general.confirm')" size="small" :loading="loading" :disabled="adventCalendarDoorsCriteria?.calendar_id === 0" @click="save()" />
+      <Button
+        :label="t('general.confirm')"
+        size="small"
+        :loading="loading"
+        :disabled="!badge.category_id || adventCalendarDoorsCriteria?.calendar_id === 0"
+        @click="save()"
+      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { FloatLabel, InputText, InputNumber, Textarea, Checkbox, Button, Select, MultiSelect } from 'primevue'
+import { useStaffPage } from '@/components/staff/useStaffPage'
+import { Paginator, FloatLabel, InputText, InputNumber, Textarea, Checkbox, Button, Select, MultiSelect } from 'primevue'
 import { ref, computed, onMounted, toRaw, watch } from 'vue'
 import { legacyTracker } from '@/services/legacy'
 import { useI18n } from 'vue-i18n'
@@ -184,7 +217,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   initialBadge?: UserBadge
-  categories: UserBadgeCategory[]
+  initialCategoryName?: string
 }>()
 
 const emit = defineEmits<{
@@ -221,7 +254,7 @@ const badge = ref<UserCreatedUserBadge>({
   name: '',
   description: '',
   image_url: '',
-  category_id: props.categories[0]?.id ?? 0,
+  category_id: props.initialBadge?.category_id ?? 0,
   badge_type: UserBadgeType.Manual,
   is_secret: false,
   revoke_when_criteria_unmet: false,
@@ -356,6 +389,28 @@ const save = () => {
       loading.value = false
     })
 }
+
+// Keep the selected label when paging or filtering away from its row.
+const categories = ref<UserBadgeCategory[]>([])
+const categoryPage = useStaffPage(
+  'categories',
+  categories,
+  () => 'name',
+  () => false,
+)
+const selected = ref(props.initialBadge ? { id: props.initialBadge.category_id, name: props.initialCategoryName } : undefined)
+const choices = computed(() =>
+  selected.value && !categories.value.some((c) => c.id === selected.value?.id) ? [selected.value, ...categories.value] : categories.value,
+)
+watch(categories, (rows) => {
+  if (!badge.value.category_id && rows.length) badge.value.category_id = rows[0].id
+})
+watch(
+  () => badge.value.category_id,
+  (id) => {
+    selected.value = choices.value.find((c) => c.id === id)
+  },
+)
 
 onMounted(() => {
   if (props.initialBadge) {

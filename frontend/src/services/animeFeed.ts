@@ -83,3 +83,11 @@ export function saveQuality(preference: string) {
 export function getStaffPage<T>(params: { kind: string; q: string; offset: number; sort: string; desc: boolean }) {
   return api.get<{ data: { total: number; items: T[] } }>('/api/nzb/staff-page', { params })
 }
+
+export function moveStaffEmoji(id: number, step: number) {
+  return api.put('/api/nzb/staff-emoji', { id, step })
+}
+
+export function staffEmojiUsage(id: number) {
+  return api.get<{ data: number }>('/api/nzb/staff-emoji', { params: { id } }).then((r) => r.data.data)
+}

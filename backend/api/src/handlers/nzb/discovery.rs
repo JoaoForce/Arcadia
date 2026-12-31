@@ -91,6 +91,7 @@ pub(super) async fn staff_page(
 
 // Cache public catalog fields only. Watchlists and recommendation scores are request-local.
 pub(super) struct Catalog {
+    lite: bool,
     built: Instant,
     rows: Arc<Vec<Value>>,
 }
@@ -101,20 +102,25 @@ pub(super) async fn cards(
     offset: usize,
     home: bool,
 ) -> Result<Vec<Value>> {
-    let rows = {
+    let (rows, lite) = {
         let mut cache = arc.completeness.cards.lock().await;
         if let Some(current) = cache
             .as_ref()
-            .filter(|c| c.built.elapsed() < Duration::from_secs(30))
+            .filter(|c| (home || !c.lite) && c.built.elapsed() < Duration::from_secs(30))
         {
-            current.rows.clone()
+            (current.rows.clone(), current.lite)
         } else {
-            let rows = Arc::new(arc.pool.anime_cards(0, (MAX + 1) as i64).await?);
+            let rows = Arc::new(if home {
+                arc.pool.home_candidates(MAX as i64 + 1).await?
+            } else {
+                arc.pool.anime_cards(0, (MAX + 1) as i64).await?
+            });
             *cache = Some(Catalog {
                 built: Instant::now(),
+                lite: home,
                 rows: rows.clone(),
             });
-            rows
+            (rows, home)
         }
     };
     if !home {
@@ -173,6 +179,31 @@ pub(super) async fn cards(
         .collect();
     ranked.sort_by_key(|x| std::cmp::Reverse((x.0, x.1)));
     result.extend(ranked.into_iter().take(24).map(|x| x.2.clone()));
+    if lite && !result.is_empty() {
+        let ids: Vec<_> = result
+            .iter()
+            .filter_map(|c| c["id"].as_i64().map(|id| id as i32))
+            .collect();
+        let orphans: Vec<_> = result
+            .iter()
+            .filter(|c| c["id"].is_null())
+            .filter_map(|c| c["key"].as_str().map(String::from))
+            .collect();
+        let mut details = HashMap::new();
+        for row in arc
+            .pool
+            .card_details(0, result.len() as i64, Some(&ids), Some(&orphans))
+            .await?
+        {
+            if let Some(key) = row["key"].as_str() {
+                details.insert(key.to_owned(), row);
+            }
+        }
+        return Ok(result
+            .iter()
+            .filter_map(|c| details.remove(c["key"].as_str()?))
+            .collect());
+    }
     Ok(result)
 }
 fn tags(c: &Value) -> impl Iterator<Item = &str> {
@@ -182,4 +213,50 @@ fn tags(c: &Value) -> impl Iterator<Item = &str> {
         .flatten()
         .filter_map(Value::as_str)
         .filter(|tag| !matches!(*tag, "anime" | "tv"))
+}
+
+#[derive(Deserialize)]
+pub(super) struct EmojiMove {
+    id: i32,
+    step: i32,
+}
+#[derive(Deserialize)]
+pub(super) struct EmojiId {
+    id: i32,
+}
+
+async fn require_emoji_editor(arc: &Arcadia, user: &Authdata, req: &HttpRequest) -> Result<()> {
+    arc.pool
+        .require_permission(user.sub, &UserPermission::EditArcadiaSettings, req.path())
+        .await?;
+    Ok(())
+}
+
+pub(super) async fn move_emoji(
+    arc: Data<Arcadia>,
+    user: Authdata,
+    req: HttpRequest,
+    body: super::Json<EmojiMove>,
+) -> Result<HttpResponse> {
+    if user.api_key_id.is_some() {
+        return Ok(HttpResponse::Forbidden().finish());
+    }
+    require_emoji_editor(&arc, &user, &req).await?;
+    if !matches!(body.step, -1 | 1) {
+        return Err(Error::NzbInvalid("Invalid step".into()));
+    }
+    arc.pool.move_staff_emoji(body.id, body.step).await?;
+    Ok(HttpResponse::NoContent().finish())
+}
+pub(super) async fn emoji_usage(
+    arc: Data<Arcadia>,
+    user: Authdata,
+    req: HttpRequest,
+    query: Query<EmojiId>,
+) -> Result<HttpResponse> {
+    if user.api_key_id.is_some() {
+        return Ok(HttpResponse::Forbidden().finish());
+    }
+    require_emoji_editor(&arc, &user, &req).await?;
+    Ok(HttpResponse::Ok().json(arc.pool.staff_emoji_usage(query.id).await?))
 }

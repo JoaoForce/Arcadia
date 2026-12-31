@@ -1751,6 +1751,15 @@ async fn test_title_group_catalog_completeness_and_gaps(pool: PgPool) {
     assert!(!movie_res.is_episodic);
     assert!(movie_res.seasons.is_empty());
 
+    let home: Vec<serde_json::Value> = call_and_read_body_json(
+        &service,
+        test::TestRequest::get()
+            .insert_header(auth_header(&user.token))
+            .uri("/api/nzb/anime/cards?home=true")
+            .to_request(),
+    )
+    .await;
+    assert!(home.iter().any(|item| item["id"] == tv_tg_id));
     let cards: Vec<serde_json::Value> = call_and_read_body_json(
         &service,
         test::TestRequest::get()
@@ -1762,15 +1771,7 @@ async fn test_title_group_catalog_completeness_and_gaps(pool: PgPool) {
     let card = cards.iter().find(|c| c["id"] == tv_tg_id).unwrap();
     assert_eq!(card["nzbCount"], 3);
     assert_eq!(card["hasPack"], true);
-    let home: Vec<serde_json::Value> = call_and_read_body_json(
-        &service,
-        test::TestRequest::get()
-            .insert_header(auth_header(&user.token))
-            .uri("/api/nzb/anime/cards?home=true")
-            .to_request(),
-    )
-    .await;
-    assert!(home.iter().any(|item| item["id"] == tv_tg_id));
+    assert_eq!(home.iter().find(|item| item["id"] == tv_tg_id), Some(card));
     let page: Vec<serde_json::Value> = call_and_read_body_json(
         &service,
         test::TestRequest::get()

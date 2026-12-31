@@ -153,6 +153,11 @@ pub fn config(cfg: &mut ServiceConfig) {
             .route(get().to(preference))
             .route(put().to(save_preference)),
     );
+    cfg.service(
+        resource("/staff-emoji")
+            .route(put().to(discovery::move_emoji))
+            .route(get().to(discovery::emoji_usage)),
+    );
     cfg.service(resource("/staff-page").route(get().to(discovery::staff_page)));
     cfg.service(resource("/anime/cards").route(get().to(anime_read)));
     cfg.service(resource("/catalog-gaps").route(get().to(completeness::get_catalog_gaps)));

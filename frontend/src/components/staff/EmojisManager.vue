@@ -132,6 +132,7 @@
 
 <script setup lang="ts">
 import StaffFilter from './StaffFilter.vue'
+import { moveStaffEmoji, staffEmojiUsage } from '@/services/animeFeed'
 import { useStaffPage } from './useStaffPage'
 import { pageProps } from './tableSearch'
 import { computed, ref } from 'vue'
@@ -141,7 +142,7 @@ import Column from 'primevue/column'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { Button, Dialog, FileUpload, InputText } from 'primevue'
 import type { FileUploadSelectEvent } from 'primevue/fileupload'
-import { deleteEmoji, getEmojis, getEmojisUsage, OrderByDirection, reorderEmojis, setEmojiEnabled, type Emoji, type EmojiUsage } from '@/services/api-schema'
+import { deleteEmoji, OrderByDirection, setEmojiEnabled, type Emoji } from '@/services/api-schema'
 import { useSortQuery } from '@/composables/useSortQuery'
 import { createEmoji, editEmoji } from '@/services/api/emojiService'
 import { emojiImageUrl } from '@/services/emojis'
@@ -153,7 +154,7 @@ const { t, locale } = useI18n()
 const emojisStore = useEmojisStore()
 
 const emojis = ref<(Emoji & { uses?: number })[]>([])
-const usage = ref<EmojiUsage[]>([])
+const usage = ref<{ id: number; count: number }>()
 const emojiBeingEdited = ref<Emoji | null>(null)
 const name = ref('')
 const unicodeCharacter = ref('')
@@ -167,8 +168,7 @@ const fileUploadKey = ref(0)
 const deleteDialogVisible = ref(false)
 const emojiPendingDeletion = ref<Emoji | null>(null)
 
-const reactionsAmountOf = (emojiId: number) =>
-  usage.value.find((entry) => entry.emoji_id === emojiId)?.reactions_amount ?? emojis.value.find((item) => item.id === emojiId)?.uses ?? 0
+const reactionsAmountOf = (emojiId: number) => (usage.value?.id === emojiId ? usage.value.count : (emojis.value.find((item) => item.id === emojiId)?.uses ?? 0))
 // the uses are not part of the emoji, so their column sorts with `usesOf`, which stands for `uses` in the url.
 // the table compares strings numerically, so the amount can be returned as one
 const usesOf = (emoji: Emoji) => String(reactionsAmountOf(emoji.id))
@@ -204,7 +204,7 @@ const emojisPage = useStaffPage(
 )
 const emojisQuery = emojisPage.filter
 const loadCatalogue = () => {
-  usage.value = []
+  usage.value = undefined
   void emojisPage.load()
 }
 
@@ -261,21 +261,9 @@ const saveEmoji = () => {
     })
 }
 
-// Swaps the emoji at `index` with its neighbour, reflects the new order immediately, then
-// persists the whole ordered list so the server always receives a consistent set. On failure
-// the previous order is restored and the error is surfaced.
 const move = (emoji: Emoji, step: number) => {
   reordering.value = true
-  getEmojis()
-    .then((all) => {
-      const idx = all.findIndex((row) => row.id === emoji.id)
-      const target = idx + step
-      if (idx < 0 || !all[target]) return
-      const old = all[idx]
-      all[idx] = all[target]
-      all[target] = old
-      return reorderEmojis({ emojis: all.map((row, sort_order) => ({ id: row.id, sort_order })) })
-    })
+  moveStaffEmoji(emoji.id, step)
     .then(() => {
       emojisStore.invalidate()
       loadCatalogue()
@@ -315,9 +303,10 @@ const openDeleteDialog = (emoji: Emoji) => {
   deleteDialogVisible.value = true
   // Reactions may have accumulated since the catalogue was last loaded, so refresh the usage
   // count shown in the confirmation message rather than risking a stale one.
-  getEmojisUsage()
+  usage.value = undefined
+  staffEmojiUsage(emoji.id)
     .then((usageData) => {
-      usage.value = usageData
+      if (emojiPendingDeletion.value?.id === emoji.id) usage.value = { id: emoji.id, count: usageData }
     })
     .catch(() => {})
 }
