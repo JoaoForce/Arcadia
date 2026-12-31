@@ -187,3 +187,28 @@ Migration 20261230181500 adds staff availability observations and a recent index
 Season-aware matching guards against mismatched formats, years and IDs. Staff with moderate_nzb can preview, confirm and reverse release changes through /api/nzb/anime/quality. Keep the original filename and linked edition. Treat distinct seasons as review candidates. Check stale previews and audit history before retrying.
 
 Preview verification on 2026-12-30: moderator 5 reviewed release 1 (E04 to E05, undo, reapply) and 6 (S02 AniDB 17196, AniList 145064, MAL 51009). Release 71 remains incomplete without a verified AniDB match. The spelling suggestion Friren requires manual selection. Use Staff dashboard > Metadata quality for subsequent review.
+
+## 2026-12-30 — Catalog Completeness Matrix, Gaps Tab & 1-Click Episode Requests
+
+1. **Backend & Storage (`a44535e4`, `793347d9`):**
+   - Additive migration `backend/storage/migrations/20261231013000_nzb_catalog_completeness.sql` adding `total_episodes`, `aired_episodes`, `primary_season`, `season_episode_counts` to `nzb_title_anime_metadata` and partial index `nzb_releases_completeness_idx`.
+   - Extended `NzbTitleAnimeMetadataRow`/`UpsertNzbTitleAnimeMetadata`, added OpenAPI schemas (`TitleCompletenessResponse`, `SeasonCompletenessRow`, `EpisodeCompletenessSlot`, `TitleSiblingSeasonLink`, `NzbCatalogGapsQuery`, `NzbCatalogGapsResponse`, `NzbCatalogGapItem`), and 5 compile-time `sqlx::query_as!` repository methods (zero N+1 SQL).
+   - Updated `anime_hub_service.rs` with AniList `status`/`nextAiringEpisode` (`aired_episodes = next - 1`) and optional `fetch_tmdb_tv_season_counts`.
+   - Added `backend/api/src/handlers/nzb/completeness.rs` with pure `compute_title_completeness(...)` (supporting partial batch ranges + `nzb_release_files`, fallback `parse_release_name`, 200-slot visual cap with exact totals, `Especiais` (`season 0`) outside `overall`, absolute numbering, standalone specials like `tg #25`, and sibling filtering excluding specials/movies/same-season collisions), lazy backfill, `GET /api/nzb/title-groups/{id}/completeness`, and `GET /api/nzb/catalog-gaps`.
+   - Regenerated `.sqlx/` and `frontend/src/services/api-schema/api.ts`.
+2. **Frontend (`a44535e4`):**
+   - Added `TitleCompletenessCard.vue` (Charcoal + Mint theme-safe tokens, 3-state legend, `Só incompletas`, conditional `Numeração absoluta`, sibling chips, active filter chip, native `>= 24px` buttons with `aria-label`/`aria-pressed`/`:focus-visible`).
+   - Integrated into `TitleGroupView.vue` (Overview Print 5 below `Temporada completa` with `#season-packs-section` highlight + Episodes Print 4 compact matrix with on-demand fetch when `total_loaded_releases > 100`).
+   - Added `?title_group_id`/`?season`/`?episode` hydration & prefill in `NewTorrentRequestView.vue` and `CreateOrEditTorrentRequest.vue`.
+   - Added 3rd `Lacunas` tab (`#tab-catalog-gaps`) in `AnimeCatalogView.vue` keeping `Acervo Arcadia` default intact.
+   - Added `nzb.completeness.*` keys in `pt-BR.json`/`en.json` and 4 Vitest tests in `TitleCompletenessCard.test.ts`.
+3. **Verification:**
+   - Local PG 16 (`127.0.0.1:5439`, superuser `arcadia`): `cargo fmt --all -- --check`, `cargo sqlx prepare --workspace --check`, `SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings`, `arcadia-common --lib` (13/13), `arcadia-api completeness --lib` (6/6), `test_nzb` (6/6), `test_api_keys` (8/8), `test_external_sources` (5/5), and 4/4 hygiene scripts (`check_migrations.sh`, `check_sqlx_compile_time_only.sh`, `check_fixmes.sh`, `check_versions_non_root_toml.sh`).
+   - Frontend: `oxlint`, `eslint`, `stylelint` (`npx stylelint "**/*.{css,vue}"`), `knip`, `check-format`, `type-check`, `vitest` (19/19 files, 397/397 tests), `vite build`.
+   - Live isolated preview (`http://192.168.3.33:15173`, backup `/mnt/Curitiba/.arcadia-nzb-ci-tmp/recovery-completeness-20261230-223349/arcadia_db.dump`, 514,161 bytes; 3 containers `healthy`, `NAS_UNHEALTHY=NONE`):
+     - `tg #13` (`Frieren`): `28/28 (100%)`, `official`, `5` individual + `23` pack_only, `S00 Especiais 1/1`.
+     - `tg #21` (`Attack on Titan`): `25/25 (100%)`, `official`, `season_pack`, `siblings=[]`.
+     - `tg #25` (`ONE PIECE FAN LETTER`): `1/1 (100%)`, `complete`, `siblings=[]`.
+     - `tg #37` (`Suzume no Tojimari`): `is_episodic=false`.
+     - `GET /api/nzb/catalog-gaps`: `all=5` (`pack_only`: `#21, #15, #13, #16, #14`), `missing_episode=0`.
+   - Pending: interactive `/browser` visual QA (`d9da75bf-5e8d-49d9-b8c1-567808df80ab`) paused at `/login` (requires user sign-in inside the browser pane).
