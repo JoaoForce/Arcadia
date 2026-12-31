@@ -482,7 +482,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Button, Column, DataTable, Message, Select, Skeleton } from 'primevue'
 import defaultCover from '@/assets/default_cover'
@@ -545,7 +545,7 @@ for (const [key, field] of Object.entries(filters)) {
 }
 packOnly.value = route.query.packs === '1'
 watch([...Object.values(filters), packOnly], () => {
-  const query = { ...route.query }
+  const query: LocationQueryRaw = { ...route.query }
   for (const [key, field] of Object.entries(filters)) query[key] = ['all', 'recent'].includes(field.value) ? undefined : field.value
   query.packs = packOnly.value ? '1' : undefined
   router.replace({ query })
