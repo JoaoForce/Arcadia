@@ -101,7 +101,7 @@
               />
             </div>
             <div v-if="resolvedAnimeMeta" class="mal-imported-strip mt-2">
-              <strong>{{ resolvedAnimeMeta.canonical_title }} · {{ resolvedAnimeMeta.confidence }}</strong>
+              <strong>{{ resolvedAnimeMeta.canonical_title }} · {{ t('nzb.anime_review.' + resolvedAnimeMeta.confidence) }}</strong>
               <Button
                 v-if="trusted(resolvedAnimeMeta) && !resolvedAnimeMeta.title_group_id"
                 type="button"

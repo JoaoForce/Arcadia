@@ -86,7 +86,7 @@
           <Button :loading="busy" size="small" :label="pt ? 'Simular' : 'Preview'" @click="simulate" />
         </div>
         <div v-if="preview" aria-live="polite">
-          <b>{{ preview.title }} · {{ preview.confidence }}</b>
+          <b>{{ preview.title }} · {{ t('nzb.anime_review.' + preview.confidence) }}</b>
           <p v-if="preview.options.length">AniDB · {{ preview.options.join(', ') }}</p>
           <p v-if="!changes.length">{{ pt ? 'Sem alteração segura. Confira a temporada e os IDs.' : 'No safe change. Check season and IDs.' }}</p>
           <template v-else
@@ -118,7 +118,7 @@ import {
 } from '@/services/api/nzbService'
 import { useConfirmAction } from '@/composables/useConfirmAction'
 type Snapshot = Record<string, string | number | null>
-const { locale } = useI18n()
+const { t, locale } = useI18n()
 const pt = computed(() => locale.value.startsWith('pt'))
 const filters = computed<Record<string, string>>(() =>
   pt.value
@@ -172,7 +172,7 @@ const visible = computed(() =>
 function diff(a: Snapshot, b: Snapshot) {
   return Object.keys(b)
     .filter((k) => a[k] !== b[k])
-    .map((k) => [k, a[k] ?? '—', '→', b[k] ?? '—'].join(' '))
+    .map((k) => [t('nzb.anime_review.' + k), a[k] ?? '—', '→', b[k] ?? '—'].join(' '))
 }
 const changes = computed(() => (preview.value ? diff(preview.value.before, preview.value.after) : []))
 function select(id: number) {
