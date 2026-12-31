@@ -12,7 +12,7 @@
       tableStyle="table-layout: fixed"
     >
       <template #empty>{{ t('stats.no_data') }}</template>
-      <Column :header="t('arcadia_settings.emoji_preview')" style="width: 6em">
+      <Column :pt="{ bodyCell: { 'data-label': t('arcadia_settings.emoji_preview') } }" :header="t('arcadia_settings.emoji_preview')" style="width: 6em">
         <template #body="slotProps">
           <img
             v-if="!slotProps.data.unicode_character"
@@ -23,11 +23,17 @@
           <span v-else>{{ slotProps.data.unicode_character }}</span>
         </template>
       </Column>
-      <Column :header="t('arcadia_settings.emoji_name')" field="name" sortable />
-      <Column :header="t('general.uses')" :sortField="usesOf" sortable style="width: 6em">
+      <Column :pt="{ bodyCell: { 'data-label': t('arcadia_settings.emoji_name') } }" :header="t('arcadia_settings.emoji_name')" field="name" sortable />
+      <Column :pt="{ bodyCell: { 'data-label': t('general.uses') } }" :header="t('general.uses')" :sortField="usesOf" sortable style="width: 6em">
         <template #body="slotProps">{{ reactionsAmountOf(slotProps.data.id) }}</template>
       </Column>
-      <Column :header="t('emoji_management.enabled')" field="enabled" sortable style="width: 7em">
+      <Column
+        :pt="{ bodyCell: { 'data-label': t('emoji_management.enabled') } }"
+        :header="t('emoji_management.enabled')"
+        field="enabled"
+        sortable
+        style="width: 7em"
+      >
         <template #body="slotProps">
           <ToggleSwitch
             :modelValue="slotProps.data.enabled"
@@ -37,7 +43,13 @@
           />
         </template>
       </Column>
-      <Column :header="t('emoji_management.order')" field="sort_order" sortable style="width: 7em">
+      <Column
+        :pt="{ bodyCell: { 'data-label': t('emoji_management.order') } }"
+        :header="t('emoji_management.order')"
+        field="sort_order"
+        sortable
+        style="width: 7em"
+      >
         <template #body="slotProps">
           <Button
             icon="pi pi-arrow-up"
@@ -59,7 +71,7 @@
           />
         </template>
       </Column>
-      <Column :header="t('general.action', 2)" style="width: 6em">
+      <Column :pt="{ bodyCell: { 'data-label': t('general.action', 2) } }" :header="t('general.action', 2)" style="width: 6em">
         <template #body="slotProps">
           <i class="pi pi-pen-to-square cursor-pointer mr-2" v-tooltip.top="t('general.edit')" @click="startEditing(slotProps.data)" />
           <i class="pi pi-trash cursor-pointer" v-tooltip.top="t('general.delete')" @click="openDeleteDialog(slotProps.data)" />

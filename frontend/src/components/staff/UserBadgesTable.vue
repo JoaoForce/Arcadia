@@ -22,12 +22,12 @@
             tableStyle="table-layout: fixed"
           >
             <template #empty>{{ t('stats.no_data') }}</template>
-            <Column :header="t('user_badge.image_url')" style="width: 80px">
+            <Column :pt="{ bodyCell: { 'data-label': t('user_badge.image_url') } }" :header="t('user_badge.image_url')" style="width: 80px">
               <template #body="{ data }">
                 <img v-if="data.image_url" :src="data.image_url" class="badge-thumb" :alt="data.name" />
               </template>
             </Column>
-            <Column field="name" :header="t('general.name')" sortable class="badge-name">
+            <Column :pt="{ bodyCell: { 'data-label': t('general.name') } }" field="name" :header="t('general.name')" sortable class="badge-name">
               <template #body="{ data }">
                 {{ data.name }}
                 <div class="md:hidden muted">
@@ -37,18 +37,45 @@
                 </div>
               </template>
             </Column>
-            <Column class="desktop-only" field="description" :header="t('general.description')" sortable />
-            <Column class="desktop-only" :header="t('user_badge.category')" :sortField="categoryNameOf" sortable style="width: 10em">
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('general.description') } }"
+              class="desktop-only"
+              field="description"
+              :header="t('general.description')"
+              sortable
+            />
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('user_badge.category') } }"
+              class="desktop-only"
+              :header="t('user_badge.category')"
+              :sortField="categoryNameOf"
+              sortable
+              style="width: 10em"
+            >
               <template #body="{ data }">
                 {{ categoryNameOf(data) }}
               </template>
             </Column>
-            <Column class="desktop-only" :header="t('user_badge.badge_type')" field="badge_type" sortable style="width: 8em">
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('user_badge.badge_type') } }"
+              class="desktop-only"
+              :header="t('user_badge.badge_type')"
+              field="badge_type"
+              sortable
+              style="width: 8em"
+            >
               <template #body="{ data }">
                 {{ t(`user_badge.type_${data.badge_type}`) }}
               </template>
             </Column>
-            <Column class="desktop-only" :header="t('user_badge.is_secret')" field="is_secret" sortable style="width: 80px">
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('user_badge.is_secret') } }"
+              class="desktop-only"
+              :header="t('user_badge.is_secret')"
+              field="is_secret"
+              sortable
+              style="width: 80px"
+            >
               <template #body="{ data }">
                 <i v-if="data.is_secret" class="pi pi-check" style="color: var(--color-success)" />
                 <i v-else class="pi pi-times" style="color: var(--color-danger)" />
@@ -85,8 +112,14 @@
             @sort="categoriesSort.onSort"
             tableStyle="table-layout: fixed"
             ><template #empty>{{ t('stats.no_data') }}</template>
-            <Column field="name" :header="t('general.name')" sortable />
-            <Column field="created_at" :header="t('general.created_at')" sortable style="width: 8em">
+            <Column :pt="{ bodyCell: { 'data-label': t('general.name') } }" field="name" :header="t('general.name')" sortable />
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('general.created_at') } }"
+              field="created_at"
+              :header="t('general.created_at')"
+              sortable
+              style="width: 8em"
+            >
               <template #body="{ data }"><TimeAgo :date="data.created_at" /></template>
             </Column>
             <Column style="width: 80px">

@@ -37,19 +37,27 @@
           />
 
           <div v-if="episodeGroups.length" class="flex flex-wrap align-items-center gap-2 mb-3">
-            <label
-              >{{ pt ? 'Preferência' : 'Preference' }}
-              <select :disabled="savingQuality" @change="qualityMessage = ''" v-model="preference" class="version-filter">
-                <option value="">{{ pt ? 'Mais recente' : 'Latest' }}</option>
-                <option v-if="preference && !versionOptions.includes(preference)" :value="preference">
-                  {{ preference }} · {{ pt ? 'indisponível' : 'unavailable' }}
-                </option>
-                <option v-for="option in versionOptions" :key="option" :value="option">{{ option }}</option>
-              </select></label
-            >
+            <fieldset class="quality-list" :disabled="savingQuality">
+              <legend>{{ pt ? 'Combinar critérios · todos obrigatórios' : 'Match all criteria' }}</legend>
+              <label v-for="option in new Set([...versionOptions, ...preference])" :key="option"
+                ><input type="checkbox" v-model="preference" :value="option" @change="qualityMessage = ''" />{{ option }}
+                {{ versionOptions.includes(option) ? '' : pt ? '(indisponível)' : '(unavailable)' }}</label
+              >
+              <button
+                type="button"
+                class="quick-upload-pill"
+                @click="
+                  preference = []
+                  qualityMessage = ''
+                "
+              >
+                {{ pt ? 'Mais recente' : 'Latest' }}
+              </button>
+              <div aria-live="polite">{{ matched.length }} {{ pt ? 'episódios compatíveis' : 'matching episodes' }}</div>
+            </fieldset>
             <button class="quick-upload-pill" :disabled="savingQuality" @click="persistQuality">
               {{ pt ? 'Salvar preferência' : 'Save preference' }}</button><span role="status">{{ qualityMessage }}</span>
-            <button class="quick-upload-pill" :disabled="!!preference && !versionOptions.includes(preference)" @click="chooseVersions">
+            <button class="quick-upload-pill" :disabled="!matched.length" @click="chooseVersions">
               {{ pt ? 'Uma versão por episódio' : 'One per episode' }}
             </button>
             <button class="quick-upload-pill" @click="selectedReleaseIds = []">{{ pt ? 'Limpar' : 'Clear' }}</button>
@@ -1161,18 +1169,19 @@ const episodeGroups = computed<EpisodeGroupCard[]>(() => {
 const episodeSwitchCount = computed(() => allEpisodeGroups.value.length)
 
 import { readQuality, saveQuality } from '@/services/animeFeed'
-const preference = ref('')
+import { criteria, fits } from '@/services/discovery'
+const preference = ref<string[]>([])
 const savingQuality = ref(false),
   qualityMessage = ref('')
 watch(
   () => userStore.id,
   (id) => {
-    preference.value = ''
+    preference.value = []
     qualityMessage.value = ''
     if (!id) return
     readQuality()
       .then((value) => {
-        if (userStore.id === id && !preference.value) preference.value = value
+        if (userStore.id === id && !preference.value.length) preference.value = criteria(value)
       })
       .catch(() => {
         qualityMessage.value = pt.value ? 'Preferência indisponível' : 'Preference unavailable'
@@ -1182,7 +1191,7 @@ watch(
 )
 function persistQuality() {
   savingQuality.value = true
-  saveQuality(preference.value)
+  saveQuality(preference.value.length ? JSON.stringify(preference.value) : '')
     .then(() => {
       qualityMessage.value = pt.value ? 'Preferência salva na conta.' : 'Saved to account.'
     })
@@ -1198,17 +1207,20 @@ function traits(r: NzbReleaseSummary) {
   return [r.release_group, r.source, r.resolution, r.video_codec, r.dual_audio ? 'Dual' : null].filter((x): x is string => Boolean(x))
 }
 const versionOptions = computed(() => Array.from(new Set(episodeGroups.value.flatMap((ep) => ep.releases.flatMap(traits)))))
-function chooseVersions() {
+const matched = computed(() => {
   const seen = new Set<string>()
   const selected: number[] = []
   for (const ep of episodeGroups.value)
     for (const r of ep.releases) {
       const key = [r.season ?? 1, r.special_kind, ep.number].join('/')
-      if (seen.has(key) || (preference.value && !traits(r).includes(preference.value))) continue
+      if (seen.has(key) || !fits(traits(r), preference.value)) continue
       seen.add(key)
       selected.push(r.id)
     }
-  selectedReleaseIds.value = selected
+  return selected
+})
+function chooseVersions() {
+  selectedReleaseIds.value = [...matched.value]
 }
 const selectedTotalBytes = computed(() =>
   nzbReleases.value.filter((r) => selectedReleaseIds.value.includes(r.id)).reduce((sum, r) => sum + r.total_size_bytes, 0),
@@ -2445,6 +2457,35 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
 .edition-description .edition-group-slug {
   color: var(--color-primary);
   margin-bottom: 0.25rem;
+}
+.quality-list {
+  border: 1px solid var(--p-surface-700);
+  border-radius: 0.8rem;
+  padding: 1rem;
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.quality-list label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  min-height: 2.6rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.6rem;
+  background: var(--p-surface-800);
+  overflow-wrap: anywhere;
+}
+.quality-list label:has(:checked) {
+  color: var(--color-primary);
+  outline: 1px solid currentColor;
+}
+.quality-list input {
+  accent-color: var(--color-primary);
 }
 </style>
 <style>

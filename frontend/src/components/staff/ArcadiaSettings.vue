@@ -316,12 +316,12 @@
 
         <label>{{ t('arcadia_settings.rating_icons') }}</label>
         <DataTable :value="settings.rating_icons" size="small" tableStyle="table-layout: fixed">
-          <Column :header="t('arcadia_settings.minimum_rating')" style="width: 14em">
+          <Column :pt="{ bodyCell: { 'data-label': t('arcadia_settings.minimum_rating') } }" :header="t('arcadia_settings.minimum_rating')" style="width: 14em">
             <template #body="{ data }">
               <InputNumber v-model="data.minimum_rating" :min="0" :max="100" suffix="%" size="small" />
             </template>
           </Column>
-          <Column :header="t('arcadia_settings.icon_url')">
+          <Column :pt="{ bodyCell: { 'data-label': t('arcadia_settings.icon_url') } }" :header="t('arcadia_settings.icon_url')">
             <template #body="{ data }">
               <InputText v-model="data.icon_url" size="small" style="width: min(100%, 30em)" />
             </template>

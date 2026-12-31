@@ -731,12 +731,53 @@ watch(
   .staff-mint-heading {
     font-size: 1.45rem;
   }
-  .staff-content-card :deep(.user-badges-table table) {
-    min-width: 22rem;
+
+  .staff-content-card :deep(:is(.user-badges-table, .arcadia-settings, .emojis-manager) table) {
+    min-width: 0 !important;
+    width: 100%;
+    display: block;
   }
-  .staff-content-card :deep(.arcadia-settings table) {
-    min-width: 40rem;
+  .staff-content-card :deep(:is(.user-badges-table, .arcadia-settings, .emojis-manager) thead tr) {
+    display: flex;
+    flex-wrap: wrap;
   }
+  .staff-content-card :deep(:is(.user-badges-table, .arcadia-settings, .emojis-manager) th) {
+    width: auto !important;
+    font-size: 0.8rem;
+  }
+  .staff-content-card :deep(:is(.user-badges-table, .arcadia-settings, .emojis-manager) th:not(.p-datatable-sortable-column)) {
+    display: none;
+  }
+  .staff-content-card :deep(:is(.user-badges-table, .arcadia-settings, .emojis-manager) tbody) {
+    display: grid;
+    gap: 1rem;
+  }
+  .staff-content-card :deep(:is(.user-badges-table, .arcadia-settings, .emojis-manager) tbody tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    border: 1px solid var(--p-surface-700);
+    border-radius: 0.7rem;
+    overflow: hidden;
+  }
+  .staff-content-card :deep(:is(.user-badges-table, .arcadia-settings, .emojis-manager) tbody td) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100% !important;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .staff-content-card :deep(td[data-label]::before) {
+    content: attr(data-label);
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+  .staff-content-card :deep(td[data-label] :is(input, .p-inputnumber)) {
+    max-width: 100%;
+    min-width: 0;
+  }
+
   .staff-content-card :deep(.tool) {
     flex-wrap: wrap;
   }

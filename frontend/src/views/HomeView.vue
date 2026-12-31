@@ -22,24 +22,29 @@ const slide = ref(0),
   saveError = ref(false),
   listFailed = ref(false)
 const lookup = (c: CatalogCardEntry) => list.value.find((w) => matchesAnime(w, c.title, c.anilistId))
-const featured = computed(() => {
-  const eligible = cards.value.filter((c) => c.banner && c.nzbCount)
-  const pinned = eligible.filter((c) => c.position)
-  return (pinned.length ? pinned : eligible).slice(0, 5)
-})
+import { highlights, recommendations } from '@/services/discovery'
+const broken = ref<string[]>([])
+const featured = computed(() => highlights(cards.value.filter((c) => !broken.value.includes(c.key))))
+function skipBanner(key: string) {
+  broken.value.push(key)
+  slide.value = 0
+}
 const nzbLabel = (count: number) => count + (count === 1 ? ' NZB' : ' NZBs')
-const hero = computed(() => featured.value[slide.value] ?? cards.value[0])
+const hero = computed(() => featured.value[slide.value] ?? featured.value[0] ?? cards.value.find((c) => c.nzbCount))
 const following = computed(() => cards.value.filter((c) => c.nzbCount && lookup(c)))
 const enabled = computed(() => hero.value && lookup(hero.value)?.notify_new_releases)
+const picks = computed(() => recommendations(cards.value, following.value))
+const personal = computed(() => (pt.value ? 'Para você' : 'For you'))
 const rails = computed(() =>
   [
+    { label: personal.value, items: picks.value.map((x) => x.card) },
     { label: pt.value ? 'Novidades da minha lista' : 'From my list', items: following.value },
     { label: pt.value ? 'Pacotes de temporada' : 'Season packs', items: cards.value.filter((c) => c.hasPack) },
     {
       label: pt.value ? 'Em alta entre as novidades da semana' : 'Trending releases this week',
       items: cards.value.filter((c) => c.popularity > 0).sort((a, b) => b.popularity - a.popularity),
     },
-  ].filter((r, i) => r.items.length >= (i === 2 ? 3 : 1)),
+  ].filter((r, i) => r.items.length >= (i === 3 ? 3 : 1)),
 )
 const todayCount = computed(() => recent.value.filter((r) => localDay(new Date(r.created_at)) === localDay()).length)
 function load() {
@@ -105,10 +110,11 @@ onMounted(load)
         {{ pt ? 'Parte dos dados está indisponível.' : 'Some data is unavailable.' }} <button @click="load">{{ pt ? 'Tentar novamente' : 'Retry' }}</button>
       </p>
       <section class="feature" v-if="hero">
-        <img v-if="hero.banner" :key="hero.key" :src="hero.banner" alt="" fetchpriority="high" @error="($event.target as HTMLImageElement).hidden = true" />
+        <img v-if="hero.banner && !broken.includes(hero.key)" :key="hero.key" :src="hero.banner" alt="" fetchpriority="high" @error="skipBanner(hero.key)" />
         <div class="copy">
           <small><i class="pi pi-sparkles" /> {{ pt ? 'Destaque do catálogo' : 'Spotlight' }}</small>
           <h1>{{ hero.title }}</h1>
+          <div class="genres" v-if="hero.tags?.length">{{ hero.tags.slice(0, 3).join(' · ') }}</div>
           <p>{{ [hero.year, hero.formatLabel, ...hero.resolutions.slice(0, 2), nzbLabel(hero.nzbCount)].filter(Boolean).join('  ·  ') }}</p>
           <div class="actions">
             <RouterLink class="primary" :to="hero.href">{{ pt ? 'Ver detalhes' : 'View details' }} <i class="pi pi-arrow-right" /></RouterLink>
@@ -199,11 +205,15 @@ onMounted(load)
       </div>
       <section v-for="rail in rails" :key="rail.label">
         <header>
-          <h2>{{ rail.label }}</h2>
+          <div>
+            <h2>{{ rail.label }}</h2>
+            <span v-if="rail.label === personal">{{ pt ? 'Gêneros ou formatos em comum com a sua lista' : 'Genres or formats shared with your list' }}</span>
+          </div>
         </header>
         <div class="strip">
           <RouterLink v-for="c in rail.items.slice(0, 14)" :key="c.key" :to="c.href"
             ><img loading="lazy" :src="c.cover || defaultCover" alt="" @error="fallback" /><strong>{{ c.title }}</strong
+            ><span v-if="rail.label === personal" class="reason">{{ picks.find((x) => x.card.key === c.key)?.reason }}</span
             ><span>{{ [c.year, nzbLabel(c.nzbCount)].filter(Boolean).join(' · ') }}</span></RouterLink
           >
         </div>
@@ -241,11 +251,21 @@ onMounted(load)
   isolation: isolate;
   display: flex;
   align-items: center;
-  min-height: clamp(18rem, 24vw, 26rem);
+  min-height: clamp(18rem, 27vw, 26rem);
   border-radius: 1.2rem;
   overflow: hidden;
   background: var(--p-surface-950);
   color: var(--p-surface-0);
+}
+.genres,
+.reason {
+  display: block;
+  color: var(--color-primary);
+  font-size: 0.9rem;
+  margin-top: 0.5rem;
+}
+.feature img {
+  object-position: center 38%;
 }
 .feature img,
 .feature::after {
@@ -262,10 +282,10 @@ onMounted(load)
     linear-gradient(
       90deg,
       color-mix(in srgb, var(--p-surface-950) 97%, transparent),
-      color-mix(in srgb, var(--p-surface-950) 65%, transparent) 34%,
+      color-mix(in srgb, var(--p-surface-950) 72%, transparent) 31%,
       transparent 80%
     ),
-    linear-gradient(0deg, color-mix(in srgb, var(--p-surface-950) 40%, transparent), transparent);
+    linear-gradient(0deg, color-mix(in srgb, var(--p-surface-950) 24%, transparent), transparent);
   z-index: -1;
 }
 .copy,
@@ -443,7 +463,7 @@ aside header:not(:first-of-type) {
   }
   .copy {
     max-width: 100%;
-    padding-top: 9rem;
+    padding-top: 11rem;
     padding-bottom: 3rem;
   }
   .feature::after {

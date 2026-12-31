@@ -84,3 +84,4 @@ GET /api/nzb/anime/cards returns approved, non-deleted category 5070 aggregates 
 
 ### 2026-12-31 — Editorial picks and quality
 Migration 20261231020000 adds nzb_spotlights and nzb_quality_preferences. Manage up to five eligible titles under /staff-dashboard?tab=siteHighlights. Clearing restores automatic picks. Forum highlights are independent. Episode selection saves one explicit criterion per signed-in account. Recheck after reload and reset to latest. Run cargo test -p arcadia-api --test it test_nzb and npm --prefix frontend run test:unit -- --run. Next verify concurrent editorial changes and large catalog filtering.
+2026-12-31 — Home ranks approved titles and recommends by watchlist tags or format. Episode selection matches all checked traits. Narrow staff tables use labeled rows.
