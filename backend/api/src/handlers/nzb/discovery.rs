@@ -195,7 +195,7 @@ pub(super) async fn cards(
             .card_details(0, result.len() as i64, Some(&ids), Some(&orphans))
             .await?
         {
-            if let Some(key) = row["key"].as_str() {
+            if let Some(key) = row.get("key").and_then(Value::as_str) {
                 details.insert(key.to_owned(), row);
             }
         }
