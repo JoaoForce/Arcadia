@@ -4,7 +4,15 @@
       <div>
         <h1 class="catalog-heading">
           {{
-            activeSection === 'mal' ? (pt ? 'Top MyAnimeList — Curadoria NZB' : 'Top MyAnimeList — NZB Curation') : pt ? 'Catálogo de animes' : 'Anime Catalog'
+            activeSection === 'mal'
+              ? pt
+                ? 'Top MyAnimeList — Curadoria NZB'
+                : 'Top MyAnimeList — NZB Curation'
+              : activeSection === 'gaps'
+                ? t('nzb.completeness.gaps_heading')
+                : pt
+                  ? 'Catálogo de animes'
+                  : 'Anime Catalog'
           }}
         </h1>
         <p class="catalog-subtitle">
@@ -13,9 +21,11 @@
               ? pt
                 ? 'Rankings oficiais do MyAnimeList cruzados em tempo real com os releases NZB disponíveis na Arcadia.'
                 : 'Official MyAnimeList rankings cross-referenced live with available Arcadia NZB releases.'
-              : pt
-                ? 'Explore, busque e baixe animes em NZB com qualidade e curadoria da Arcadia NZB.'
-                : 'Explore, search, and download curated anime NZBs on Arcadia NZB.'
+              : activeSection === 'gaps'
+                ? t('nzb.completeness.gaps_subtitle')
+                : pt
+                  ? 'Explore, busque e baixe animes em NZB com qualidade e curadoria da Arcadia NZB.'
+                  : 'Explore, search, and download curated anime NZBs on Arcadia NZB.'
           }}
         </p>
       </div>
@@ -35,6 +45,17 @@
           <button id="tab-catalog-mal" type="button" role="tab" class="section-tab-btn" :aria-selected="activeSection === 'mal'" @click="switchSection('mal')">
             <i class="pi pi-star-fill" aria-hidden="true" />
             <span>{{ pt ? 'Top MyAnimeList' : 'Top MyAnimeList' }}</span>
+          </button>
+          <button
+            id="tab-catalog-gaps"
+            type="button"
+            role="tab"
+            class="section-tab-btn"
+            :aria-selected="activeSection === 'gaps'"
+            @click="switchSection('gaps')"
+          >
+            <i class="pi pi-th-large" aria-hidden="true" />
+            <span>{{ t('nzb.completeness.gaps_tab') }}</span>
           </button>
         </div>
         <RouterLink to="/nzb" class="all-nzbs-link text-sm">
@@ -148,7 +169,7 @@
     </div>
 
     <!-- PANEL 2: TOP MYANIMELIST (ESPECIAIS & RANKINGS) -->
-    <div v-else role="tabpanel" aria-labelledby="tab-catalog-mal">
+    <div v-else-if="activeSection === 'mal'" role="tabpanel" aria-labelledby="tab-catalog-mal">
       <div class="mal-toolbar mb-3">
         <div class="mal-kind-tablist" role="tablist" :aria-label="pt ? 'Categorias do ranking MyAnimeList' : 'MyAnimeList ranking categories'">
           <button
@@ -312,6 +333,112 @@
         </article>
       </div>
     </div>
+
+    <!-- PANEL 3: LACUNAS DO CATÁLOGO -->
+    <div v-else role="tabpanel" aria-labelledby="tab-catalog-gaps">
+      <div class="mal-toolbar mb-3">
+        <div class="mal-coverage-pills" role="group" :aria-label="t('nzb.completeness.gaps_heading')">
+          <button
+            v-for="opt in gapsKindOptions"
+            :key="opt.value"
+            type="button"
+            class="coverage-pill-btn"
+            :class="{ 'is-active': gapsKind === opt.value }"
+            :aria-pressed="gapsKind === opt.value"
+            @click="selectGapsKind(opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+
+        <div class="mal-toolbar-actions">
+          <form class="gaps-search-form" @submit.prevent="loadCatalogGaps">
+            <label for="gaps-search-input" class="sr-only">{{ t('nzb.completeness.gaps_search_placeholder') }}</label>
+            <input
+              id="gaps-search-input"
+              v-model="gapsSearch"
+              type="search"
+              class="gaps-search-input"
+              :placeholder="t('nzb.completeness.gaps_search_placeholder')"
+            />
+            <button type="submit" class="mal-btn-ghost">{{ t('nzb.search') }}</button>
+          </form>
+
+          <span class="mal-coverage-stat gaps-total-stat">
+            {{ t('nzb.completeness.gaps_total', { count: gapsTotal }, gapsTotal) }}
+          </span>
+        </div>
+      </div>
+
+      <div v-if="gapsLoading" class="mal-rank-grid">
+        <Skeleton v-for="idx in 6" :key="idx" height="10.5rem" borderRadius="14px" />
+      </div>
+
+      <p v-else-if="gapsItems.length === 0" class="empty-msg">
+        {{ t('nzb.completeness.gaps_empty') }}
+      </p>
+
+      <div v-else class="mal-rank-grid">
+        <article v-for="item in gapsItems" :key="item.title_group_id" class="mal-rank-card gap-card">
+          <div class="mal-poster-col">
+            <img :src="item.cover_url || defaultCover" :alt="item.title" class="mal-poster-img" loading="lazy" @error="onCoverError" />
+          </div>
+
+          <div class="mal-card-body">
+            <div class="mal-meta-top">
+              <span class="gap-percent-pill" :class="`is-${item.status}`"
+                >{{ item.completion_percent }}% ({{ item.covered_episodes }}/{{ item.expected_episodes }})</span
+              >
+              <span class="mal-meta-text">
+                {{ item.format_kind }}<template v-if="item.year"> · {{ item.year }}</template> · {{ item.nzb_count }}
+                {{ item.nzb_count === 1 ? 'NZB' : 'NZBs' }}
+              </span>
+            </div>
+
+            <h3 class="mal-card-title">
+              <RouterLink :to="`/title-group/${item.title_group_id}`" class="mal-title-link">
+                {{ item.title }}
+              </RouterLink>
+            </h3>
+
+            <div class="gap-progress-track" aria-hidden="true">
+              <div class="gap-progress-fill" :class="`is-${item.status}`" :style="{ width: `${Math.min(100, Math.max(0, item.completion_percent))}%` }" />
+            </div>
+
+            <div class="gap-codes-row">
+              <span v-if="item.missing_episodes > 0" class="gap-status-chip is-missing">
+                {{ t('nzb.completeness.gaps_missing_count', { count: item.missing_episodes }) }}
+              </span>
+              <span v-else-if="item.has_season_pack" class="gap-status-chip is-season-pack">
+                {{ t('nzb.completeness.gaps_pack_only_badge') }}
+              </span>
+
+              <button
+                v-for="code in item.sample_missing_codes"
+                :key="code"
+                type="button"
+                class="gap-code-chip"
+                :aria-label="t('nzb.completeness.gaps_request_code', { code })"
+                @click="onRequestGapCode(item.title_group_id, code)"
+              >
+                {{ code }}
+              </button>
+            </div>
+
+            <div class="mal-card-bottom">
+              <div class="mal-actions-row">
+                <RouterLink :to="`/title-group/${item.title_group_id}`" class="mal-btn-mint">
+                  {{ t('nzb.completeness.gaps_view_matrix') }}
+                </RouterLink>
+                <RouterLink to="/nzb/upload" class="mal-btn-ghost">
+                  {{ t('nzb.completeness.gaps_upload_nzb') }}
+                </RouterLink>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -330,6 +457,7 @@ import {
   getMalTopAnime,
   importMalAnime,
   listAnimeWatchlist,
+  listNzbCatalogGaps,
   searchNzbReleases,
   syncMalCollage,
   upsertAnimeWatchlist,
@@ -338,6 +466,8 @@ import {
   type MalTopItem,
   type MalTopResponse,
   type NzbAnimeWatchlistRow,
+  type NzbCatalogGapItem,
+  type NzbCatalogGapKind,
   type NzbReleaseSummary,
   type SyncMalCollageResponse,
 } from '@/services/api/nzbService'
@@ -368,7 +498,9 @@ const userStore = useUserStore()
 const titleGroupStore = useTitleGroupStore()
 const pt = computed(() => locale.value === 'pt-BR')
 
-const activeSection = ref<'catalog' | 'mal'>(route.query.tab === 'mal' || typeof route.query.mal === 'string' ? 'mal' : 'catalog')
+const activeSection = ref<'catalog' | 'mal' | 'gaps'>(
+  route.query.tab === 'mal' || typeof route.query.mal === 'string' ? 'mal' : route.query.tab === 'gaps' ? 'gaps' : 'catalog',
+)
 const loading = ref(true)
 const errorMsg = ref('')
 const viewMode = ref<'cards' | 'table'>('cards')
@@ -391,6 +523,19 @@ const malData = ref<MalTopResponse | null>(null)
 const busyMalId = ref<number | null>(null)
 const syncingCollage = ref(false)
 const syncedCollage = ref<SyncMalCollageResponse | null>(null)
+
+const gapsKind = ref<NzbCatalogGapKind>('all')
+const gapsSearch = ref('')
+const gapsLoading = ref(false)
+const gapsLoaded = ref(false)
+const gapsTotal = ref(0)
+const gapsItems = ref<NzbCatalogGapItem[]>([])
+
+const gapsKindOptions = computed<Array<{ label: string; value: NzbCatalogGapKind }>>(() => [
+  { label: t('nzb.completeness.gaps_filter_all'), value: 'all' },
+  { label: t('nzb.completeness.gaps_filter_missing'), value: 'missing_episode' },
+  { label: t('nzb.completeness.gaps_filter_pack_only'), value: 'pack_only' },
+])
 
 const canImportMal = computed(() => userStore.permissions.includes('upload_nzb') || userStore.permissions.includes('edit_title_group'))
 const canSyncCollage = computed(() => userStore.permissions.includes('moderate_nzb') || userStore.permissions.includes('edit_collage'))
@@ -745,11 +890,66 @@ function secondaryMalTitle(item: MalTopItem): string {
   return cleanSyn ? cleanSyn.trim() : ''
 }
 
-function switchSection(section: 'catalog' | 'mal') {
+function switchSection(section: 'catalog' | 'mal' | 'gaps') {
   activeSection.value = section
   if (section === 'mal' && !malData.value && !malLoading.value) {
     loadMalRanking()
   }
+  if (section === 'gaps' && !gapsLoaded.value && !gapsLoading.value) {
+    loadCatalogGaps()
+  }
+}
+
+function selectGapsKind(kind: NzbCatalogGapKind) {
+  gapsKind.value = kind
+  loadCatalogGaps()
+}
+
+function loadCatalogGaps() {
+  gapsLoading.value = true
+  errorMsg.value = ''
+  const q = gapsSearch.value.trim()
+  listNzbCatalogGaps({
+    kind: gapsKind.value,
+    q: q || undefined,
+    limit: 48,
+  })
+    .then((res) => {
+      gapsTotal.value = res.total_incomplete
+      gapsItems.value = res.items
+      gapsLoaded.value = true
+    })
+    .catch((err) => {
+      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+    })
+    .finally(() => {
+      gapsLoading.value = false
+    })
+}
+
+function parseEpisodeCode(code: string): { season: number; episode: number } | null {
+  const m = code.trim().match(/^S(\d{1,2})E(\d{1,3})$/i)
+  if (!m) return null
+  return {
+    season: Number.parseInt(m[1], 10),
+    episode: Number.parseInt(m[2], 10),
+  }
+}
+
+function onRequestGapCode(titleGroupId: number, code: string) {
+  const parsed = parseEpisodeCode(code)
+  if (!parsed) {
+    router.push(`/title-group/${titleGroupId}`)
+    return
+  }
+  router.push({
+    path: '/requests/new',
+    query: {
+      title_group_id: String(titleGroupId),
+      season: String(parsed.season),
+      episode: String(parsed.episode),
+    },
+  })
 }
 
 function selectMalKind(kind: MalRankingKind) {
@@ -906,6 +1106,7 @@ watch(
   () => route.query.tab,
   (tab) => {
     if (tab === 'mal') switchSection('mal')
+    else if (tab === 'gaps') switchSection('gaps')
   },
 )
 
@@ -914,6 +1115,8 @@ onMounted(() => {
   loadWatchlist()
   if (activeSection.value === 'mal') {
     loadMalRanking()
+  } else if (activeSection.value === 'gaps') {
+    loadCatalogGaps()
   }
 })
 </script>
@@ -1475,5 +1678,132 @@ onMounted(() => {
   color: var(--p-text-muted-color);
   padding: 2rem 0;
   text-align: center;
+}
+
+.gaps-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gaps-search-input {
+  min-width: 14rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-primary);
+  color: var(--p-text-color);
+  font-size: 0.84rem;
+}
+
+.gaps-search-input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.gaps-total-stat {
+  font-variant-numeric: tabular-nums;
+}
+
+.gap-percent-pill {
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--color-border);
+}
+
+.gap-percent-pill.is-missing {
+  background-color: color-mix(in srgb, var(--p-red-500) 14%, transparent);
+  border-color: color-mix(in srgb, var(--p-red-500) 45%, transparent);
+  color: var(--p-red-500);
+}
+
+.gap-percent-pill.is-season_pack {
+  background-color: color-mix(in srgb, var(--p-amber-500) 16%, transparent);
+  border-color: color-mix(in srgb, var(--p-amber-500) 45%, transparent);
+  color: var(--p-amber-500);
+}
+
+.gap-progress-track {
+  width: 100%;
+  height: 0.4rem;
+  border-radius: 999px;
+  background-color: var(--color-background-primary);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+  margin-top: 0.25rem;
+}
+
+.gap-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: var(--color-primary);
+}
+
+.gap-progress-fill.is-missing {
+  background-color: var(--p-red-500);
+}
+
+.gap-progress-fill.is-season_pack {
+  background-color: var(--p-amber-500);
+}
+
+.gap-codes-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+}
+
+.gap-status-chip {
+  padding: 0.14rem 0.45rem;
+  border-radius: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.gap-status-chip.is-missing {
+  background-color: color-mix(in srgb, var(--p-red-500) 12%, transparent);
+  color: var(--p-red-500);
+}
+
+.gap-status-chip.is-season-pack {
+  background-color: color-mix(in srgb, var(--p-amber-500) 14%, transparent);
+  color: var(--p-amber-500);
+}
+
+.gap-code-chip {
+  min-height: 1.65rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--p-red-500) 45%, var(--color-border));
+  background-color: var(--color-background-primary);
+  color: var(--p-text-color);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.gap-code-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.gap-code-chip:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 </style>

@@ -38,11 +38,12 @@ import TitleGroupSlimHeader from '@/components/title_group/TitleGroupSlimHeader.
 import { onMounted } from 'vue'
 import CreateOrSelectTitleGroup from '@/components/title_group/CreateOrSelectTitleGroup.vue'
 import CreateOrEditTorrentRequest from '@/components/torrent_request/CreateOrEditTorrentRequest.vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { onUnmounted } from 'vue'
-import { getUploadInformation, type TitleGroup, type TitleGroupLite, type TorrentRequest, type UploadInformation } from '@/services/api-schema'
+import { getTitleGroup, getUploadInformation, type TitleGroup, type TitleGroupLite, type TorrentRequest, type UploadInformation } from '@/services/api-schema'
 
 const { t } = useI18n()
+const route = useRoute()
 const router = useRouter()
 
 const titleGroupStore = ref(useTitleGroupStore())
@@ -71,6 +72,16 @@ const torrentRequestDone = (torrentRequest: TorrentRequest) => {
 onMounted(() => {
   if (titleGroupStore.value.id !== 0) {
     titleGroupDone()
+  } else {
+    const rawId = typeof route.query.title_group_id === 'string' ? route.query.title_group_id.trim() : ''
+    if (/^[1-9]\d*$/.test(rawId)) {
+      const tgId = Number.parseInt(rawId, 10)
+      getTitleGroup(tgId)
+        .then((data) => {
+          titleGroupDone(data.title_group)
+        })
+        .catch(() => {})
+    }
   }
   getUploadInformation().then((data) => {
     uploadInfo.value = data

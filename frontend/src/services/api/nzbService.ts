@@ -584,8 +584,101 @@ export interface NzbTitleAnimeMetadataRow {
   mal_score: number | null
   anidb_score: number | null
   studio_name: string | null
+  total_episodes?: number | null
+  aired_episodes?: number | null
+  primary_season?: number | null
+  season_episode_counts?: Record<string, unknown>
   episode_titles: Record<string, string>
   updated_at: string
+}
+
+export type CompletenessSlotState = 'covered' | 'season_pack' | 'missing'
+export type CompletenessSeasonStatus = 'complete' | 'season_pack' | 'missing'
+
+export interface TitleSiblingSeasonLink {
+  title_group_id: number
+  season_number: number
+  title: string
+}
+
+export interface EpisodeCompletenessSlot {
+  episode_number: number
+  raw_episode_number: number | null
+  title: string | null
+  state: CompletenessSlotState
+  release_count: number
+}
+
+export interface SeasonCompletenessRow {
+  season_number: number
+  name: string | null
+  status: CompletenessSeasonStatus
+  has_season_pack: boolean
+  covered_count: number
+  individual_count: number
+  pack_only_count: number
+  expected_count: number
+  hidden_count: number
+  truncated: boolean
+  episodes: EpisodeCompletenessSlot[]
+}
+
+export interface TitleCompletenessResponse {
+  title_group_id: number
+  is_episodic: boolean
+  total_loaded_releases: number
+  covered_episodes: number
+  expected_episodes: number
+  completion_percent: number
+  has_absolute_numbering: boolean
+  count_source: string
+  season_division_note: string | null
+  sibling_seasons: TitleSiblingSeasonLink[]
+  seasons: SeasonCompletenessRow[]
+}
+
+export type NzbCatalogGapKind = 'all' | 'missing_episode' | 'pack_only'
+
+export interface NzbCatalogGapsQuery {
+  kind?: NzbCatalogGapKind
+  q?: string
+  limit?: number
+}
+
+export interface NzbCatalogGapItem {
+  title_group_id: number
+  title: string
+  cover_url: string | null
+  year: number | null
+  format_kind: string
+  nzb_count: number
+  covered_episodes: number
+  individual_episodes: number
+  expected_episodes: number
+  missing_episodes: number
+  completion_percent: number
+  has_season_pack: boolean
+  status: 'missing' | 'season_pack'
+  sample_missing_codes: string[]
+}
+
+export interface NzbCatalogGapsResponse {
+  total_incomplete: number
+  items: NzbCatalogGapItem[]
+}
+
+export async function getTitleGroupCompleteness(titleGroupId: number): Promise<TitleCompletenessResponse | null> {
+  try {
+    const res = await api.get<Envelope<TitleCompletenessResponse>>(`/api/nzb/title-groups/${titleGroupId}/completeness`)
+    return res.data.data
+  } catch {
+    return null
+  }
+}
+
+export async function listNzbCatalogGaps(query: NzbCatalogGapsQuery = {}): Promise<NzbCatalogGapsResponse> {
+  const res = await api.get<Envelope<NzbCatalogGapsResponse>>('/api/nzb/catalog-gaps', { params: query })
+  return res.data.data
 }
 
 export async function resolveAnimeMetadata(query: string, importToCatalog = false): Promise<ResolvedAnimeMetadata> {

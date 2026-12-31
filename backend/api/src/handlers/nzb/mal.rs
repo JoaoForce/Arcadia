@@ -193,6 +193,10 @@ async fn ensure_mal_title_group(
             mal_score: item.score,
             anidb_score: None,
             studio_name: item.studios.first().cloned(),
+            total_episodes: item.episodes,
+            aired_episodes: None,
+            primary_season: None,
+            season_episode_counts: serde_json::json!({}),
             episode_titles: serde_json::json!({}),
         })
         .await;
@@ -570,6 +574,10 @@ pub async fn get_title_anime_metadata(
                 mal_score: resolved.mal_score,
                 anidb_score: resolved.anidb_score,
                 studio_name: resolved.studios.first().cloned(),
+                total_episodes: resolved.episodes,
+                aired_episodes: resolved.aired_episodes,
+                primary_season: resolved.ids.tvdb_season,
+                season_episode_counts: serde_json::json!({}),
                 episode_titles: ep_json,
             })
             .await
@@ -663,6 +671,10 @@ pub async fn reconcile_anime_catalog(
                     mal_score: resolved.mal_score,
                     anidb_score: resolved.anidb_score,
                     studio_name: resolved.studios.first().cloned(),
+                    total_episodes: resolved.episodes,
+                    aired_episodes: resolved.aired_episodes,
+                    primary_season: resolved.ids.tvdb_season,
+                    season_episode_counts: serde_json::json!({}),
                     episode_titles: ep_json,
                 })
                 .await?;

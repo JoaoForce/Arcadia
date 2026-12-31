@@ -50,7 +50,9 @@ query ($id: Int!) {
     id
     idMal
     format
+    status
     episodes
+    nextAiringEpisode { episode }
     averageScore
     meanScore
     siteUrl
@@ -73,7 +75,9 @@ query ($malId: Int!) {
     id
     idMal
     format
+    status
     episodes
+    nextAiringEpisode { episode }
     averageScore
     meanScore
     siteUrl
@@ -96,7 +100,9 @@ query ($search: String!) {
     id
     idMal
     format
+    status
     episodes
+    nextAiringEpisode { episode }
     averageScore
     meanScore
     siteUrl
@@ -147,6 +153,7 @@ pub struct ResolvedAnimeMetadata {
     pub synopsis: String,
     pub format_kind: String,
     pub episodes: Option<i32>,
+    pub aired_episodes: Option<i32>,
     pub year: Option<i32>,
     pub release_date: Option<String>,
     pub only_year_known: bool,
@@ -1062,7 +1069,11 @@ struct AniListUnifiedMedia {
     #[serde(rename = "idMal")]
     id_mal: Option<i64>,
     format: Option<String>,
+    #[serde(rename = "status")]
+    _status: Option<String>,
     episodes: Option<i32>,
+    #[serde(rename = "nextAiringEpisode")]
+    next_airing_episode: Option<AniListNextAiringEpisode>,
     #[serde(rename = "averageScore")]
     average_score: Option<i32>,
     #[serde(rename = "meanScore")]
@@ -1082,6 +1093,11 @@ struct AniListUnifiedMedia {
     studios: Option<AniListUnifiedStudios>,
     #[serde(default, rename = "streamingEpisodes")]
     streaming_episodes: Vec<AniListStreamingEp>,
+}
+
+#[derive(Clone, Deserialize)]
+struct AniListNextAiringEpisode {
+    episode: Option<i32>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -1614,6 +1630,16 @@ pub async fn resolve_and_optionally_import_anime(
         .and_then(|m| m.episodes)
         .or_else(|| anilist_media.as_ref().and_then(|a| a.episodes))
         .or_else(|| anidb_live.as_ref().and_then(|d| d.episodes));
+    let aired_episodes = if episodes.is_none() {
+        anilist_media
+            .as_ref()
+            .and_then(|a| a.next_airing_episode.as_ref())
+            .and_then(|n| n.episode)
+            .filter(|&ep| ep > 1)
+            .map(|ep| ep - 1)
+    } else {
+        None
+    };
 
     let (year, release_date_obj, only_year_known) = if let Some(ref mal) = mal_meta
         && (mal.release_date.is_some() || mal.year.is_some())
@@ -1827,6 +1853,10 @@ pub async fn resolve_and_optionally_import_anime(
                 mal_score,
                 anidb_score,
                 studio_name: studios.first().cloned(),
+                total_episodes: episodes,
+                aired_episodes,
+                primary_season: ids.tvdb_season,
+                season_episode_counts: serde_json::json!({}),
                 episode_titles: ep_json,
             })
             .await?;
@@ -1845,6 +1875,7 @@ pub async fn resolve_and_optionally_import_anime(
         synopsis,
         format_kind,
         episodes,
+        aired_episodes,
         year,
         release_date: release_date_obj.map(|d| d.to_string()),
         only_year_known,
@@ -1972,6 +2003,29 @@ pub async fn affiliate_studios_if_missing(
         .pool
         .create_artists_affiliation(&affiliations, user_id)
         .await;
+}
+
+pub async fn fetch_tmdb_tv_season_counts(
+    arc: &Arcadia,
+    tmdb_tv_id: u64,
+) -> Option<serde_json::Value> {
+    let api_key = arc.api.tmdb_api_key.clone()?;
+    let client =
+        crate::handlers::external_db::get_tmdb_data::build_tmdb_client(&arc.http_client, api_key);
+    let tv_show = client
+        .get_tvshow_details(tmdb_tv_id, &Default::default())
+        .await
+        .ok()?;
+    let mut map = serde_json::Map::new();
+    for season in tv_show.seasons {
+        if season.inner.season_number > 0 && season.episode_count > 0 {
+            map.insert(
+                season.inner.season_number.to_string(),
+                serde_json::json!(season.episode_count),
+            );
+        }
+    }
+    (!map.is_empty()).then_some(serde_json::Value::Object(map))
 }
 
 #[cfg(test)]

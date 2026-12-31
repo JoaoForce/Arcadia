@@ -125,6 +125,7 @@ vi.mock('@/services/api/nzbService', () => ({
   getMalTopAnime: mocks.getMalTopAnime,
   importMalAnime: mocks.importMalAnime,
   listAnimeWatchlist: async () => [],
+  listNzbCatalogGaps: async () => ({ total_incomplete: 0, items: [] }),
   searchNzbReleases: async () => ({ items: [], total: 0, offset: 0, limit: 100 }),
   syncMalCollage: mocks.syncMalCollage,
   upsertAnimeWatchlist: async () => ({}),

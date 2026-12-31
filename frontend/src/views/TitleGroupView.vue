@@ -23,6 +23,19 @@
             </RouterLink>
           </div>
 
+          <TitleCompletenessCard
+            v-if="completeness && completeness.is_episodic"
+            :completeness="completeness"
+            :activeSeason="selectedSeason"
+            :activeEpisode="selectedEpisode"
+            compact
+            @selectSeason="onSelectSeason"
+            @selectEpisode="onSelectEpisode"
+            @selectSeasonPack="onSelectSeasonPack"
+            @requestMissing="onRequestMissing"
+            @clearFilter="onClearCompletenessFilter"
+          />
+
           <div v-if="episodeGroups.length === 0" class="empty-episodes-box">
             <p class="m-0">{{ pt ? 'Nenhum episódio individual indexado ainda para este título.' : 'No individual episodes indexed yet for this title.' }}</p>
             <RouterLink to="/nzb/upload" class="inline-upload-link"> + {{ pt ? 'Enviar NZB de episódio' : 'Upload episode NZB' }} </RouterLink>
@@ -191,7 +204,7 @@
 
           <hr class="overview-divider" />
 
-          <section class="overview-section">
+          <section id="season-packs-section" class="overview-section" :class="{ 'is-pack-highlighted': packHighlightActive }">
             <div class="flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
               <h2 class="section-mint-heading m-0">
                 {{
@@ -250,6 +263,19 @@
               </RouterLink>
             </div>
           </section>
+
+          <TitleCompletenessCard
+            v-if="completeness && completeness.is_episodic"
+            class="mt-4"
+            :completeness="completeness"
+            :activeSeason="packSeasonFilter ?? selectedSeason"
+            :activeEpisode="selectedEpisode"
+            @selectSeason="onSelectSeason"
+            @selectEpisode="onSelectEpisode"
+            @selectSeasonPack="onSelectSeasonPack"
+            @requestMissing="onRequestMissing"
+            @clearFilter="onClearCompletenessFilter"
+          />
 
           <Accordion class="mt-4 dense-accordion">
             <AccordionPanel value="community">
@@ -640,7 +666,7 @@ import LoadingImage from '@/components/LoadingImage.vue'
 import SkeletonList from '@/components/SkeletonList.vue'
 import SidebarPageSkeleton from '@/components/SidebarPageSkeleton.vue'
 import { config, isRatableLink } from '@/config'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useUserStore } from '@/stores/user'
 import BBCodeRenderer from '@/components/community/BBCodeRenderer.vue'
 import TitleGroupComments from '@/components/title_group/TitleGroupComments.vue'
@@ -648,15 +674,18 @@ import TitleGroupSidebar from '@/components/title_group/TitleGroupSidebar.vue'
 import ContentContainer from '@/components/ContentContainer.vue'
 import TitleGroupTable from '@/components/title_group/TitleGroupTable.vue'
 import TitleGroupNzbTable from '@/components/title_group/TitleGroupNzbTable.vue'
+import TitleCompletenessCard from '@/components/title_group/TitleCompletenessCard.vue'
 import {
   downloadNzbFile,
   getTitleAnimeMetadata,
+  getTitleGroupCompleteness,
   listNzbPushTargets,
   pushNzbToIntegration,
   searchNzbReleases,
   type NzbPushTargetRow,
   type NzbReleaseSummary,
   type NzbTitleAnimeMetadataRow,
+  type TitleCompletenessResponse,
 } from '@/services/api/nzbService'
 import TorrentRequestsTable from '@/components/torrent_request/TorrentRequestsTable.vue'
 import Accordion from 'primevue/accordion'
@@ -744,11 +773,25 @@ const selectableSortingOptions = ['edition', 'size', 'seeders', 'times_completed
 const titleGroupAndAssociatedData = ref<TitleGroupAndAssociatedData>()
 const nzbReleases = ref<NzbReleaseSummary[]>([])
 const animeMetadata = ref<NzbTitleAnimeMetadataRow | null>(null)
+const completeness = ref<TitleCompletenessResponse | null>(null)
 const pushTargets = ref<NzbPushTargetRow[]>([])
 const expandedEpisodes = ref<number[]>([])
 const selectedReleaseIds = ref<number[]>([])
 const downloadingBatch = ref(false)
 const pushingSab = ref(false)
+const packHighlightActive = ref(false)
+
+function parseQueryNonNegInt(val: unknown): number | null {
+  if (typeof val !== 'string' && typeof val !== 'number') return null
+  const str = String(val).trim()
+  if (!/^\d+$/.test(str)) return null
+  const n = Number.parseInt(str, 10)
+  return Number.isSafeInteger(n) && n >= 0 ? n : null
+}
+
+const selectedSeason = computed(() => parseQueryNonNegInt(route.query.season))
+const selectedEpisode = computed(() => parseQueryNonNegInt(route.query.episode))
+const packSeasonFilter = computed(() => parseQueryNonNegInt(route.query.pack_season))
 
 const hasTorrents = computed(() => (titleGroupAndAssociatedData.value?.edition_groups ?? []).some((eg) => eg.torrents.length > 0))
 const useNzbShowcase = computed(() => {
@@ -1014,7 +1057,9 @@ function formatPackSpecString(rel: NzbReleaseSummary): string {
 
 const seasonPackGroups = computed(() => {
   const packs = nzbReleases.value.filter((r) => r.is_batch || (r.episode === null && r.absolute_episode === null && !r.special_kind))
-  const pool = packs.length > 0 ? packs : nzbReleases.value.slice(0, 4)
+  const basePool = packs.length > 0 ? packs : nzbReleases.value.slice(0, 4)
+  const activePackSeason = packSeasonFilter.value ?? (!isEpisodesView.value ? selectedSeason.value : null)
+  const pool = activePackSeason !== null ? basePool.filter((r) => (r.season ?? 1) === activePackSeason) : basePool
   const buckets = new Map<string, NzbReleaseSummary[]>()
   for (const r of pool) {
     const label = formatSourceLabel(r.source)
@@ -1051,7 +1096,7 @@ function extractEpisodeTitle(rel: NzbReleaseSummary, epNum: number): string {
   return ''
 }
 
-const episodeGroups = computed<EpisodeGroupCard[]>(() => {
+const allEpisodeGroups = computed<EpisodeGroupCard[]>(() => {
   const epMap = new Map<number, NzbReleaseSummary[]>()
   for (const r of nzbReleases.value) {
     const epNum = r.episode ?? r.absolute_episode
@@ -1070,7 +1115,33 @@ const episodeGroups = computed<EpisodeGroupCard[]>(() => {
     }))
 })
 
-const episodeSwitchCount = computed(() => episodeGroups.value.length)
+const episodeGroups = computed<EpisodeGroupCard[]>(() => {
+  const seasonFilter = selectedSeason.value
+  const epFilter = selectedEpisode.value
+  if (seasonFilter === null && epFilter === null) {
+    return allEpisodeGroups.value
+  }
+  const epMap = new Map<number, NzbReleaseSummary[]>()
+  for (const r of nzbReleases.value) {
+    if (r.is_batch) continue
+    const epNum = r.episode ?? r.absolute_episode
+    if (epNum === null) continue
+    if (seasonFilter !== null && (r.season ?? 1) !== seasonFilter) continue
+    if (epFilter !== null && r.episode !== epFilter && r.absolute_episode !== epFilter) continue
+    const arr = epMap.get(epNum) ?? []
+    arr.push(r)
+    epMap.set(epNum, arr)
+  }
+  return Array.from(epMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([number, releases]) => ({
+      number,
+      title: extractEpisodeTitle(releases[0], number),
+      releases,
+    }))
+})
+
+const episodeSwitchCount = computed(() => allEpisodeGroups.value.length)
 
 const selectedTotalBytes = computed(() =>
   nzbReleases.value.filter((r) => selectedReleaseIds.value.includes(r.id)).reduce((sum, r) => sum + r.total_size_bytes, 0),
@@ -1193,9 +1264,120 @@ const refreshAndCompleteMissingAttributes = () => {
   fetchTitleGroup()
 }
 
+function mergeReleasesDeduplicated(items: NzbReleaseSummary[]) {
+  if (items.length === 0) return
+  const map = new Map<number, NzbReleaseSummary>()
+  for (const r of nzbReleases.value) map.set(r.id, r)
+  for (const r of items) map.set(r.id, r)
+  nzbReleases.value = Array.from(map.values())
+}
+
+function fetchTargetedEpisodeReleases(season: number, episode: number) {
+  const tgId = parseInt(route.params.id.toString())
+  if (!completeness.value || completeness.value.total_loaded_releases <= nzbReleases.value.length) {
+    return
+  }
+  searchNzbReleases({ title_group_id: tgId, season, episode, limit: 100 })
+    .then((res) => {
+      if (parseInt(route.params.id.toString()) === tgId) {
+        mergeReleasesDeduplicated(res.items)
+        if (episodeGroups.value.some((ep) => ep.number === episode) && !expandedEpisodes.value.includes(episode)) {
+          expandedEpisodes.value = [episode]
+        }
+      }
+    })
+    .catch(() => {})
+}
+
+function loadCompleteness(id: number) {
+  getTitleGroupCompleteness(id)
+    .then((data) => {
+      if (parseInt(route.params.id.toString()) === id) {
+        completeness.value = data
+      }
+    })
+    .catch(() => {
+      if (parseInt(route.params.id.toString()) === id) {
+        completeness.value = null
+      }
+    })
+}
+
+function buildQuery(overrides: Record<string, string | undefined>) {
+  const next: Record<string, string | null | Array<string | null>> = { ...route.query }
+  for (const [k, v] of Object.entries(overrides)) {
+    if (v === undefined) delete next[k]
+    else next[k] = v
+  }
+  return next
+}
+
+function onSelectSeason(season: number) {
+  router.push({
+    path: route.path,
+    query: buildQuery({ view: 'episodes', season: String(season), episode: undefined, pack_season: undefined }),
+  })
+}
+
+function onSelectEpisode(payload: { season: number; episode: number }) {
+  fetchTargetedEpisodeReleases(payload.season, payload.episode)
+  router
+    .push({
+      path: route.path,
+      query: buildQuery({
+        view: 'episodes',
+        season: String(payload.season),
+        episode: String(payload.episode),
+        pack_season: undefined,
+      }),
+    })
+    .then(() => {
+      expandedEpisodes.value = [payload.episode]
+    })
+}
+
+function onSelectSeasonPack(season: number) {
+  router
+    .push({
+      path: route.path,
+      query: buildQuery({ pack_season: String(season), view: undefined, season: undefined, episode: undefined }),
+    })
+    .then(() => {
+      packHighlightActive.value = true
+      nextTick().then(() => {
+        document.getElementById('season-packs-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+      window.setTimeout(() => {
+        packHighlightActive.value = false
+      }, 2200)
+    })
+}
+
+function onRequestMissing(payload: { season: number; episode: number }) {
+  populateTitleGroupStore()
+  const tgId = titleGroupAndAssociatedData.value?.title_group.id ?? parseInt(route.params.id.toString())
+  router.push({
+    path: '/requests/new',
+    query: {
+      title_group_id: String(tgId),
+      season: String(payload.season),
+      episode: String(payload.episode),
+    },
+  })
+}
+
+function onClearCompletenessFilter() {
+  router.push({
+    path: route.path,
+    query: buildQuery({ season: undefined, episode: undefined, pack_season: undefined }),
+  })
+}
+
 const fetchTitleGroup = () => {
   const id = parseInt(route.params.id.toString())
   animeMetadata.value = null
+  completeness.value = null
+  loadCompleteness(id)
   getTitleAnimeMetadata(id)
     .then((meta) => {
       if (parseInt(route.params.id.toString()) === id) {
@@ -1214,7 +1396,9 @@ const fetchTitleGroup = () => {
       if (parseInt(route.params.id.toString()) === id) {
         nzbReleases.value = res.items
         const eps = episodeGroups.value
-        if (eps.length > 0) {
+        if (selectedEpisode.value !== null && eps.some((ep) => ep.number === selectedEpisode.value)) {
+          expandedEpisodes.value = [selectedEpisode.value]
+        } else if (eps.length > 0) {
           expandedEpisodes.value = [eps[0].number]
           selectedReleaseIds.value = eps[0].releases[0] ? [eps[0].releases[0].id] : []
         } else {
@@ -1281,6 +1465,7 @@ const uploadTorrent = () => {
 const onNzbDeleted = (nzbId: number) => {
   nzbReleases.value = nzbReleases.value.filter((r) => r.id !== nzbId)
   selectedReleaseIds.value = selectedReleaseIds.value.filter((id) => id !== nzbId)
+  loadCompleteness(parseInt(route.params.id.toString()))
 }
 
 const requestTorrent = () => {
@@ -1445,6 +1630,20 @@ const titleGroupMerged = (targetId: number) => {
   router.push({ path: `/title-group/${targetId}` })
 }
 
+watch(
+  () => [route.query.season, route.query.episode],
+  () => {
+    const s = selectedSeason.value
+    const e = selectedEpisode.value
+    if (s !== null && e !== null) {
+      fetchTargetedEpisodeReleases(s, e)
+      if (!expandedEpisodes.value.includes(e)) {
+        expandedEpisodes.value = [e]
+      }
+    }
+  },
+)
+
 watch(() => route.params.id, fetchTitleGroup, { immediate: true })
 </script>
 
@@ -1498,6 +1697,12 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
 
 .overview-section {
   margin-bottom: 1rem;
+  border-radius: 0.75rem;
+  transition: box-shadow 0.25s ease;
+}
+
+.overview-section.is-pack-highlighted {
+  box-shadow: 0 0 0 2px var(--p-amber-500);
 }
 
 .section-mint-heading {

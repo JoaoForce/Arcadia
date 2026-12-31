@@ -479,6 +479,11 @@ pub struct NzbTitleAnimeMetadataRow {
     pub mal_score: Option<f64>,
     pub anidb_score: Option<f64>,
     pub studio_name: Option<String>,
+    pub total_episodes: Option<i32>,
+    pub aired_episodes: Option<i32>,
+    pub primary_season: Option<i16>,
+    #[schema(value_type = serde_json::Value)]
+    pub season_episode_counts: Json<Value>,
     #[schema(value_type = serde_json::Value)]
     pub episode_titles: Json<Value>,
     #[schema(value_type = String, format = DateTime)]
@@ -498,7 +503,133 @@ pub struct UpsertNzbTitleAnimeMetadata {
     pub mal_score: Option<f64>,
     pub anidb_score: Option<f64>,
     pub studio_name: Option<String>,
+    pub total_episodes: Option<i32>,
+    pub aired_episodes: Option<i32>,
+    pub primary_season: Option<i16>,
+    pub season_episode_counts: Value,
     pub episode_titles: Value,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct NzbCompletenessReleaseRow {
+    pub id: i64,
+    pub title_group_id: Option<i32>,
+    pub release_name: String,
+    pub season: Option<i16>,
+    pub episode: Option<i16>,
+    pub episode_end: Option<i16>,
+    pub absolute_episode: Option<i16>,
+    pub special_kind: Option<String>,
+    pub is_batch: bool,
+    pub file_count: i32,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct NzbBatchFileSubjectRow {
+    pub nzb_release_id: i64,
+    pub subject: String,
+    pub filename: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct NzbSiblingSeasonRow {
+    pub title_group_id: i32,
+    pub title: String,
+    pub primary_season: Option<i16>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct NzbEpisodicCatalogTitleRow {
+    pub title_group_id: i32,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub year: Option<i32>,
+    pub content_type: super::title_group::ContentType,
+    pub format_kind: Option<String>,
+    pub total_episodes: Option<i32>,
+    pub aired_episodes: Option<i32>,
+    pub primary_season: Option<i16>,
+    pub season_episode_counts: Option<Json<Value>>,
+    pub nzb_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct EpisodeCompletenessSlot {
+    pub episode_number: i32,
+    pub raw_episode_number: Option<i32>,
+    pub title: Option<String>,
+    pub state: String,
+    pub release_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SeasonCompletenessRow {
+    pub season_number: i16,
+    pub name: Option<String>,
+    pub status: String,
+    pub has_season_pack: bool,
+    pub covered_count: u32,
+    pub individual_count: u32,
+    pub pack_only_count: u32,
+    pub expected_count: u32,
+    pub hidden_count: u32,
+    pub truncated: bool,
+    pub episodes: Vec<EpisodeCompletenessSlot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct TitleSiblingSeasonLink {
+    pub title_group_id: i32,
+    pub season_number: i16,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct TitleCompletenessResponse {
+    pub title_group_id: i32,
+    pub is_episodic: bool,
+    pub total_loaded_releases: usize,
+    pub covered_episodes: u32,
+    pub expected_episodes: u32,
+    pub completion_percent: u8,
+    pub has_absolute_numbering: bool,
+    pub count_source: String,
+    pub season_division_note: Option<String>,
+    pub sibling_seasons: Vec<TitleSiblingSeasonLink>,
+    pub seasons: Vec<SeasonCompletenessRow>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
+pub struct NzbCatalogGapsQuery {
+    /// Filter: `all` (default), `missing_episode`, or `pack_only`.
+    pub kind: Option<String>,
+    pub q: Option<String>,
+    /// Maximum items returned (`1..=100`, default `48`).
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct NzbCatalogGapItem {
+    pub title_group_id: i32,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub year: Option<i32>,
+    pub format_kind: String,
+    pub nzb_count: i64,
+    pub covered_episodes: u32,
+    pub individual_episodes: u32,
+    pub expected_episodes: u32,
+    pub missing_episodes: u32,
+    pub completion_percent: u8,
+    pub has_season_pack: bool,
+    pub status: String,
+    pub sample_missing_codes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct NzbCatalogGapsResponse {
+    pub total_incomplete: usize,
+    pub items: Vec<NzbCatalogGapItem>,
 }
 
 #[derive(Debug, Clone, FromRow)]

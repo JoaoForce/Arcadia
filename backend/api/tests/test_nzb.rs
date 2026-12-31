@@ -1556,3 +1556,225 @@ async fn test_unified_anidb_anilist_mal_and_broken_name_reconcile(pool: PgPool) 
 
     server_handle.stop(true).await;
 }
+
+#[sqlx::test(fixtures("with_test_users"))]
+async fn test_title_group_catalog_completeness_and_gaps(pool: PgPool) {
+    use arcadia_storage::models::nzb::{NzbCatalogGapsResponse, TitleCompletenessResponse};
+
+    let raw_pool = pool.clone();
+    let pool = Arc::new(ConnectionPool::with_pg_pool(pool));
+    let (service, user) = create_test_app_and_login(pool, TestUser::Standard).await;
+    grant_nzb_permissions_to_user(&raw_pool, "user_basic").await;
+
+    let user_id: i32 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'user_basic'")
+        .fetch_one(&raw_pool)
+        .await
+        .unwrap();
+
+    // 1. Create an episodic TV TitleGroup and a Movie TitleGroup
+    let tv_tg_id: i32 = sqlx::query_scalar(
+        r#"
+        INSERT INTO title_groups (name, name_aliases, created_by_id, description, covers, external_links, trailers, content_type, screenshots)
+        VALUES ('Crônicas de Sulmar', ARRAY[]::text[], $1, 'Série episódica de teste.', ARRAY['https://example.invalid/cover.jpg'], ARRAY[]::text[], ARRAY[]::text[], 'tv_show', ARRAY[]::text[])
+        RETURNING id
+        "#,
+    )
+    .bind(user_id)
+    .fetch_one(&raw_pool)
+    .await
+    .unwrap();
+
+    let movie_tg_id: i32 = sqlx::query_scalar(
+        r#"
+        INSERT INTO title_groups (name, name_aliases, created_by_id, description, covers, external_links, trailers, content_type, screenshots)
+        VALUES ('Filme de Sulmar', ARRAY[]::text[], $1, 'Filme de teste.', ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::text[], 'movie', ARRAY[]::text[])
+        RETURNING id
+        "#,
+    )
+    .bind(user_id)
+    .fetch_one(&raw_pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        r#"
+        INSERT INTO nzb_title_anime_metadata (
+            title_group_id, format_kind, total_episodes, primary_season, episode_titles
+        )
+        VALUES ($1, 'TV', 5, 1, '{"1": "O Início", "2": "A Jornada"}'::jsonb)
+        "#,
+    )
+    .bind(tv_tg_id)
+    .execute(&raw_pool)
+    .await
+    .unwrap();
+
+    let insert_rel = |tg_id: i32,
+                      name: &'static str,
+                      status: &'static str,
+                      season: i16,
+                      ep: Option<i16>,
+                      ep_end: Option<i16>,
+                      is_batch: bool,
+                      seed: u8| {
+        let raw_pool = raw_pool.clone();
+        async move {
+            let hash = vec![seed; 32];
+            let sem_hash = vec![seed.wrapping_add(100); 32];
+            sqlx::query(
+                r#"
+                INSERT INTO nzb_releases (
+                    title_group_id, uploaded_by_id, status, newznab_category_id, release_name,
+                    binary_sha256, semantic_sha256, nzb_payload_gz, total_size_bytes, file_count, segment_count,
+                    season, episode, episode_end, is_batch
+                )
+                VALUES ($1, $2, $3::nzb_release_status_enum, 5070, $4, $5, $6, $7, 1024, 1, 1, $8, $9, $10, $11)
+                "#,
+            )
+            .bind(tg_id)
+            .bind(user_id)
+            .bind(status)
+            .bind(name)
+            .bind(hash)
+            .bind(sem_hash)
+            .bind(vec![1u8, 2u8])
+            .bind(season)
+            .bind(ep)
+            .bind(ep_end)
+            .bind(is_batch)
+            .execute(&raw_pool)
+            .await
+            .unwrap();
+        }
+    };
+
+    // Approved individual S01E01, S01E02
+    insert_rel(
+        tv_tg_id,
+        "Cronicas.de.Sulmar.S01E01.1080p",
+        "approved",
+        1,
+        Some(1),
+        None,
+        false,
+        1,
+    )
+    .await;
+    insert_rel(
+        tv_tg_id,
+        "Cronicas.de.Sulmar.S01E02.1080p",
+        "approved",
+        1,
+        Some(2),
+        None,
+        false,
+        2,
+    )
+    .await;
+    // Approved partial batch S01E03-E04
+    insert_rel(
+        tv_tg_id,
+        "Cronicas.de.Sulmar.S01E03-E04.Batch.1080p",
+        "approved",
+        1,
+        Some(3),
+        Some(4),
+        true,
+        3,
+    )
+    .await;
+    // Pending S01E05 -> MUST count as missing!
+    insert_rel(
+        tv_tg_id,
+        "Cronicas.de.Sulmar.S01E05.1080p",
+        "pending",
+        1,
+        Some(5),
+        None,
+        false,
+        4,
+    )
+    .await;
+    // Movie release
+    insert_rel(
+        movie_tg_id,
+        "Filme.de.Sulmar.2026.1080p",
+        "approved",
+        0,
+        None,
+        None,
+        false,
+        5,
+    )
+    .await;
+
+    // 2. Completeness endpoint for episodic title
+    let tv_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/title-groups/{tv_tg_id}/completeness"))
+        .to_request();
+    let tv_res: TitleCompletenessResponse = call_and_read_body_json(&service, tv_req).await;
+    assert!(tv_res.is_episodic);
+    assert_eq!(tv_res.title_group_id, tv_tg_id);
+    assert_eq!(tv_res.total_loaded_releases, 3);
+    assert_eq!(tv_res.covered_episodes, 4);
+    assert_eq!(tv_res.expected_episodes, 5);
+    assert_eq!(tv_res.completion_percent, 80);
+    assert_eq!(tv_res.count_source, "official");
+    assert_eq!(tv_res.seasons.len(), 1);
+    let s1 = &tv_res.seasons[0];
+    assert_eq!(s1.season_number, 1);
+    assert_eq!(s1.status, "missing");
+    assert!(s1.has_season_pack);
+    assert_eq!(s1.individual_count, 2);
+    assert_eq!(s1.pack_only_count, 2);
+    assert_eq!(s1.covered_count, 4);
+    assert_eq!(s1.episodes[0].title.as_deref(), Some("O Início"));
+    let states: Vec<&str> = s1.episodes.iter().map(|e| e.state.as_str()).collect();
+    assert_eq!(
+        states,
+        vec![
+            "covered",
+            "covered",
+            "season_pack",
+            "season_pack",
+            "missing"
+        ]
+    );
+
+    // 3. Completeness endpoint for movie title
+    let movie_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri(&format!("/api/nzb/title-groups/{movie_tg_id}/completeness"))
+        .to_request();
+    let movie_res: TitleCompletenessResponse = call_and_read_body_json(&service, movie_req).await;
+    assert!(!movie_res.is_episodic);
+    assert!(movie_res.seasons.is_empty());
+
+    // 4. Catalog gaps filtered by kind=missing_episode
+    let gaps_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/catalog-gaps?kind=missing_episode")
+        .to_request();
+    let gaps: NzbCatalogGapsResponse = call_and_read_body_json(&service, gaps_req).await;
+    assert_eq!(gaps.total_incomplete, 1);
+    assert_eq!(gaps.items.len(), 1);
+    let item = &gaps.items[0];
+    assert_eq!(item.title_group_id, tv_tg_id);
+    assert_eq!(item.covered_episodes, 4);
+    assert_eq!(item.individual_episodes, 2);
+    assert_eq!(item.expected_episodes, 5);
+    assert_eq!(item.missing_episodes, 1);
+    assert_eq!(item.completion_percent, 80);
+    assert!(item.has_season_pack);
+    assert_eq!(item.status, "missing");
+    assert_eq!(item.sample_missing_codes, vec!["S01E05".to_owned()]);
+
+    // 5. Catalog gaps filtered by kind=pack_only excludes titles with missing episodes
+    let pack_req = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/catalog-gaps?kind=pack_only")
+        .to_request();
+    let pack_gaps: NzbCatalogGapsResponse = call_and_read_body_json(&service, pack_req).await;
+    assert_eq!(pack_gaps.total_incomplete, 0);
+}

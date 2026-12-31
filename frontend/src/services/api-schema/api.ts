@@ -1668,6 +1668,13 @@ export const EntityRole = {
 export type EntityRole = typeof EntityRole[keyof typeof EntityRole];
 
 
+export interface EpisodeCompletenessSlot {
+    'episode_number': number;
+    'raw_episode_number'?: number | null;
+    'release_count': number;
+    'state': string;
+    'title'?: string | null;
+}
 export interface ExternalDBData {
     'affiliated_artists': Array<AffiliatedArtistHierarchy>;
     'edition_group'?: UserCreatedEditionGroup | null;
@@ -2276,6 +2283,10 @@ export interface GetTitleGroupCommentsSubscriptions200Response {
     'data': PaginatedResultsTitleGroupSubscription;
     'side_effects': Array<SideEffect>;
 }
+export interface GetTitleGroupEpisodeCompletenessMatrix200Response {
+    'data': TitleCompletenessResponse;
+    'side_effects': Array<SideEffect>;
+}
 export interface GetTopTorrent200Response {
     'data': PaginatedResultsTorrentHierarchyLite;
     'side_effects': Array<SideEffect>;
@@ -2618,6 +2629,10 @@ export interface ListAdventCalendars200Response {
 }
 export interface ListAnimeWatchlist200Response {
     'data': Array<NzbAnimeWatchlistRow>;
+    'side_effects': Array<SideEffect>;
+}
+export interface ListIncompleteEpisodicTitlesAndPackOnlyCatalogGaps200Response {
+    'data': NzbCatalogGapsResponse;
     'side_effects': Array<SideEffect>;
 }
 export interface ListNZBDownloadHistory200Response {
@@ -3035,6 +3050,37 @@ export interface NzbAnimeWatchlistRow {
     'user_id': number;
     'watched_episodes': number;
 }
+export interface NzbCatalogGapItem {
+    'completion_percent': number;
+    'cover_url'?: string | null;
+    'covered_episodes': number;
+    'expected_episodes': number;
+    'format_kind': string;
+    'has_season_pack': boolean;
+    'individual_episodes': number;
+    'missing_episodes': number;
+    'nzb_count': number;
+    'sample_missing_codes': Array<string>;
+    'status': string;
+    'title': string;
+    'title_group_id': number;
+    'year'?: number | null;
+}
+export interface NzbCatalogGapsQuery {
+    /**
+     * Filter: `all` (default), `missing_episode`, or `pack_only`.
+     */
+    'kind'?: string | null;
+    /**
+     * Maximum items returned (`1..=100`, default `48`).
+     */
+    'limit'?: number | null;
+    'q'?: string | null;
+}
+export interface NzbCatalogGapsResponse {
+    'items': Array<NzbCatalogGapItem>;
+    'total_incomplete': number;
+}
 export interface NzbDownloadHistoryRow {
     'downloaded_at': string;
     'id': number;
@@ -3244,6 +3290,7 @@ export interface NzbStatsResponse {
     'total_segments': number;
 }
 export interface NzbTitleAnimeMetadataRow {
+    'aired_episodes'?: number | null;
     'anidb_id'?: string | null;
     'anidb_score'?: number | null;
     'anilist_id'?: string | null;
@@ -3252,9 +3299,12 @@ export interface NzbTitleAnimeMetadataRow {
     'imdb_id'?: string | null;
     'mal_id'?: string | null;
     'mal_score'?: number | null;
+    'primary_season'?: number | null;
+    'season_episode_counts': any;
     'studio_name'?: string | null;
     'title_group_id': number;
     'tmdb_id'?: string | null;
+    'total_episodes'?: number | null;
     'tvdb_id'?: string | null;
     'updated_at': string;
 }
@@ -4295,9 +4345,11 @@ export interface ResolveAnimeRequest {
     'query': string;
 }
 export interface ResolvedAnimeMetadata {
+    'aired_episodes'?: number | null;
     'aliases': Array<string>;
     'anidb_score'?: number | null;
     'banner_url'?: string | null;
+    'candidate_anidb_ids': Array<number>;
     'canonical_title': string;
     'confidence': string;
     'cover_url'?: string | null;
@@ -4325,6 +4377,13 @@ export interface ResolvedAnimeMetadata {
 }
 export interface RestoreTitleGroupTagRequest {
     'id': number;
+}
+export interface Review {
+    'after'?: any;
+    'before'?: any;
+    'hint'?: string | null;
+    'id': number;
+    'undo'?: number | null;
 }
 /**
  * An artist as returned by a scraper, before it has been created in the database.
@@ -4703,6 +4762,19 @@ export interface SearchWikiArticles200Response {
     'data': PaginatedResultsWikiSearchResult;
     'side_effects': Array<SideEffect>;
 }
+export interface SeasonCompletenessRow {
+    'covered_count': number;
+    'episodes': Array<EpisodeCompletenessSlot>;
+    'expected_count': number;
+    'has_season_pack': boolean;
+    'hidden_count': number;
+    'individual_count': number;
+    'name'?: string | null;
+    'pack_only_count': number;
+    'season_number': number;
+    'status': string;
+    'truncated': boolean;
+}
 
 export const SeedersPerTorrent = {
     Current: 'current',
@@ -4984,6 +5056,19 @@ export interface SyncMalCollageResponse {
 export interface SyncMyAnimeListRankingIntoAnOfficialArcadiaCollage200Response {
     'data': SyncMalCollageResponse;
     'side_effects': Array<SideEffect>;
+}
+export interface TitleCompletenessResponse {
+    'completion_percent': number;
+    'count_source': string;
+    'covered_episodes': number;
+    'expected_episodes': number;
+    'has_absolute_numbering': boolean;
+    'is_episodic': boolean;
+    'season_division_note'?: string | null;
+    'seasons': Array<SeasonCompletenessRow>;
+    'sibling_seasons': Array<TitleSiblingSeasonLink>;
+    'title_group_id': number;
+    'total_loaded_releases': number;
 }
 export interface TitleGroup {
     'category'?: TitleGroupCategory | null;
@@ -5350,6 +5435,11 @@ export interface TitleGroupsPerReleaseYearDataPoint {
      * null when the title group has no release date
      */
     'year'?: number | null;
+}
+export interface TitleSiblingSeasonLink {
+    'season_number': number;
+    'title': string;
+    'title_group_id': number;
 }
 export interface Torrent {
     'bonus_points_snatch_cost': number;
@@ -8829,6 +8919,18 @@ export const getNZBReleaseDetail = async (id: number, options?: RawAxiosRequestC
 
 
 
+export const getTitleGroupEpisodeCompletenessMatrix = async (titleGroupId: number, options?: RawAxiosRequestConfig): Promise<GetTitleGroupEpisodeCompletenessMatrix200Response['data']> => {
+    const response = await globalAxios.request<GetTitleGroupEpisodeCompletenessMatrix200Response>({
+        url: `/api/nzb/title-groups/{title_group_id}/completeness`.replace('{' + 'title_group_id' + '}', String(titleGroupId)),
+        method: 'GET',
+        ...options
+    });
+    return response.data.data;
+};
+
+
+
+
 export const importMyAnimeListAnimeIntoArcadiaCatalog = async (importMalAnimeRequest: ImportMalAnimeRequest, options?: RawAxiosRequestConfig): Promise<ImportMyAnimeListAnimeIntoArcadiaCatalog200Response['data']> => {
     const response = await globalAxios.request<ImportMyAnimeListAnimeIntoArcadiaCatalog200Response>({
         url: '/api/nzb/anime/mal/import',
@@ -8851,6 +8953,25 @@ export const listAnimeWatchlist = async (options?: RawAxiosRequestConfig): Promi
     });
     return response.data.data;
 };
+
+export interface ListIncompleteEpisodicTitlesAndPackOnlyCatalogGapsRequest {
+    'kind'?: string | null;
+    'q'?: string | null;
+    'limit'?: number | null;
+}
+
+
+
+export const listIncompleteEpisodicTitlesAndPackOnlyCatalogGaps = async (request: ListIncompleteEpisodicTitlesAndPackOnlyCatalogGapsRequest, options?: RawAxiosRequestConfig): Promise<ListIncompleteEpisodicTitlesAndPackOnlyCatalogGaps200Response['data']> => {
+    const response = await globalAxios.request<ListIncompleteEpisodicTitlesAndPackOnlyCatalogGaps200Response>({
+        url: `/api/nzb/catalog-gaps`,
+        method: 'GET',
+        params: { 'kind': request['kind'], 'q': request['q'], 'limit': request['limit'] },
+        ...options
+    });
+    return response.data.data;
+};
+
 
 
 
@@ -8934,6 +9055,17 @@ export const pushNZBToIntegration = async (request: PushNZBToIntegrationRequest,
 
 
 
+export const quality = async (options?: RawAxiosRequestConfig): Promise<void> => {
+    const response = await globalAxios.request<void>({
+        url: '/api/nzb/anime/quality',
+        method: 'GET',
+        ...options
+    });
+    return response.data;
+};
+
+
+
 export const recentNZBIntegrationEvents = async (options?: RawAxiosRequestConfig): Promise<RecentNZBIntegrationEvents200Response['data']> => {
     const response = await globalAxios.request<RecentNZBIntegrationEvents200Response>({
         url: '/api/nzb/integration-events',
@@ -8963,6 +9095,19 @@ export const resolveAnimeMetadataAndBrokenReleaseNamesAcrossAniDBAniListAndMyAni
         ...options
     });
     return response.data.data;
+};
+
+
+
+
+export const review = async (review: Review, options?: RawAxiosRequestConfig): Promise<void> => {
+    const response = await globalAxios.request<void>({
+        url: '/api/nzb/anime/quality',
+        method: 'POST',
+        data: review,
+        ...options
+    });
+    return response.data;
 };
 
 

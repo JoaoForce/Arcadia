@@ -1950,9 +1950,11 @@ impl ConnectionPool {
             r#"
             INSERT INTO nzb_title_anime_metadata (
                 title_group_id, anidb_id, anilist_id, mal_id, tvdb_id, tmdb_id, imdb_id,
-                format_kind, mal_score, anidb_score, studio_name, episode_titles, updated_at
+                format_kind, mal_score, anidb_score, studio_name,
+                total_episodes, aired_episodes, primary_season, season_episode_counts,
+                episode_titles, updated_at
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW())
             ON CONFLICT (title_group_id) DO UPDATE SET
                 anidb_id = COALESCE(EXCLUDED.anidb_id, nzb_title_anime_metadata.anidb_id),
                 anilist_id = COALESCE(EXCLUDED.anilist_id, nzb_title_anime_metadata.anilist_id),
@@ -1964,6 +1966,13 @@ impl ConnectionPool {
                 mal_score = COALESCE(EXCLUDED.mal_score, nzb_title_anime_metadata.mal_score),
                 anidb_score = COALESCE(EXCLUDED.anidb_score, nzb_title_anime_metadata.anidb_score),
                 studio_name = COALESCE(EXCLUDED.studio_name, nzb_title_anime_metadata.studio_name),
+                total_episodes = COALESCE(EXCLUDED.total_episodes, nzb_title_anime_metadata.total_episodes),
+                aired_episodes = COALESCE(EXCLUDED.aired_episodes, nzb_title_anime_metadata.aired_episodes),
+                primary_season = COALESCE(EXCLUDED.primary_season, nzb_title_anime_metadata.primary_season),
+                season_episode_counts = CASE
+                    WHEN EXCLUDED.season_episode_counts = '{}'::JSONB THEN nzb_title_anime_metadata.season_episode_counts
+                    ELSE nzb_title_anime_metadata.season_episode_counts || EXCLUDED.season_episode_counts
+                END,
                 episode_titles = CASE
                     WHEN EXCLUDED.episode_titles = '{}'::JSONB THEN nzb_title_anime_metadata.episode_titles
                     ELSE nzb_title_anime_metadata.episode_titles || EXCLUDED.episode_titles
@@ -1981,6 +1990,10 @@ impl ConnectionPool {
                 mal_score,
                 anidb_score,
                 studio_name,
+                total_episodes,
+                aired_episodes,
+                primary_season,
+                season_episode_counts AS "season_episode_counts: sqlx::types::Json<serde_json::Value>",
                 episode_titles AS "episode_titles: sqlx::types::Json<serde_json::Value>",
                 updated_at
             "#,
@@ -1995,6 +2008,10 @@ impl ConnectionPool {
             meta.mal_score,
             meta.anidb_score,
             meta.studio_name,
+            meta.total_episodes,
+            meta.aired_episodes,
+            meta.primary_season,
+            &meta.season_episode_counts,
             &meta.episode_titles,
         )
         .fetch_one(&self.pool)
@@ -2021,6 +2038,10 @@ impl ConnectionPool {
                 mal_score,
                 anidb_score,
                 studio_name,
+                total_episodes,
+                aired_episodes,
+                primary_season,
+                season_episode_counts AS "season_episode_counts: sqlx::types::Json<serde_json::Value>",
                 episode_titles AS "episode_titles: sqlx::types::Json<serde_json::Value>",
                 updated_at
             FROM nzb_title_anime_metadata
@@ -2031,6 +2052,171 @@ impl ConnectionPool {
         .fetch_optional(&self.pool)
         .await?;
         Ok(row)
+    }
+
+    pub async fn list_approved_releases_for_completeness(
+        &self,
+        title_group_id: i32,
+    ) -> Result<Vec<crate::models::nzb::NzbCompletenessReleaseRow>> {
+        let rows = sqlx::query_as!(
+            crate::models::nzb::NzbCompletenessReleaseRow,
+            r#"
+            SELECT
+                id,
+                title_group_id,
+                release_name,
+                season,
+                episode,
+                episode_end,
+                absolute_episode,
+                special_kind,
+                is_batch,
+                file_count
+            FROM nzb_releases
+            WHERE title_group_id = $1
+              AND deleted_at IS NULL
+              AND status = 'approved'
+            ORDER BY season ASC NULLS LAST, episode ASC NULLS LAST, id ASC
+            "#,
+            title_group_id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn list_batch_file_subjects_for_completeness(
+        &self,
+        release_ids: &[i64],
+    ) -> Result<Vec<crate::models::nzb::NzbBatchFileSubjectRow>> {
+        if release_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query_as!(
+            crate::models::nzb::NzbBatchFileSubjectRow,
+            r#"
+            SELECT
+                nzb_release_id,
+                subject,
+                filename
+            FROM nzb_release_files
+            WHERE nzb_release_id = ANY($1::BIGINT[])
+            ORDER BY nzb_release_id ASC, position ASC
+            "#,
+            release_ids
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn list_sibling_season_title_groups(
+        &self,
+        title_group_id: i32,
+    ) -> Result<Vec<crate::models::nzb::NzbSiblingSeasonRow>> {
+        let rows = sqlx::query_as!(
+            crate::models::nzb::NzbSiblingSeasonRow,
+            r#"
+            WITH target AS (
+                SELECT
+                    tg.id,
+                    tg.master_group_id,
+                    tg.series_id,
+                    m.tvdb_id,
+                    m.tmdb_id
+                FROM title_groups tg
+                LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id
+                WHERE tg.id = $1
+            )
+            SELECT
+                tg.id AS title_group_id,
+                tg.name AS title,
+                m.primary_season
+            FROM title_groups tg
+            JOIN target t ON tg.id <> t.id
+            LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id
+            WHERE (t.master_group_id IS NOT NULL AND tg.master_group_id = t.master_group_id)
+               OR (t.series_id IS NOT NULL AND tg.series_id = t.series_id)
+               OR (t.tvdb_id IS NOT NULL AND m.tvdb_id = t.tvdb_id)
+               OR (t.tmdb_id IS NOT NULL AND m.tmdb_id = t.tmdb_id)
+            ORDER BY m.primary_season ASC NULLS LAST, tg.id ASC
+            "#,
+            title_group_id
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn list_episodic_catalog_titles_for_gaps(
+        &self,
+    ) -> Result<Vec<crate::models::nzb::NzbEpisodicCatalogTitleRow>> {
+        let rows = sqlx::query_as!(
+            crate::models::nzb::NzbEpisodicCatalogTitleRow,
+            r#"
+            SELECT
+                tg.id AS title_group_id,
+                tg.name AS title,
+                NULLIF(tg.covers[1], '') AS "cover_url?",
+                EXTRACT(YEAR FROM tg.original_release_date)::INT AS "year?",
+                tg.content_type AS "content_type: crate::models::title_group::ContentType",
+                m.format_kind,
+                m.total_episodes,
+                m.aired_episodes,
+                m.primary_season,
+                m.season_episode_counts AS "season_episode_counts?: sqlx::types::Json<serde_json::Value>",
+                COUNT(r.id)::BIGINT AS "nzb_count!"
+            FROM title_groups tg
+            JOIN nzb_releases r
+              ON r.title_group_id = tg.id
+             AND r.deleted_at IS NULL
+             AND r.status = 'approved'
+            LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id
+            WHERE tg.content_type NOT IN ('movie', 'music', 'book')
+              AND COALESCE(LOWER(m.format_kind), '') <> 'filme'
+            GROUP BY
+                tg.id, tg.name, tg.covers, tg.original_release_date, tg.content_type,
+                m.format_kind, m.total_episodes, m.aired_episodes, m.primary_season,
+                m.season_episode_counts
+            ORDER BY tg.name ASC, tg.id ASC
+            "#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn list_all_approved_episodic_releases_for_gaps(
+        &self,
+    ) -> Result<Vec<crate::models::nzb::NzbCompletenessReleaseRow>> {
+        let rows = sqlx::query_as!(
+            crate::models::nzb::NzbCompletenessReleaseRow,
+            r#"
+            SELECT
+                r.id,
+                r.title_group_id,
+                r.release_name,
+                r.season,
+                r.episode,
+                r.episode_end,
+                r.absolute_episode,
+                r.special_kind,
+                r.is_batch,
+                r.file_count
+            FROM nzb_releases r
+            JOIN title_groups tg ON tg.id = r.title_group_id
+            LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id
+            WHERE r.title_group_id IS NOT NULL
+              AND r.deleted_at IS NULL
+              AND r.status = 'approved'
+              AND tg.content_type NOT IN ('movie', 'music', 'book')
+              AND COALESCE(LOWER(m.format_kind), '') <> 'filme'
+            ORDER BY r.title_group_id ASC, r.season ASC NULLS LAST, r.episode ASC NULLS LAST, r.id ASC
+            "#
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows)
     }
 
     pub async fn find_existing_anime_title_group(

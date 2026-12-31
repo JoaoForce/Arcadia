@@ -1,3 +1,4 @@
+pub mod completeness;
 pub mod mal;
 pub mod quality;
 
@@ -141,6 +142,11 @@ pub fn config(cfg: &mut ServiceConfig) {
         resource("/anime/metadata/{title_group_id}").route(get().to(mal::get_title_anime_metadata)),
     );
     cfg.service(resource("/anime/reconcile").route(post().to(mal::reconcile_anime_catalog)));
+    cfg.service(
+        resource("/title-groups/{title_group_id}/completeness")
+            .route(get().to(completeness::get_title_group_completeness)),
+    );
+    cfg.service(resource("/catalog-gaps").route(get().to(completeness::get_catalog_gaps)));
     cfg.service(
         resource("/integrations")
             .route(get().to(list_integrations))
