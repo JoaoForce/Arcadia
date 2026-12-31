@@ -2197,6 +2197,64 @@ impl ConnectionPool {
         Ok(rows)
     }
 
+    pub async fn anime_cards(&self, offset: i64) -> Result<Vec<serde_json::Value>> {
+        Ok(sqlx::query_scalar(r#"
+WITH releases AS (
+ SELECT r.*, CASE WHEN title_group_id IS NOT NULL THEN 'tg-'||title_group_id
+ ELSE 'nzb-'||lower(coalesce(nullif(clean_title,''),release_name)) END AS k
+ FROM nzb_releases r WHERE deleted_at IS NULL AND status='approved' AND newznab_category_id=5070
+), groups AS (
+ SELECT k, title_group_id, count(*) AS n, max(created_at) AS recent,
+ sum(grab_count) FILTER (WHERE created_at >= now()-interval '7 days') AS popularity, max(id) AS rid, min(coalesce(nullif(clean_title,''),release_name)) AS label, max(year) AS yr,
+ max(anilist_id) AS aid, array_remove(array_agg(DISTINCT resolution),NULL) AS resolutions,
+ bool_or(dual_audio) AS dual, bool_or(array_to_string(languages,',') ~* '(^|,)(pt|por)(-|,|$)') AS pt,
+ bool_or(array_to_string(subtitle_languages,',') ~* '(^|,)(pt|por)(-|,|$)') AS subpt,
+ bool_or(array_to_string(subtitle_languages,',') ~* '(^|,)(en|eng)(-|,|$)') AS suben,
+ bool_or(is_batch) AS pack, bool_and(upper(coalesce(special_kind,''))='OVA') AS ova,
+ bool_and(lower(coalesce(special_kind,''))='special') AS special
+ FROM releases GROUP BY k,title_group_id
+), cards AS (
+ SELECT t.id, coalesce(g.k,'tg-'||t.id) AS key, coalesce(t.name,g.label) AS title,
+ t.covers[1] AS cover, t.screenshots[1] AS banner, t.name_aliases AS aliases,
+ coalesce(extract(year from t.original_release_date)::int,g.yr) AS year,
+ coalesce(g.n,0) AS "nzbCount", coalesce(g.popularity,0) AS popularity,g.recent AS "latest", coalesce(g.pack,false) AS "hasPack",
+ CASE WHEN t.id IS NULL THEN '/nzb/'||g.rid ELSE '/title-group/'||t.id END AS href,
+ tags.names AS tags, CASE WHEN t.content_type='movie' THEN 'Filme'
+ WHEN g.ova OR 'ova'=ANY(tags.names) THEN 'OVA'
+ WHEN g.special OR tags.names && ARRAY['especial','special'] THEN 'Especial' ELSE 'TV' END AS "formatLabel",
+ coalesce(g.resolutions,'{}') AS resolutions, coalesce(g.dual,false) AS "hasDualAudio",
+ coalesce(g.pt,false) AS "hasPtBrAudio",coalesce(g.subpt,false) AS "hasPtBrSubs",
+ coalesce(g.suben,false) AS "hasEngSubs",coalesce(m.anilist_id::text,g.aid::text) AS "anilistId"
+ FROM title_groups t FULL JOIN groups g ON g.title_group_id=t.id
+ LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id=t.id
+ CROSS JOIN LATERAL (SELECT ARRAY(SELECT lower(tag.name) FROM title_group_applied_tags a
+ JOIN title_group_tags tag ON tag.id=a.tag_id WHERE a.title_group_id=t.id AND tag.deleted_at IS NULL) AS names) tags
+ WHERE g.k IS NOT NULL OR m.title_group_id IS NOT NULL OR 'anime'=ANY(tags.names)
+)
+SELECT to_jsonb(cards) FROM cards ORDER BY latest DESC NULLS LAST,key LIMIT 500 OFFSET $1
+"#).bind(offset).fetch_all(&self.pool).await?)
+    }
+
+    pub async fn anime_day(&self, day: chrono::NaiveDate) -> Result<Vec<serde_json::Value>> {
+        Ok(sqlx::query_scalar(
+            r#"
+SELECT jsonb_build_object('id',r.id,'title',coalesce(t.name,r.clean_title,r.release_name),
+'cover',t.covers[1],'banner',t.screenshots[1],'episode',coalesce(r.episode,r.absolute_episode),
+'season',r.season,'pack',r.is_batch,'resolution',r.resolution,'group',r.release_group,
+'created',r.created_at,'anilistId',coalesce(m.anilist_id::text,r.anilist_id::text))
+FROM nzb_releases r LEFT JOIN title_groups t ON t.id=r.title_group_id
+LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id=t.id
+WHERE r.status='approved' AND r.deleted_at IS NULL AND r.newznab_category_id=5070
+AND r.created_at >= ($1::date::timestamp AT TIME ZONE 'America/Sao_Paulo')
+AND r.created_at < (($1::date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+ORDER BY r.created_at DESC,r.id DESC LIMIT 501
+"#,
+        )
+        .bind(day)
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub async fn list_all_approved_episodic_releases_for_gaps(
         &self,
     ) -> Result<Vec<crate::models::nzb::NzbCompletenessReleaseRow>> {

@@ -146,6 +146,7 @@ pub fn config(cfg: &mut ServiceConfig) {
         resource("/title-groups/{title_group_id}/completeness")
             .route(get().to(completeness::get_title_group_completeness)),
     );
+    cfg.service(resource("/anime/cards").route(get().to(anime_read)));
     cfg.service(resource("/catalog-gaps").route(get().to(completeness::get_catalog_gaps)));
     cfg.service(
         resource("/integrations")
@@ -1406,4 +1407,35 @@ pub async fn push_release_to_integration(
             Err(Error::IntegrationFailed(client_msg))
         }
     }
+}
+
+#[derive(Deserialize)]
+struct AnimeRead {
+    offset: Option<u32>,
+    day: Option<chrono::NaiveDate>,
+}
+
+async fn anime_read(
+    arc: Data<Arcadia>,
+    user: Authdata,
+    query: Query<AnimeRead>,
+) -> Result<HttpResponse> {
+    if let Some(key) = user.api_key_id
+        && !arc
+            .pool
+            .check_and_increment_api_key_quota(key, false)
+            .await?
+    {
+        return Err(Error::RateLimitExceeded {
+            retry_after_seconds: 3600,
+        });
+    }
+    let rows = if let Some(day) = query.day {
+        arc.pool.anime_day(day).await?
+    } else {
+        arc.pool
+            .anime_cards(i64::from(query.offset.unwrap_or_default()))
+            .await?
+    };
+    Ok(HttpResponse::Ok().json(rows))
 }

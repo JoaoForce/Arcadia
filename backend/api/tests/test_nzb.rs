@@ -1751,6 +1751,29 @@ async fn test_title_group_catalog_completeness_and_gaps(pool: PgPool) {
     assert!(!movie_res.is_episodic);
     assert!(movie_res.seasons.is_empty());
 
+    let cards: Vec<serde_json::Value> = call_and_read_body_json(
+        &service,
+        test::TestRequest::get()
+            .insert_header(auth_header(&user.token))
+            .uri("/api/nzb/anime/cards")
+            .to_request(),
+    )
+    .await;
+    let card = cards.iter().find(|c| c["id"] == tv_tg_id).unwrap();
+    assert_eq!(card["nzbCount"], 3);
+    assert_eq!(card["hasPack"], true);
+    let today = (chrono::Utc::now() - chrono::Duration::hours(3)).date_naive();
+    let daily: Vec<serde_json::Value> = call_and_read_body_json(
+        &service,
+        test::TestRequest::get()
+            .insert_header(auth_header(&user.token))
+            .uri(&format!("/api/nzb/anime/cards?day={today}"))
+            .to_request(),
+    )
+    .await;
+    assert!(daily.len() >= 3);
+    assert!(daily.iter().all(|row| row["created"].is_string()));
+
     // 4. Catalog gaps filtered by kind=missing_episode
     let gaps_req = test::TestRequest::get()
         .insert_header(auth_header(&user.token))
