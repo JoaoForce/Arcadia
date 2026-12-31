@@ -438,22 +438,26 @@ const malQuickInput = ref('')
 const malImporting = ref(false)
 const resolvedAnimeMeta = ref<ResolvedAnimeMetadata | null>(null)
 
-const seasonOptions = [
+function numberOption(options: { value: string; label: string }[], value: string) {
+  if (!options.some((o) => o.value === value)) options.splice(options.length - 1, 0, { label: value, value })
+  return value
+}
+const seasonOptions = reactive([
   { label: '01', value: '01' },
   { label: '02', value: '02' },
   { label: '03', value: '03' },
   { label: '04', value: '04' },
   { label: '05', value: '05' },
   { label: 'Batch / Filme', value: 'PACK' },
-]
+])
 
-const episodeOptions = [
+const episodeOptions = reactive([
   ...Array.from({ length: 28 }, (_, i) => {
     const code = String(i + 1).padStart(2, '0')
     return { label: code, value: code }
   }),
   { label: 'Temporada completa', value: 'ALL' },
-]
+])
 
 const sourceOptions = ['Blu-ray', 'WEB-DL', 'WEBRip', 'HDTV']
 const resolutionOptions = ['1080p', '2160p', '720p', '480p']
@@ -490,7 +494,7 @@ const selectedAnimeTitle = computed(() => {
   }
   if (activeLiteTg.value) return cleanShortTitle(activeLiteTg.value.name)
   if (titleGroupStore.id !== 0 && titleGroupStore.name) return cleanShortTitle(titleGroupStore.name)
-  return 'Frieren'
+  return pt.value ? 'Selecione um anime' : 'Select an anime'
 })
 
 const selectedAnimeTagline = computed(() => {
@@ -501,9 +505,7 @@ const selectedAnimeTagline = computed(() => {
   if (resolvedAnimeMeta.value?.display_title_pt) {
     return resolvedAnimeMeta.value.display_title_pt
   }
-  if (selectedAnimeTitle.value.toLowerCase() === 'frieren') {
-    return 'e a Jornada para o Além'
-  }
+
   return ''
 })
 
@@ -526,7 +528,10 @@ const previewBanner = computed(() => {
   return previewPoster.value
 })
 
+const originalName = computed(() => singleFile.value?.name.replace(/\.nzb(?:\.gz)?$/i, '') ?? '')
+const hasAnime = computed(() => Boolean(selectedTitleGroupId.value || titleGroupStore.id || (resolvedAnimeMeta.value && trusted(resolvedAnimeMeta.value))))
 const previewDisplayTitle = computed(() => {
+  if (!hasAnime.value) return single.release_name.trim() || originalName.value || selectedAnimeTitle.value
   if (single.release_name.trim()) return single.release_name.trim()
   if (meta.season === 'PACK' || meta.episode === 'ALL') {
     return `${selectedAnimeTitle.value} (${meta.source} ${meta.resolution})`
@@ -535,12 +540,14 @@ const previewDisplayTitle = computed(() => {
 })
 
 const computedReleaseName = computed(() => {
+  if (!hasAnime.value || (meta.season === 'PACK' && originalName.value)) return originalName.value
   const slugTitle = selectedAnimeTitle.value.replace(/\s+/g, '.')
   const srcToken = meta.source === 'Blu-ray' ? 'BluRay' : meta.source
   const audioToken = meta.audio === 'Dual' ? 'Dual-Audio' : meta.audio === 'Multi' ? 'Multi-Audio' : 'JPN'
   const subToken = meta.subtitles.startsWith('PT-BR') ? 'PT-BR' : 'ENG'
-  if (meta.season === 'PACK' || meta.episode === 'ALL') {
-    return `${slugTitle}.S01.COMPLETE.${meta.resolution}.${srcToken}.${meta.codec}.${audioToken}.${subToken}-Arcadia`
+  if (meta.season === 'PACK') return slugTitle
+  if (meta.episode === 'ALL') {
+    return `${slugTitle}.S${meta.season}.COMPLETE.${meta.resolution}.${srcToken}.${meta.codec}.${audioToken}.${subToken}-Arcadia`
   }
   return `${slugTitle}.S${meta.season}E${meta.episode}.${meta.resolution}.${srcToken}.${meta.codec}.${audioToken}.${subToken}-Arcadia`
 })
@@ -559,6 +566,7 @@ function openFilePicker() {
 }
 
 function inspectAndApplyFile(file: File | null) {
+  if (singleFile.value && singleFile.value !== file) single.release_name = ''
   resetCatalogSelection()
   malQuickInput.value = ''
   meta.season = '01'
@@ -569,12 +577,17 @@ function inspectAndApplyFile(file: File | null) {
 
   // Infer metadata tokens from filename when present
   const fname = file.name
-  const seMatch = fname.match(/S(\d{1,2})E(\d{1,2})/i)
+  const seMatch = fname.match(/S(\d{1,2})E(\d{1,5})(?!\d)/i)
   if (seMatch) {
     const s = seMatch[1].padStart(2, '0')
     const e = seMatch[2].padStart(2, '0')
-    if (seasonOptions.some((o) => o.value === s)) meta.season = s
-    if (episodeOptions.some((o) => o.value === e)) meta.episode = e
+    meta.season = numberOption(seasonOptions, s)
+    meta.episode = numberOption(episodeOptions, e)
+  }
+  if (!seMatch && /(?:^|[ ._-])(?:batch|complete|pack)(?:[ ._-]|$)/i.test(fname)) {
+    const season = fname.match(/(?:^|[ ._-])s(?:eason[ ._-]*)?(\d{1,2})(?!\d)/i)?.[1]
+    if (season) meta.season = numberOption(seasonOptions, season.padStart(2, '0'))
+    meta.episode = 'ALL'
   }
   if (/2160p|4k/i.test(fname)) meta.resolution = '2160p'
   else if (/1080p/i.test(fname)) meta.resolution = '1080p'
@@ -697,12 +710,13 @@ function applyResolvedAnimeToForm(resolved: ResolvedAnimeMetadata) {
 
   if (resolved.parsed_season !== null) {
     const s = String(resolved.parsed_season).padStart(2, '0')
-    if (seasonOptions.some((o) => o.value === s)) meta.season = s
+    meta.season = numberOption(seasonOptions, s)
   }
   if (resolved.parsed_episode !== null) {
     const e = String(resolved.parsed_episode).padStart(2, '0')
-    if (episodeOptions.some((o) => o.value === e)) meta.episode = e
+    meta.episode = numberOption(episodeOptions, e)
   }
+  if (resolved.parsed_episode === null && /(?:^|[ ._-])(?:batch|complete|pack)(?:[ ._-]|$)/i.test(malQuickInput.value)) meta.episode = 'ALL'
   const fmtLow = resolved.format_kind.toLowerCase()
   if (fmtLow === 'especial' || fmtLow === 'special' || fmtLow === 'filme' || fmtLow === 'movie') {
     meta.season = 'PACK'
