@@ -268,7 +268,7 @@
           </fieldset>
           <div class="flex justify-content-end gap-2">
             <Button type="button" :label="t('general.cancel')" severity="secondary" @click="editDialogVisible = false" />
-            <Button type="submit" :label="t('nzb.save')" icon="pi pi-save" :loading="savingMeta" />
+            <Button type="submit" :label="t('nzb.save')" icon="pi pi-save" :loading="savingMeta" :disabled="resolvingMeta" />
           </div>
         </form>
       </Dialog>
@@ -467,8 +467,24 @@ function autoFillFromAnimeHub() {
     detail.value.release.release_name
   resolvingMeta.value = true
   editErrorMsg.value = ''
-  resolveAnimeMetadata(query, true)
+  const original = JSON.stringify(editForm)
+  resolveAnimeMetadata(query, false)
     .then((resolved) => {
+      if (!editDialogVisible.value || original !== JSON.stringify(editForm)) return
+      const season = Number(editForm.season)
+      const inconsistent = (['anidb_id', 'mal_id', 'anilist_id', 'tmdb_id', 'tvdb_id', 'imdb_id'] as const).some(
+        (key) => editForm[key].trim() && editForm[key].trim() !== resolved.ids[key],
+      )
+      if (
+        !['exact', 'high'].includes(resolved.confidence) ||
+        inconsistent ||
+        (season > 0 && (resolved.ids.tvdb_season !== null || season > 1) && season !== resolved.ids.tvdb_season) ||
+        (editForm.title_group_id.trim() && resolved.title_group_id && Number(editForm.title_group_id) !== resolved.title_group_id)
+      ) {
+        editErrorMsg.value =
+          t('nzb.anime_quality') + ' · ' + t(resolved.confidence === 'ambiguous' ? 'nzb.anime_review.ambiguous' : 'nzb.anime_review.conflict')
+        return
+      }
       editForm.clean_title = resolved.canonical_title
       if (resolved.title_group_id && !editForm.title_group_id.trim()) {
         editForm.title_group_id = String(resolved.title_group_id)
@@ -495,7 +511,7 @@ function autoFillFromAnimeHub() {
 }
 
 function saveMetadata() {
-  if (!detail.value) return
+  if (resolvingMeta.value || !detail.value) return
   editErrorMsg.value = ''
   const clearFields: string[] = []
   const optText = (field: string, raw: string): string | null => {

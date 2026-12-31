@@ -588,7 +588,7 @@ export interface NzbTitleAnimeMetadataRow {
   updated_at: string
 }
 
-export async function resolveAnimeMetadata(query: string, importToCatalog = true): Promise<ResolvedAnimeMetadata> {
+export async function resolveAnimeMetadata(query: string, importToCatalog = false): Promise<ResolvedAnimeMetadata> {
   const res = await api.post<Envelope<ResolvedAnimeMetadata>>('/api/nzb/anime/resolve', {
     query,
     import_to_catalog: importToCatalog,
