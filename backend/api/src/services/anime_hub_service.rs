@@ -248,17 +248,24 @@ pub async fn broadcast_day(arc: &Arcadia, day: NaiveDate) -> Option<serde_json::
       .timeout(Duration::from_millis(2400))
       .json(&serde_json::json!({"query":"query($a:Int,$b:Int){ Page(page:1,perPage:50){pageInfo{hasNextPage} airingSchedules(airingAt_greater:$a,airingAt_lesser:$b,sort:TIME){airingAt episode mediaId media {isAdult title {romaji english} bannerImage coverImage {large}}}}}","variables":{"a":start-1,"b":start+86400}}))
       .send().await.ok()?.error_for_status().ok()?.json::<serde_json::Value>().await.ok()?;
-    let page = &result["data"]["Page"];
-    let mut rows = page["airingSchedules"].as_array()?.clone();
+    let page = result.pointer("/data/Page")?;
+    let mut rows = page.get("airingSchedules")?.as_array()?.clone();
     rows.retain(|v| {
-        v["media"]["isAdult"] == false
-            && v["mediaId"].as_u64().is_some()
-            && v["episode"].as_u64().is_some()
-            && v["airingAt"]
-                .as_i64()
+        v.pointer("/media/isAdult")
+            .and_then(serde_json::Value::as_bool)
+            == Some(false)
+            && v.get("mediaId")
+                .and_then(serde_json::Value::as_u64)
+                .is_some()
+            && v.get("episode")
+                .and_then(serde_json::Value::as_u64)
+                .is_some()
+            && v.get("airingAt")
+                .and_then(serde_json::Value::as_i64)
                 .is_some_and(|t| (start..start + 86400).contains(&t))
     });
-    let value = serde_json::json!({"rows":rows,"more":page["pageInfo"]["hasNextPage"]==true});
+    let more = page.pointer("/pageInfo/hasNextPage")?.as_bool()?;
+    let value = serde_json::json!({"rows":rows,"more":more});
     cache.insert(day, (value.clone(), Instant::now()));
     Some(value)
 }
