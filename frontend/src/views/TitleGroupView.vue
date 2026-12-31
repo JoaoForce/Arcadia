@@ -43,14 +43,7 @@
                 ><input type="checkbox" v-model="preference" :value="option" @change="qualityMessage = ''" />{{ option }}
                 {{ versionOptions.includes(option) ? '' : pt ? '(indisponível)' : '(unavailable)' }}</label
               >
-              <button
-                type="button"
-                class="quick-upload-pill"
-                @click="
-                  preference = []
-                  qualityMessage = ''
-                "
-              >
+              <button type="button" class="quick-upload-pill" @click="resetQuality">
                 {{ pt ? 'Mais recente' : 'Latest' }}
               </button>
               <div aria-live="polite">{{ matched.length }} {{ pt ? 'episódios compatíveis' : 'matching episodes' }}</div>
@@ -1189,6 +1182,10 @@ watch(
   },
   { immediate: true },
 )
+function resetQuality() {
+  preference.value = []
+  qualityMessage.value = ''
+}
 function persistQuality() {
   savingQuality.value = true
   saveQuality(preference.value.length ? JSON.stringify(preference.value) : '')
