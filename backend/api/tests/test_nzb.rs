@@ -1850,3 +1850,35 @@ async fn test_title_group_catalog_completeness_and_gaps(pool: PgPool) {
     let pack_gaps: NzbCatalogGapsResponse = call_and_read_body_json(&service, pack_req).await;
     assert_eq!(pack_gaps.total_incomplete, 0);
 }
+
+#[sqlx::test(fixtures("with_test_users"))]
+async fn test_nzb_staff_pages_filter_before_pagination(pool: PgPool) {
+    let (service, user) = create_test_app_and_login(
+        Arc::new(ConnectionPool::with_pg_pool(pool.clone())),
+        TestUser::Standard,
+    )
+    .await;
+    let uid:i32=sqlx::query_scalar("UPDATE users SET permissions=array_append(permissions,'create_user_badge') WHERE username='user_basic' RETURNING id").fetch_one(&pool).await.unwrap();
+    let category:i32=sqlx::query_scalar("INSERT INTO user_badge_categories (name,created_by_id) VALUES ('Estúdio', $1) RETURNING id").bind(uid).fetch_one(&pool).await.unwrap();
+    sqlx::query("INSERT INTO user_badges (name,description,image_url,category_id,badge_type,created_by_id,is_secret,sort_order) SELECT 'Edição '||n,'QA','/test.svg',$1,'manual',$2,n=22,n FROM generate_series(1,22)n").bind(category).bind(uid).execute(&pool).await.unwrap();
+    for (params, total, count) in [
+        ("offset=0", 21, 20),
+        ("offset=20", 21, 1),
+        ("q=edicao%2021", 1, 1),
+        ("q=edicao%2022", 0, 0),
+        ("q=estudio&offset=40", 21, 0),
+    ] {
+        let data: serde_json::Value = call_and_read_body_json(
+            &service,
+            test::TestRequest::get()
+                .insert_header(auth_header(&user.token))
+                .uri(&format!("/api/nzb/staff-page?kind=badges&{params}"))
+                .to_request(),
+        )
+        .await;
+        assert_eq!(data["total"], total);
+        let page = data["items"].as_array().unwrap();
+        assert_eq!(page.len(), count);
+        assert!(page.iter().all(|badge| badge["is_secret"] == false));
+    }
+}
