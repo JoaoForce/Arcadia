@@ -374,6 +374,6 @@ const emojisRows = computed(() => {
   width: auto;
 }
 :deep(tr.emoji-disabled) {
-  opacity: 0.5;
+  background: var(--p-surface-900);
 }
 </style>

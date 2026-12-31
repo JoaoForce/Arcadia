@@ -1532,7 +1532,7 @@ const fetchTitleGroup = () => {
           expandedEpisodes.value = [selectedEpisode.value]
         } else if (eps.length > 0) {
           expandedEpisodes.value = [eps[0].number]
-          selectedReleaseIds.value = eps[0].releases[0] ? [eps[0].releases[0].id] : []
+          selectedReleaseIds.value = !preference.value.length && eps[0].releases[0] ? [eps[0].releases[0].id] : []
         } else {
           expandedEpisodes.value = []
           selectedReleaseIds.value = []

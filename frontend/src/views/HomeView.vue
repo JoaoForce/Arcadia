@@ -24,7 +24,7 @@ const slide = ref(0),
 const lookup = (c: CatalogCardEntry) => list.value.find((w) => matchesAnime(w, c.title, c.anilistId))
 import { extendCatalog, genres, highlights, recommendations } from '@/services/discovery'
 const broken = ref<string[]>([])
-const featured = computed(() => highlights(cards.value.filter((c) => !broken.value.includes(c.key))))
+const featured = computed(() => highlights(cards.value.slice(0, 500).filter((c) => !broken.value.includes(c.key))))
 function skipBanner(key: string) {
   broken.value.push(key)
   slide.value = 0
@@ -71,7 +71,14 @@ function load() {
       if (a.status === 'fulfilled') {
         cards.value = a.value
         if (a.value.length === 500) {
-          extendCatalog(a.value, getCards, () => generation !== run)
+          extendCatalog(
+            a.value,
+            getCards,
+            () => generation !== run,
+            (page) => {
+              if (run === generation) cards.value = page
+            },
+          )
             .then((all) => {
               if (run !== generation) return
               const active = hero.value?.key
@@ -516,10 +523,9 @@ aside header:not(:first-of-type) {
     align-items: flex-end;
   }
   .feature img {
-    height: auto;
-    max-height: 60%;
-    object-fit: contain;
-    object-position: top center;
+    height: clamp(11rem, 52vw, 19rem);
+    object-fit: cover;
+    object-position: 54% center;
     mask-image: linear-gradient(to bottom, var(--p-surface-950) 68%, transparent);
   }
   .feature::after {

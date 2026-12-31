@@ -72,3 +72,16 @@ it('deduplicates across pages and prevents a repeated page loop', async () => {
   ).rejects.toThrow()
 })
 it('matches accents and case in staff searches', () => expect(searchable(' Edição  ÁGIL ')).toBe('edicao  agil'))
+
+it('publishes intermediate pages and stops fetching after leaving the Home', async () => {
+  const batch = (offset: number) => Array.from({ length: 500 }, (_, i) => card(String(offset + i), []))
+  const progress: number[] = []
+  const rows = await extendCatalog(
+    batch(0),
+    async (offset) => batch(offset),
+    () => progress.length > 0,
+    (page) => progress.push(page.length),
+  )
+  expect(progress).toEqual([1000])
+  expect(rows.length).toBe(1500)
+})

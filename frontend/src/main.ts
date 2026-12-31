@@ -75,6 +75,13 @@ const i18n = createI18n({
 
 app.use(createPinia())
 app.use(PrimeVue, {
+  ...(savedLocale === 'en'
+    ? {}
+    : {
+        locale: {
+          aria: { firstPageLabel: 'Primeira página', prevPageLabel: 'Página anterior', nextPageLabel: 'Próxima página', lastPageLabel: 'Última página' },
+        },
+      }),
   theme: {
     preset: CustomThemePreset,
     options: {

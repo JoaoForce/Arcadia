@@ -95,13 +95,14 @@ export function rankEpisodes<T extends { id: number; season?: number | null; spe
   return [...chosen.values()]
 }
 
-export function extendCatalog(first: Card[], next: (offset: number) => Promise<Card[]>, cancelled: () => boolean) {
+export function extendCatalog(first: Card[], next: (offset: number) => Promise<Card[]>, cancelled: () => boolean, progress?: (cards: Card[]) => void) {
   const unique = new Map<string, Card>()
   function consume(rows: Card[], offset: number): Promise<Card[]> {
     const previous = unique.size
     for (const card of rows) if (!unique.has(card.key)) unique.set(card.key, card)
     if (rows.length === 500 && unique.size === previous) throw new Error('Repeated catalog page')
     if (rows.length < 500 || cancelled()) return Promise.resolve(Array.from(unique.values()))
+    if (offset && (offset === 500 || offset % 2000 === 0)) progress?.(Array.from(unique.values()))
     const start = offset + rows.length
     return next(start).then((page) => consume(page, start))
   }
