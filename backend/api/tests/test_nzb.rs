@@ -1762,6 +1762,34 @@ async fn test_title_group_catalog_completeness_and_gaps(pool: PgPool) {
     let card = cards.iter().find(|c| c["id"] == tv_tg_id).unwrap();
     assert_eq!(card["nzbCount"], 3);
     assert_eq!(card["hasPack"], true);
+    let home: Vec<serde_json::Value> = call_and_read_body_json(
+        &service,
+        test::TestRequest::get()
+            .insert_header(auth_header(&user.token))
+            .uri("/api/nzb/anime/cards?home=true")
+            .to_request(),
+    )
+    .await;
+    assert!(home.iter().any(|item| item["id"] == tv_tg_id));
+    let page: Vec<serde_json::Value> = call_and_read_body_json(
+        &service,
+        test::TestRequest::get()
+            .insert_header(auth_header(&user.token))
+            .uri("/api/nzb/anime/cards?offset=500")
+            .to_request(),
+    )
+    .await;
+    assert!(page.is_empty());
+    let denied = test::call_service(
+        &service,
+        test::TestRequest::get()
+            .insert_header(auth_header(&user.token))
+            .uri("/api/nzb/staff-page?kind=badges")
+            .to_request(),
+    )
+    .await;
+    assert_eq!(denied.status().as_u16(), 403);
+
     let today = (chrono::Utc::now() - chrono::Duration::hours(3)).date_naive();
     let daily: Vec<serde_json::Value> = call_and_read_body_json(
         &service,

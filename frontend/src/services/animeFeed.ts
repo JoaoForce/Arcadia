@@ -51,9 +51,9 @@ export function matchesAnime(w: Pick<NzbAnimeWatchlistRow, 'anilist_id' | 'title
   const normalize = (s: string) => s.normalize('NFC').trim().toLowerCase()
   return normalize(w.title) === normalize(title)
 }
-export function getCards(offset = 0) {
+export function getCards(offset = 0, home = false) {
   return api
-    .get<{ data: (CatalogCardEntry & { id: number | null })[] }>('/api/nzb/anime/cards', { params: { offset } })
+    .get<{ data: (CatalogCardEntry & { id: number | null })[] }>('/api/nzb/anime/cards', { params: { offset, home: home || undefined } })
     .then((res) => res.data.data.map((r) => ({ ...r, titleGroupId: r.id })))
 }
 export function getDay(day: string) {
@@ -78,4 +78,8 @@ export function readQuality() {
 }
 export function saveQuality(preference: string) {
   return api.put<{ data: string }>('/api/nzb/anime/preference', { preference }).then((r) => r.data.data)
+}
+
+export function getStaffPage<T>(params: { kind: string; q: string; offset: number; sort: string; desc: boolean }) {
+  return api.get<{ data: { total: number; items: T[] } }>('/api/nzb/staff-page', { params })
 }

@@ -9,6 +9,7 @@ const { locale } = useI18n()
     <i class="pi pi-search" aria-hidden="true"></i>
     <input
       type="search"
+      maxlength="128"
       v-model="query"
       :placeholder="locale === 'pt-BR' ? 'Filtrar registros…' : 'Filter records…'"
       :aria-label="locale === 'pt-BR' ? 'Filtrar registros' : 'Filter records'"

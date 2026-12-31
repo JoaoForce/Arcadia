@@ -22,7 +22,7 @@ const slide = ref(0),
   saveError = ref(false),
   listFailed = ref(false)
 const lookup = (c: CatalogCardEntry) => list.value.find((w) => matchesAnime(w, c.title, c.anilistId))
-import { extendCatalog, genres, highlights, recommendations } from '@/services/discovery'
+import { genres, highlights, recommendations } from '@/services/discovery'
 const broken = ref<string[]>([])
 const featured = computed(() => highlights(cards.value.slice(0, 500).filter((c) => !broken.value.includes(c.key))))
 function skipBanner(key: string) {
@@ -65,31 +65,11 @@ function load() {
     .catch(() => {
       requestError.value = true
     })
-  return Promise.allSettled([getCards(), searchNzbReleases({ category_id: 5070, status: 'approved', limit: 30, offset: 0 }), listAnimeWatchlist()])
+  return Promise.allSettled([getCards(0, true), searchNzbReleases({ category_id: 5070, status: 'approved', limit: 30, offset: 0 }), listAnimeWatchlist()])
     .then(([a, b, c]) => {
       if (run !== generation) return
       if (a.status === 'fulfilled') {
         cards.value = a.value
-        if (a.value.length === 500) {
-          extendCatalog(
-            a.value,
-            getCards,
-            () => generation !== run,
-            (page) => {
-              if (run === generation) cards.value = page
-            },
-          )
-            .then((all) => {
-              if (run !== generation) return
-              const active = hero.value?.key
-              cards.value = all
-              const index = featured.value.findIndex((c) => c.key === active)
-              slide.value = index < 0 ? 0 : index
-            })
-            .catch(() => {
-              if (run === generation) failed.value = true
-            })
-        }
       }
       if (b.status === 'fulfilled') recent.value = b.value.items
       if (c.status === 'fulfilled') list.value = c.value
