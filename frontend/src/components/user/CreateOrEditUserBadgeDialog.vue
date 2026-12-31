@@ -42,6 +42,7 @@
       :first="categoryPage.first.value"
       :rows="20"
       :totalRecords="categoryPage.total.value"
+      currentPageReportTemplate="{currentPage} / {totalPages}"
       template="PrevPageLink CurrentPageReport NextPageLink"
       @page="categoryPage.page"
     />
