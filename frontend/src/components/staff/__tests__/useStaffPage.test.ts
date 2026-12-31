@@ -21,13 +21,16 @@ const Component = defineComponent({
 })
 const response = (total: number, items: number[]) => ({ data: { data: { total, items } } })
 it('ignores stale responses when switching staff pages', async () => {
-  const late = Promise.withResolvers<ReturnType<typeof response>>()
-  get.mockReturnValueOnce(late.promise).mockResolvedValueOnce(response(21, [21]))
+  let finish!: (value: ReturnType<typeof response>) => void
+  const late = new Promise<ReturnType<typeof response>>((resolve) => {
+    finish = resolve
+  })
+  get.mockReturnValueOnce(late).mockResolvedValueOnce(response(21, [21]))
   const w = mount(Component)
   w.vm.page({ first: 20 })
   await flushPromises()
   expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 20, kind: 'badges' }))
-  late.resolve(response(21, [1]))
+  finish(response(21, [1]))
   await flushPromises()
   expect(w.vm.rows).toEqual([21])
   w.unmount()
