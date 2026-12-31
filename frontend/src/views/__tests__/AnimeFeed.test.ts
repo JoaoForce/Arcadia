@@ -3,6 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import HomeView from '../HomeView.vue'
 import CalendarView from '../CalendarView.vue'
+vi.mock('@/stores/notifications', () => ({ useNotificationsStore: () => ({ announcements: 0 }) }))
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/services/api/api', () => ({ default: { get } }))
 vi.mock('@/services/api-schema', () => ({ searchTorrentRequests: () => Promise.resolve({ results: [] }) }))

@@ -105,22 +105,13 @@ onMounted(load)
           :placeholder="pt ? 'Buscar anime por nome ou apelido' : 'Search by title or alias'"
         />
         <div class="choices">
-          <button
-            v-for="c in results"
-            :key="c.key"
-            @click="add(c.titleGroupId)"
-          >
-            + {{ c.title }}
-          </button>
+          <button v-for="c in results" :key="c.key" @click="add(c.titleGroupId)">+ {{ c.title }}</button>
         </div>
         <p v-if="!results.length">{{ pt ? 'Nenhum título elegível encontrado.' : 'No eligible titles.' }}</p>
       </template>
       <div class="choices">
         <button class="publish" :disabled="!dirty" @click="save">{{ pt ? 'Publicar destaques' : 'Publish' }} ({{ selected.length }}/5)</button>
-        <button
-          v-if="dirty"
-          @click="undo"
-        >
+        <button v-if="dirty" @click="undo">
           {{ pt ? 'Desfazer' : 'Undo' }}
         </button>
         <RouterLink to="/">{{ pt ? 'Abrir início' : 'Open home' }} ↗</RouterLink>

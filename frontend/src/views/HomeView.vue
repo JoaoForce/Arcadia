@@ -8,7 +8,9 @@ import { listAnimeWatchlist, upsertAnimeWatchlist, searchNzbReleases, type NzbRe
 import { searchTorrentRequests, type TorrentRequestWithTitleGroupLite } from '@/services/api-schema'
 const fulfilled = ref<TorrentRequestWithTitleGroupLite[]>([])
 const requestError = ref(false)
-const { locale } = useI18n()
+import { useNotificationsStore } from '@/stores/notifications'
+const notifications = useNotificationsStore()
+const { locale, t } = useI18n()
 const pt = computed(() => locale.value === 'pt-BR')
 const cards = ref<CatalogCardEntry[]>([]),
   recent = ref<NzbReleaseSummary[]>([]),
@@ -37,7 +39,7 @@ const rails = computed(() =>
       label: pt.value ? 'Em alta entre as novidades da semana' : 'Trending releases this week',
       items: cards.value.filter((c) => c.popularity > 0).sort((a, b) => b.popularity - a.popularity),
     },
-  ].filter((r) => r.items.length),
+  ].filter((r, i) => r.items.length >= (i === 2 ? 3 : 1)),
 )
 const todayCount = computed(() => recent.value.filter((r) => localDay(new Date(r.created_at)) === localDay()).length)
 function load() {
@@ -157,6 +159,9 @@ onMounted(load)
           <p v-if="!recent.length && !failed">{{ pt ? 'Nenhum NZB aprovado ainda.' : 'No approved NZBs yet.' }}</p>
         </section>
         <aside>
+          <RouterLink class="announcement" v-if="notifications.announcements > 0" to="/forum/sub-category/1"
+            ><i class="pi pi-megaphone" /> {{ t('user.announcements', [notifications.announcements]) }} →</RouterLink
+          >
           <header>
             <h2>{{ pt ? 'Hoje em Brasília' : 'Today in Brasília' }}</h2>
             <i class="pi pi-calendar" />
@@ -388,7 +393,12 @@ aside {
   border-radius: 1rem;
   align-self: start;
 }
-aside header:not(:first-child) {
+.announcement {
+  display: block;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+aside header:not(:first-of-type) {
   margin-top: 1.5rem;
   border-top: 1px solid var(--color-border);
   padding-top: 1.5rem;

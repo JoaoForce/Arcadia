@@ -22,7 +22,8 @@ import { Toast, useToast } from 'primevue'
 import type { ToastMessageOptions } from 'primevue/toast'
 import { computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
+const route = useRoute()
 
 const notificationsStore = useNotificationsStore()
 const userStore = useUserStore()
@@ -95,7 +96,7 @@ watch(
   ]) => {
     removeToastGroup('bottom-right')
     nextTick().then(() => {
-      if (newAnnouncements > 0) {
+      if (newAnnouncements > 0 && route.path !== '/') {
         show('announcement', t('user.announcements', [newAnnouncements]))
       }
 

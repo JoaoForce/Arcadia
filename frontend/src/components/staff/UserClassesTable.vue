@@ -5,15 +5,31 @@
         <i class="pi pi-plus" aria-hidden="true" /> {{ t('user_class.create_user_class') }}
       </button>
     </div>
+    <label v-if="userClasses.length > 1" class="class-focus"
+      >{{ locale === 'pt-BR' ? 'Exibir classe' : 'Show class' }}
+      <select v-model="focusedClass">
+        <option value="">{{ locale === 'pt-BR' ? 'Comparar todas' : 'Compare all' }}</option>
+        <option v-for="c in userClasses" :key="c.name" :value="c.name">{{ c.name }}</option>
+      </select></label
+    >
     <div class="overflow-hidden" style="max-width: 100%">
-      <DataTable :value="tableRows" :loading="loading" scrollable scrollHeight="80vh" size="small" class="flipped-table" tableStyle="table-layout: fixed">
+      <DataTable
+        :value="tableRows"
+        :loading="loading"
+        scrollable
+        scrollHeight="80vh"
+        size="small"
+        class="flipped-table"
+        :class="{ focused: displayedClasses.length === 1 }"
+        tableStyle="table-layout: fixed"
+      >
         <Column field="attribute" :header="t('user_class.user_class', 1)" frozen style="width: 15em" bodyStyle="font-weight: bold">
           <template #body="slotProps">
             {{ slotProps.data.attribute }}
             <p v-if="slotProps.data.type === 'forum_items'" class="hint">{{ t('user_class.allowed_forum_items_hint') }}</p>
           </template>
         </Column>
-        <Column v-for="userClass in userClasses" :key="userClass.name" style="width: 17em" bodyStyle="text-align:right">
+        <Column v-for="userClass in displayedClasses" :key="userClass.name" style="width: 17em" bodyStyle="text-align:right">
           <template #header>
             <div class="class-header text-right w-full">
               {{ userClass.name }}
@@ -62,7 +78,7 @@
 
 <script setup lang="ts">
 import { visibleSetting } from '@/services/legacy'
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Column, DataTable, Dialog } from 'primevue'
 import { getAllUserClasses, getForum, type ForumCategoryHierarchy, type UserClass } from '@/services/api-schema'
@@ -71,7 +87,13 @@ import { usePublicArcadiaSettingsStore } from '@/stores/publicArcadiaSettings'
 import CreateOrEditUserClassDialog from '@/components/user/CreateOrEditUserClassDialog.vue'
 import { useUserStore } from '@/stores/user'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const focusedClass = ref('')
+const displayedClasses = computed(() =>
+  focusedClass.value && userClasses.value.some((c) => c.name === focusedClass.value)
+    ? userClasses.value.filter((c) => c.name === focusedClass.value)
+    : userClasses.value,
+)
 const publicArcadiaSettings = usePublicArcadiaSettingsStore()
 
 const userClasses = ref<UserClass[]>([])
@@ -213,5 +235,32 @@ onMounted(() => {
 .flipped-table :deep(.p-datatable-tbody > tr > td:first-child) {
   text-align: left;
   font-weight: 500;
+}
+.class-focus {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.class-focus select {
+  max-width: 100%;
+  background: var(--color-background-primary);
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  padding: 0.5rem;
+}
+@media (width < 768px) {
+  .flipped-table :deep(tr > :first-child) {
+    width: 9rem !important;
+  }
+  .flipped-table.focused :deep(tr > :last-child) {
+    width: auto !important;
+  }
+  .flipped-table :deep(.p-datatable-thead > tr > th) {
+    white-space: normal;
+  }
 }
 </style>
