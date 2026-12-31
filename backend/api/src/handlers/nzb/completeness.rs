@@ -196,7 +196,11 @@ fn map_raw_episode_to_season(
             .copied()
             .and_then(|c| i32::try_from(c).ok())
             .unwrap_or(0);
-        if prior_offset > 0 && raw_ep > prior_offset {
+        // A valid season-local episode takes precedence over an inferred offset.
+        if prior_offset > 0
+            && raw_ep > prior_offset
+            && (abs_ep == Some(raw_ep) || (expected_cur > 0 && raw_ep > expected_cur))
+        {
             let mapped = raw_ep - prior_offset;
             if expected_cur == 0 || mapped <= expected_cur {
                 return (mapped, Some(raw_ep));
@@ -289,10 +293,17 @@ pub fn compute_title_completeness(
                     .map(|k| format!("{k:?}").to_ascii_lowercase());
             }
             is_batch = is_batch || parsed.is_batch;
-        } else if is_batch && ep_end_opt.is_none() {
+        } else if is_batch && (ep_opt.is_none() || ep_end_opt.is_none()) {
             let parsed = parse_release_name(&r.release_name);
-            if let Some(end) = parsed.episode_end.and_then(|v| i16::try_from(v).ok()) {
-                ep_end_opt = Some(end);
+            let parsed_start = parsed.episode.and_then(|v| i16::try_from(v).ok());
+            if season_opt
+                .zip(parsed.season)
+                .is_none_or(|(s, n)| i16::try_from(n).ok() == Some(s))
+                && (ep_opt.is_none() || ep_opt == parsed_start)
+            {
+                ep_opt = ep_opt.or(parsed_start);
+                ep_end_opt =
+                    ep_end_opt.or_else(|| parsed.episode_end.and_then(|v| i16::try_from(v).ok()));
             }
         }
 
@@ -312,7 +323,20 @@ pub fn compute_title_completeness(
             season_opt.unwrap_or(primary_season).max(1)
         };
 
-        if let Some(ep_start_raw) = ep_opt.or(abs_opt).map(i32::from).filter(|&e| e > 0) {
+        let file_eps = if is_batch && ep_end_opt.is_none() {
+            parse_batch_file_episodes(
+                batch_files_by_release
+                    .get(&r.id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]),
+                season_num,
+            )
+        } else {
+            Default::default()
+        };
+        if file_eps.is_empty()
+            && let Some(ep_start_raw) = ep_opt.or(abs_opt).map(i32::from).filter(|&e| e > 0)
+        {
             let ep_end_raw = ep_end_opt
                 .map(i32::from)
                 .filter(|&e| e >= ep_start_raw && e - ep_start_raw < 1000);
@@ -348,11 +372,6 @@ pub fn compute_title_completeness(
 
         // Batch without explicit episode range: inspect internal nzb_release_files first.
         if is_batch {
-            let files = batch_files_by_release
-                .get(&r.id)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-            let file_eps = parse_batch_file_episodes(files, season_num);
             if !file_eps.is_empty() {
                 for (f_season, raw_ep, abs_ep) in file_eps {
                     let season_entry = coverage.entry(f_season).or_default();
@@ -648,32 +667,30 @@ fn extract_tmdb_tv_id_from_links(links: &[String]) -> Option<u64> {
     None
 }
 
+fn missing_anime_counts(total: Option<i32>, aired: Option<i32>) -> bool {
+    total.is_none() && aired.is_none()
+}
+fn missing_season_counts(counts: &serde_json::Value) -> bool {
+    counts.as_object().is_none_or(serde_json::Map::is_empty)
+}
 async fn try_lazy_backfill_metadata(
     arc: &Arcadia,
     title_group_id: i32,
     external_links: &[String],
     existing: Option<&NzbTitleAnimeMetadataRow>,
 ) -> Option<NzbTitleAnimeMetadataRow> {
-    let counts_empty = existing.is_none_or(|m| {
-        m.total_episodes.is_none()
-            && m.aired_episodes.is_none()
-            && m.season_episode_counts
-                .0
-                .as_object()
-                .is_none_or(serde_json::Map::is_empty)
-    });
-    if !counts_empty {
-        return existing.cloned();
-    }
-
+    let needs_anime =
+        existing.is_none_or(|m| missing_anime_counts(m.total_episodes, m.aired_episodes));
     let mut updated = existing.cloned();
 
-    if let Some(link) = external_links.iter().find(|l| {
-        let low = l.to_ascii_lowercase();
-        low.contains("anidb.net/anime/")
-            || low.contains("anilist.co/anime/")
-            || low.contains("myanimelist.net/anime/")
-    }) && let Ok(resolved) = resolve_and_optionally_import_anime(arc, link, false, None).await
+    if needs_anime
+        && let Some(link) = external_links.iter().find(|l| {
+            let low = l.to_ascii_lowercase();
+            low.contains("anidb.net/anime/")
+                || low.contains("anilist.co/anime/")
+                || low.contains("myanimelist.net/anime/")
+        })
+        && let Ok(resolved) = resolve_and_optionally_import_anime(arc, link, false, None).await
         && trustworthy(&resolved.confidence)
         && resolved.title_group_id == Some(title_group_id)
         && (resolved.episodes.is_some() || resolved.aired_episodes.is_some())
@@ -706,12 +723,9 @@ async fn try_lazy_backfill_metadata(
         }
     }
 
-    let still_no_season_counts = updated.as_ref().is_none_or(|m| {
-        m.season_episode_counts
-            .0
-            .as_object()
-            .is_none_or(serde_json::Map::is_empty)
-    });
+    let still_no_season_counts = updated
+        .as_ref()
+        .is_none_or(|m| missing_season_counts(&m.season_episode_counts.0));
     if still_no_season_counts
         && arc.api.tmdb_api_key.is_some()
         && let Some(tmdb_id) = updated
@@ -997,10 +1011,15 @@ pub async fn get_catalog_gaps(
             .cmp(&a.missing_episodes)
             .then_with(|| a.completion_percent.cmp(&b.completion_percent))
             .then_with(|| a.title.cmp(&b.title))
+            .then_with(|| a.title_group_id.cmp(&b.title_group_id))
     });
 
     let total_incomplete = items.len();
-    items.truncate(limit);
+    let items = items
+        .into_iter()
+        .skip(query.offset.unwrap_or_default() as usize)
+        .take(limit)
+        .collect();
 
     Ok(HttpResponse::Ok().json(NzbCatalogGapsResponse {
         total_incomplete,
@@ -1035,6 +1054,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn incomplete_batch_fields_do_not_invent_full_seasons() {
+        for (name, start, files, expected) in [
+            ("Series.S01E03-E06.1080p", None, vec![], 4),
+            ("Series.Batch", Some(1), vec![1, 2, 3, 4, 5, 6], 6),
+        ] {
+            let rows = files
+                .into_iter()
+                .map(|n| NzbBatchFileSubjectRow {
+                    nzb_release_id: 1,
+                    subject: format!("Series S01E{n:02}.mkv"),
+                    filename: None,
+                })
+                .collect();
+            let result = compute_title_completeness(
+                1,
+                true,
+                CompletenessMeta {
+                    total_episodes: Some(12),
+                    aired_episodes: None,
+                    primary_season: Some(1),
+                    season_episode_counts: None,
+                    episode_titles: None,
+                    format_kind: Some("TV"),
+                },
+                &[mk_rel(1, name, Some(1), start, None, None, true)],
+                &HashMap::from([(1, rows)]),
+                vec![],
+            );
+            assert_eq!(result.response.covered_episodes, expected, "{name}");
+        }
+    }
     #[test]
     fn single_season_with_partial_batch_and_file_level_pack() {
         let releases = vec![
@@ -1346,5 +1397,28 @@ mod tests {
         assert_eq!(computed.response.seasons.len(), 1);
         assert_eq!(computed.response.seasons[0].season_number, 1);
         assert_eq!(computed.response.seasons[0].status, "complete");
+    }
+}
+
+#[cfg(test)]
+mod regression {
+    use super::*;
+    #[test]
+    fn retry_missing_provider_independently() {
+        assert!(!missing_anime_counts(Some(12), None));
+        assert!(missing_season_counts(&serde_json::json!({})));
+        assert!(missing_anime_counts(None, None));
+        assert!(!missing_season_counts(&serde_json::json!({"1":12})));
+    }
+    #[test]
+    fn preserve_overlapping_local_numbers() {
+        let counts = BTreeMap::from([(1, 12), (2, 24)]);
+        for n in 1..=24 {
+            assert_eq!(map_raw_episode_to_season(2, n, None, &counts), (n, None));
+        }
+        assert_eq!(
+            map_raw_episode_to_season(2, 13, Some(13), &counts),
+            (1, Some(13))
+        );
     }
 }

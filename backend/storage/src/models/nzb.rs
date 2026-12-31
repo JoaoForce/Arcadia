@@ -601,6 +601,7 @@ pub struct TitleCompletenessResponse {
 
 #[derive(Debug, Clone, Default, Deserialize, IntoParams, ToSchema)]
 pub struct NzbCatalogGapsQuery {
+    pub offset: Option<u32>,
     /// Filter: `all` (default), `missing_episode`, or `pack_only`.
     pub kind: Option<String>,
     pub q: Option<String>,

@@ -763,7 +763,7 @@ fn parse_sxe(token: &str) -> Option<(u16, u16, Option<u16>, Option<u8>)> {
 fn parse_episode_or_range(s: &str) -> Option<(u16, Option<u16>, Option<u8>)> {
     if let Some((left, right)) = s.split_once('-') {
         let (start, _) = parse_ep_and_rev(left)?;
-        let (end, rev) = parse_ep_and_rev(right)?;
+        let (end, rev) = parse_ep_and_rev(right.strip_prefix('e').unwrap_or(right))?;
         if start <= end && end <= 5000 {
             return Some((start, Some(end), rev));
         }

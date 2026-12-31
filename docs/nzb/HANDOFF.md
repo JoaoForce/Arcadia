@@ -212,3 +212,6 @@ Preview verification on 2026-12-30: moderator 5 reviewed release 1 (E04 to E05, 
      - `tg #37` (`Suzume no Tojimari`): `is_episodic=false`.
      - `GET /api/nzb/catalog-gaps`: `all=5` (`pack_only`: `#21, #15, #13, #16, #14`), `missing_episode=0`.
    - Pending: interactive `/browser` visual QA (`d9da75bf-5e8d-49d9-b8c1-567808df80ab`) paused at `/login` (requires user sign-in inside the browser pane).
+
+### Gap review
+Use local numbering for overlapping seasons unless absolute numbering is explicit. Recover partial ranges and inspect batch files before assuming full coverage. Retry missing provider data independently. Catalog gaps use offset and limit with title ID as the final sort key.

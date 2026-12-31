@@ -55,3 +55,6 @@ Migration 20261230181500 adds staff availability observations and a recent index
 Season-aware matching guards against mismatched formats, years and IDs. Staff with moderate_nzb can preview, confirm and reverse release changes through /api/nzb/anime/quality. Keep the original filename and linked edition. Treat distinct seasons as review candidates. Check stale previews and audit history before retrying.
 
 Preview verification on 2026-12-30: moderator 5 reviewed release 1 (E04 to E05, undo, reapply) and 6 (S02 AniDB 17196, AniList 145064, MAL 51009). Release 71 remains incomplete without a verified AniDB match. The spelling suggestion Friren requires manual selection. Use Staff dashboard > Metadata quality for subsequent review.
+
+### Gap review
+Use local numbering for overlapping seasons unless absolute numbering is explicit. Recover partial ranges and inspect batch files before assuming full coverage. Retry missing provider data independently. Catalog gaps use offset and limit with title ID as the final sort key.

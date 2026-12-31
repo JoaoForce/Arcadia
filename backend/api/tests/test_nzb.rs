@@ -1770,6 +1770,14 @@ async fn test_title_group_catalog_completeness_and_gaps(pool: PgPool) {
     assert_eq!(item.status, "missing");
     assert_eq!(item.sample_missing_codes, vec!["S01E05".to_owned()]);
 
+    let beyond = test::TestRequest::get()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/catalog-gaps?kind=missing_episode&limit=1&offset=1")
+        .to_request();
+    let page: NzbCatalogGapsResponse = call_and_read_body_json(&service, beyond).await;
+    assert_eq!(page.total_incomplete, 1);
+    assert!(page.items.is_empty());
+
     // 5. Catalog gaps filtered by kind=pack_only excludes titles with missing episodes
     let pack_req = test::TestRequest::get()
         .insert_header(auth_header(&user.token))
