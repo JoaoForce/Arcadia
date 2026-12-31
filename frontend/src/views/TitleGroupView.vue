@@ -36,6 +36,17 @@
             @clearFilter="onClearCompletenessFilter"
           />
 
+          <div v-if="episodeGroups.length" class="flex flex-wrap align-items-center gap-2 mb-3">
+            <label
+              >{{ pt ? 'Preferência' : 'Preference' }}
+              <select v-model="preference" class="version-filter">
+                <option value="">{{ pt ? 'Mais recente' : 'Latest' }}</option>
+                <option v-for="option in versionOptions" :key="option" :value="option">{{ option }}</option>
+              </select></label
+            >
+            <button class="quick-upload-pill" @click="chooseVersions">{{ pt ? 'Uma versão por episódio' : 'One per episode' }}</button>
+            <button class="quick-upload-pill" @click="selectedReleaseIds = []">{{ pt ? 'Limpar' : 'Clear' }}</button>
+          </div>
           <div v-if="episodeGroups.length === 0" class="empty-episodes-box">
             <p class="m-0">{{ pt ? 'Nenhum episódio individual indexado ainda para este título.' : 'No individual episodes indexed yet for this title.' }}</p>
             <RouterLink to="/nzb/upload" class="inline-upload-link"> + {{ pt ? 'Enviar NZB de episódio' : 'Upload episode NZB' }} </RouterLink>
@@ -213,8 +224,8 @@
                       ? 'Releases disponíveis'
                       : 'Available releases'
                     : pt
-                      ? 'Temporada completa'
-                      : 'Full season'
+                      ? 'Pacotes da temporada'
+                      : 'Season packs'
                 }}
               </h2>
               <button type="button" class="quick-upload-pill" @click="uploadTorrent">+ {{ pt ? 'Enviar NZB' : 'Upload NZB' }}</button>
@@ -253,7 +264,7 @@
               </div>
             </div>
             <p v-else class="text-sm opacity-70 m-0">
-              {{ pt ? 'Nenhum pacote completo publicado ainda para este título.' : 'No season packs uploaded yet for this title.' }}
+              {{ pt ? 'Nenhum pacote publicado ainda para este título.' : 'No season packs uploaded yet for this title.' }}
             </p>
 
             <div v-if="episodeSwitchCount > 0" class="episodes-cta-wrap">
@@ -1056,8 +1067,7 @@ function formatPackSpecString(rel: NzbReleaseSummary): string {
 }
 
 const seasonPackGroups = computed(() => {
-  const packs = nzbReleases.value.filter((r) => r.is_batch || (r.episode === null && r.absolute_episode === null && !r.special_kind))
-  const basePool = packs.length > 0 ? packs : nzbReleases.value.slice(0, 4)
+  const basePool = titleGroupAndAssociatedData.value?.title_group.content_type === 'movie' ? nzbReleases.value : nzbReleases.value.filter((r) => r.is_batch)
   const activePackSeason = packSeasonFilter.value ?? (!isEpisodesView.value ? selectedSeason.value : null)
   const pool = activePackSeason !== null ? basePool.filter((r) => (r.season ?? 1) === activePackSeason) : basePool
   const buckets = new Map<string, NzbReleaseSummary[]>()
@@ -1143,6 +1153,23 @@ const episodeGroups = computed<EpisodeGroupCard[]>(() => {
 
 const episodeSwitchCount = computed(() => allEpisodeGroups.value.length)
 
+const preference = ref('')
+function traits(r: NzbReleaseSummary) {
+  return [r.release_group, r.source, r.resolution, r.video_codec, r.dual_audio ? 'Dual' : null].filter((x): x is string => Boolean(x))
+}
+const versionOptions = computed(() => Array.from(new Set(episodeGroups.value.flatMap((ep) => ep.releases.flatMap(traits)))))
+function chooseVersions() {
+  const seen = new Set<string>()
+  const selected: number[] = []
+  for (const ep of episodeGroups.value)
+    for (const r of ep.releases) {
+      const key = [r.season ?? 1, r.special_kind, ep.number].join('/')
+      if (seen.has(key) || (preference.value && !traits(r).includes(preference.value))) continue
+      seen.add(key)
+      selected.push(r.id)
+    }
+  selectedReleaseIds.value = selected
+}
 const selectedTotalBytes = computed(() =>
   nzbReleases.value.filter((r) => selectedReleaseIds.value.includes(r.id)).reduce((sum, r) => sum + r.total_size_bytes, 0),
 )
@@ -1391,7 +1418,15 @@ const fetchTitleGroup = () => {
     })
     .catch(() => {})
 
-  searchNzbReleases({ title_group_id: id, limit: 100 })
+  const available: NzbReleaseSummary[] = []
+  function fetchPage(offset: number): Promise<{ items: NzbReleaseSummary[] }> {
+    return searchNzbReleases({ title_group_id: id, status: 'approved', limit: 100, offset }).then((res) => {
+      available.push(...res.items)
+      if (res.items.length && available.length < res.total && Number(route.params.id) === id) return fetchPage(available.length)
+      return { items: available }
+    })
+  }
+  fetchPage(0)
     .then((res) => {
       if (parseInt(route.params.id.toString()) === id) {
         nzbReleases.value = res.items
@@ -2380,5 +2415,16 @@ watch(() => route.params.id, fetchTitleGroup, { immediate: true })
   .p-tabpanels {
     padding: 0 !important;
   }
+}
+</style>
+
+<style scoped>
+.version-filter {
+  color: inherit;
+  font: inherit;
+  background: var(--color-background-secondary);
+  border-radius: 0.5rem;
+  padding: 0.45rem;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
 }
 </style>

@@ -37,6 +37,10 @@
         </div>
       </div>
 
+      <p v-if="statsFailed" role="alert">
+        {{ pt ? 'Indicadores indisponíveis.' : 'Statistics unavailable.' }}
+        <button class="staff-top-btn" @click="loadStats">{{ pt ? 'Tentar novamente' : 'Retry' }}</button>
+      </p>
       <div v-if="nzbStats" class="staff-kpi-grid">
         <div class="staff-kpi-box">
           <span class="kpi-caption">{{ pt ? 'Releases Aprovados' : 'Approved Releases' }}</span>
@@ -59,8 +63,16 @@
 
     <div class="staff-workspace">
       <nav class="staff-nav-card" :aria-label="pt ? 'Seções administrativas' : 'Staff sections'">
+        <input
+          class="panel-search"
+          type="search"
+          v-model="filterText"
+          :placeholder="pt ? 'Localizar ferramenta' : 'Find tool'"
+          :aria-label="pt ? 'Localizar ferramenta' : 'Find tool'"
+        />
+        <small v-if="!showQueue && !filteredTabs.length">{{ pt ? 'Nenhuma ferramenta encontrada' : 'No matching tools' }}</small>
         <button
-          v-if="canModerateNzb"
+          v-if="showQueue"
           type="button"
           class="staff-nav-item"
           :aria-current="currentTab === 'nzbModeration' ? 'page' : undefined"
@@ -72,7 +84,7 @@
         </button>
 
         <button
-          v-for="tab in tabs"
+          v-for="tab in filteredTabs"
           :key="tab.value"
           type="button"
           class="staff-nav-item"
@@ -173,7 +185,7 @@
         </div>
 
         <!-- EXISTING ARCADIA STAFF MODULES -->
-        <template v-for="tab in tabs" :key="tab.value">
+        <template v-for="tab in filteredTabs" :key="tab.value">
           <div v-if="currentTab === tab.value">
             <div class="module-head mb-3">
               <h2 class="content-mint-title m-0">{{ tab.labelPlural ? t(tab.labelKey, 2) : t(tab.labelKey) }}</h2>
@@ -265,12 +277,28 @@ function statusSeverity(st: NzbReleaseStatus): 'success' | 'warn' | 'danger' | '
   return 'secondary'
 }
 
+const statsFailed = ref(false)
+const filterText = ref('')
+function hasLabel(label: string) {
+  const normalize = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim()
+  return normalize(label).includes(normalize(filterText.value))
+}
+const filteredTabs = computed(() => tabs.value.filter((tab) => hasLabel(tab.labelPlural ? t(tab.labelKey, 2) : t(tab.labelKey))))
+const showQueue = computed(() => canModerateNzb.value && hasLabel(pt.value ? 'Moderação NZB' : 'NZB Moderation'))
 function loadStats() {
+  statsFailed.value = false
   getNzbStats()
     .then((s) => {
       nzbStats.value = s
     })
-    .catch(() => {})
+    .catch(() => {
+      statsFailed.value = true
+    })
 }
 
 function loadModerationQueue(offset = 0) {
@@ -479,6 +507,21 @@ watch(
   }
 }
 
+.panel-search {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 0.5rem;
+  padding: 0.65rem;
+  background: var(--color-background-primary);
+}
+.staff-nav-item:focus-visible,
+.panel-search:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
 .staff-nav-item {
   width: 100%;
   display: flex;

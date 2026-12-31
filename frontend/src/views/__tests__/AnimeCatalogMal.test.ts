@@ -115,6 +115,7 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ query: { tab: 'mal' } }),
   useRouter: () => ({ push: mocks.push }),
 }))
+vi.mock('@/services/api/api', () => ({ default: { get: () => Promise.resolve({ data: { data: [] } }) } }))
 vi.mock('@/services/api-schema', () => ({
   ContentType: { Movie: 'movie', TvShow: 'tv_show' },
   OrderByDirection: { Asc: 'asc' },

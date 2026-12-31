@@ -18,6 +18,7 @@ const navLinks = computed(() => {
   const pt = locale.value === 'pt-BR'
   const p = route.path
   return [
+    { label: pt ? 'Início' : 'Home', to: '/', isActive: p === '/' },
     {
       label: pt ? 'Catálogo' : 'Catalog',
       to: '/anime',

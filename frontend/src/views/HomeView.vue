@@ -1,819 +1,450 @@
-<template>
-  <div id="home-dashboard" class="dashboard-grid">
-    <div class="dashboard-main flex flex-column gap-4">
-      <section v-if="loading" class="hero-skeleton">
-        <Skeleton height="17rem" borderRadius="16px" />
-      </section>
-
-      <section v-else-if="featured" class="hero-banner">
-        <img :src="featured.banner" :alt="featured.title" fetchpriority="high" class="hero-banner-img" @error="onImgError" />
-        <div class="hero-overlay">
-          <div class="hero-copy">
-            <span class="hero-eyebrow">{{ pt ? 'DESTAQUE DO CATÁLOGO' : 'CATALOG SPOTLIGHT' }}</span>
-            <h1 class="hero-title">{{ featured.shortTitle }}</h1>
-            <p class="hero-subtitle">{{ featured.subtitle }}</p>
-            <p class="hero-synopsis">{{ featured.synopsis }}</p>
-            <RouterLink :to="featured.href" class="hero-cta">
-              <i class="pi pi-download" aria-hidden="true" />
-              <span>{{ pt ? 'Ver no catálogo' : 'View in catalog' }}</span>
-            </RouterLink>
-          </div>
-        </div>
-      </section>
-
-      <section class="calendar-panel">
-        <div class="calendar-top flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-          <h2 class="section-mint-title m-0">{{ pt ? 'Calendário de lançamentos' : 'Release Calendar' }}</h2>
-          <span class="tz-label">
-            <i class="pi pi-clock mr-1" aria-hidden="true" />
-            {{ pt ? 'Horário de Brasília (BRT)' : 'Brasília Time (BRT)' }}
-          </span>
-        </div>
-
-        <div class="week-toolbar flex flex-wrap align-items-center gap-2 mb-3">
-          <div class="flex align-items-center gap-1">
-            <button type="button" class="week-nav-btn" :aria-label="pt ? 'Semana anterior' : 'Previous week'" @click="weekOffset -= 1">
-              <i class="pi pi-chevron-left" />
-            </button>
-            <button type="button" class="week-today-btn" @click="resetToToday">{{ pt ? 'Hoje' : 'Today' }}</button>
-            <button type="button" class="week-nav-btn" :aria-label="pt ? 'Próxima semana' : 'Next week'" @click="weekOffset += 1">
-              <i class="pi pi-chevron-right" />
-            </button>
-          </div>
-          <span class="week-sep" aria-hidden="true" />
-          <span class="week-range">
-            <i class="pi pi-calendar mr-1" aria-hidden="true" />
-            {{ weekRangeText }}
-          </span>
-        </div>
-
-        <div class="day-pills mb-3">
-          <button
-            v-for="(day, idx) in weekDays"
-            :key="day.iso"
-            type="button"
-            class="day-pill"
-            :class="{ 'is-active': selectedDayIndex === idx }"
-            @click="selectedDayIndex = idx"
-          >
-            {{ day.label }}
-          </button>
-        </div>
-
-        <div v-if="loading" class="flex flex-column gap-2">
-          <Skeleton v-for="n in 4" :key="n" height="5.5rem" borderRadius="12px" />
-        </div>
-
-        <div v-else class="schedule-list flex flex-column gap-2">
-          <article v-for="slot in selectedDaySlots" :key="slot.key" class="schedule-row">
-            <div class="schedule-time">{{ slot.time }}</div>
-            <RouterLink :to="slot.href" class="schedule-banner-wrap">
-              <img :src="slot.banner" :alt="slot.title" class="schedule-banner" loading="lazy" @error="onImgError" />
-            </RouterLink>
-            <div class="schedule-info">
-              <RouterLink :to="slot.href" class="schedule-title">{{ slot.title }}</RouterLink>
-              <div class="schedule-ep">{{ pt ? 'Episódio' : 'Episode' }} {{ slot.episodeLabel }}</div>
-              <span class="new-ep-badge">{{ pt ? 'Novo episódio' : 'New episode' }}</span>
-            </div>
-            <button
-              type="button"
-              class="schedule-bell"
-              :class="{ 'is-alerted': isAlertEnabled(slot.shortTitle) }"
-              :aria-label="pt ? `Alternar alerta para ${slot.title}` : `Toggle alert for ${slot.title}`"
-              @click="quickToggleAlert(slot)"
-            >
-              <i :class="isAlertEnabled(slot.shortTitle) ? 'pi pi-bell' : 'pi pi-bell'" />
-            </button>
-          </article>
-        </div>
-      </section>
-
-      <Accordion v-if="route.path === '/'" class="dense-accordion">
-        <AccordionPanel value="community">
-          <AccordionHeader>
-            {{ pt ? 'Comunidade, fórum, avaliações e anúncios' : 'Community, forum, ratings & announcements' }}
-          </AccordionHeader>
-          <AccordionContent>
-            <div class="flex flex-column gap-3 pt-2">
-              <KiwiIrcChat v-if="userStore.id && publicSettings.irc_enabled && publicSettings.irc_webchat_enabled" containerTitleLink="/wiki/article/3" />
-              <Tabs value="0" size="small">
-                <TabList>
-                  <Tab value="0">{{ t('forum.latest_forum_post', 2) }}</Tab>
-                  <Tab value="1">{{ t('title_group.latest_title_comment', 2) }}</Tab>
-                  <Tab value="2">{{ t('title_group.latest_title_rating', 2) }}</Tab>
-                </TabList>
-                <TabPanels>
-                  <TabPanel value="0">
-                    <ForumSearchResults :search-results="latestPostsInThreads" :skeletonCount="homeLoading ? 3 : 0" />
-                  </TabPanel>
-                  <TabPanel value="1">
-                    <TitleGroupCommentSearchResults :search-results="latestTitleGroupComments" :skeletonCount="homeLoading ? 3 : 0" />
-                  </TabPanel>
-                  <TabPanel value="2">
-                    <TitleGroupRatingSearchResults :search-results="latestTitleGroupRatings" :skeletonCount="homeLoading ? 3 : 0" />
-                  </TabPanel>
-                </TabPanels>
-              </Tabs>
-              <div v-if="recentAnnouncements.length > 0" class="flex flex-column gap-2">
-                <AnnouncementComponent v-for="announcement in recentAnnouncements" :key="announcement.id" :announcement />
-              </div>
-            </div>
-          </AccordionContent>
-        </AccordionPanel>
-      </Accordion>
-    </div>
-
-    <aside class="dashboard-sidebar flex flex-column gap-3">
-      <section class="alerts-card">
-        <h2 class="section-mint-title m-0">{{ pt ? 'Meus alertas' : 'My Alerts' }}</h2>
-        <p class="alerts-subtitle">
-          {{ pt ? 'Seja notificado quando novos episódios forem adicionados ao Arcadia NZB.' : 'Get notified when new episodes are added to Arcadia NZB.' }}
-        </p>
-
-        <div v-if="wlLoading" class="flex flex-column gap-2 mt-3">
-          <Skeleton v-for="n in 4" :key="n" height="3.5rem" borderRadius="10px" />
-        </div>
-
-        <div v-else class="alerts-list">
-          <div v-for="entry in watchlist" :key="entry.id" class="alert-item">
-            <img :src="coverForWatchlist(entry)" :alt="entry.title" class="alert-thumb" loading="lazy" @error="onImgError" />
-            <div class="alert-text">
-              <div class="alert-name">{{ entry.title }}</div>
-              <div class="alert-caption">{{ pt ? 'Notificar novos episódios' : 'Notify new episodes' }}</div>
-            </div>
-            <ToggleSwitch
-              :modelValue="entry.notify_new_releases"
-              :aria-label="entry.title"
-              @update:modelValue="(val) => onToggleWatchlistNotify(entry, Boolean(val))"
-            />
-          </div>
-
-          <p v-if="watchlist.length === 0" class="text-sm opacity-70 m-0">
-            {{ pt ? 'Clique no sino de qualquer anime no calendário ou no ícone de favorito no Catálogo.' : 'Bookmark any anime to add alerts.' }}
-          </p>
-        </div>
-      </section>
-
-      <section v-if="nzbStats" class="stats-mini-card">
-        <div class="flex justify-content-between align-items-center mb-2">
-          <span class="font-semibold text-sm">{{ pt ? 'Resumo do Indexador' : 'Indexer Summary' }}</span>
-          <RouterLink to="/nzb" class="text-xs">{{ pt ? 'Ver todos →' : 'View all →' }}</RouterLink>
-        </div>
-        <div class="stats-mini-grid text-sm">
-          <div>
-            <span class="opacity-70">NZBs:</span> <strong>{{ formatNumber(nzbStats.approved_releases) }}</strong>
-          </div>
-          <div>
-            <span class="opacity-70">{{ pt ? 'Animes:' : 'Anime:' }}</span> <strong>{{ formatNumber(nzbStats.anime_releases) }}</strong>
-          </div>
-          <div>
-            <span class="opacity-70">Grabs:</span> <strong>{{ formatNumber(nzbStats.total_grabs) }}</strong>
-          </div>
-          <div>
-            <span class="opacity-70">{{ pt ? 'Volume:' : 'Size:' }}</span> <strong>{{ bytesToReadable(nzbStats.total_indexed_bytes) }}</strong>
-          </div>
-        </div>
-      </section>
-    </aside>
-  </div>
-</template>
-
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Accordion, AccordionContent, AccordionHeader, AccordionPanel, Skeleton, Tab, TabList, TabPanel, TabPanels, Tabs, ToggleSwitch } from 'primevue'
 import defaultCover from '@/assets/default_cover'
-import AnnouncementComponent from '@/components/forum/AnnouncementComponent.vue'
-import ForumSearchResults from '@/components/forum/ForumSearchResults.vue'
-import TitleGroupCommentSearchResults from '@/components/title_group/TitleGroupCommentSearchResults.vue'
-import TitleGroupRatingSearchResults from '@/components/title_group/TitleGroupRatingSearchResults.vue'
-import KiwiIrcChat from '@/components/irc/KiwiIrcChat.vue'
-import { useUserStore } from '@/stores/user'
-import { usePublicArcadiaSettingsStore } from '@/stores/publicArcadiaSettings'
-import { bytesToReadable, formatNumber } from '@/services/helpers'
-import {
-  OrderByDirection,
-  TorrentSearchOrderByColumn,
-  getHomeData,
-  getTitleGroup,
-  searchTorrents,
-  type ForumPostAndThreadName,
-  type ForumSearchResult,
-  type TitleGroupAndAssociatedData,
-  type TitleGroupCommentSearchResult,
-  type TitleGroupHierarchyLite,
-  type TitleGroupRatingWithTitleGroup,
-} from '@/services/api-schema'
-import {
-  getNzbStats,
-  listAnimeWatchlist,
-  searchNzbReleases,
-  upsertAnimeWatchlist,
-  type NzbAnimeWatchlistRow,
-  type NzbReleaseSummary,
-  type NzbStatsResponse,
-} from '@/services/api/nzbService'
-
-interface ScheduleSlot {
-  key: string
-  time: string
-  shortTitle: string
-  title: string
-  episodeLabel: string
-  banner: string
-  href: string
-  anilistId: string | null
-}
-
-const { t, locale } = useI18n()
-const route = useRoute()
-const userStore = useUserStore()
-const publicSettings = usePublicArcadiaSettingsStore()
+import { bytesToReadable } from '@/services/helpers'
+import { getCards, matchesAnime, localDay, type CatalogCardEntry } from '@/services/animeFeed'
+import { listAnimeWatchlist, upsertAnimeWatchlist, searchNzbReleases, type NzbReleaseSummary, type NzbAnimeWatchlistRow } from '@/services/api/nzbService'
+import { searchTorrentRequests, type TorrentRequestWithTitleGroupLite } from '@/services/api-schema'
+const fulfilled = ref<TorrentRequestWithTitleGroupLite[]>([])
+const requestError = ref(false)
+const { locale } = useI18n()
 const pt = computed(() => locale.value === 'pt-BR')
-
-const loading = ref(true)
-const wlLoading = ref(true)
-const homeLoading = ref(true)
-const titleGroups = ref<TitleGroupHierarchyLite[]>([])
-const fullFeatured = ref<TitleGroupAndAssociatedData | null>(null)
-const fullDetailsMap = ref<Record<number, TitleGroupAndAssociatedData>>({})
-const nzbReleases = ref<NzbReleaseSummary[]>([])
-const watchlist = ref<NzbAnimeWatchlistRow[]>([])
-const nzbStats = ref<NzbStatsResponse | null>(null)
-const recentAnnouncements = ref<ForumPostAndThreadName[]>([])
-const latestPostsInThreads = ref<ForumSearchResult[]>([])
-const latestTitleGroupComments = ref<TitleGroupCommentSearchResult[]>([])
-const latestTitleGroupRatings = ref<TitleGroupRatingWithTitleGroup[]>([])
-
-const weekOffset = ref(0)
-const todayJsDay = new Date().getDay()
-// Convert Sunday=0..Saturday=6 into Monday=0..Sunday=6
-const selectedDayIndex = ref((todayJsDay + 6) % 7)
-
-function onImgError(e: Event) {
-  if (e.target instanceof HTMLImageElement && e.target.src !== defaultCover) {
-    e.target.src = defaultCover
-  }
-}
-
-function resetToToday() {
-  weekOffset.value = 0
-  selectedDayIndex.value = (new Date().getDay() + 6) % 7
-}
-
-const weekStartMonday = computed(() => {
-  const now = new Date()
-  const dayIndex = (now.getDay() + 6) % 7
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayIndex + weekOffset.value * 7)
-  return monday
-})
-
-const weekDays = computed(() => {
-  const namesPt = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
-  const namesEn = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-  const base = weekStartMonday.value
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i)
-    const name = pt.value ? namesPt[i] : namesEn[i]
-    return {
-      iso: d.toISOString().slice(0, 10),
-      label: `${name} ${d.getDate()}`,
-      date: d,
-    }
-  })
-})
-
-const weekRangeText = computed(() => {
-  const days = weekDays.value
-  const first = days[0].date
-  const last = days[6].date
-  const monthsPt = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
-  const monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  if (pt.value) {
-    if (first.getMonth() === last.getMonth()) {
-      return `${first.getDate()} a ${last.getDate()} de ${monthsPt[last.getMonth()]}`
-    }
-    return `${first.getDate()} de ${monthsPt[first.getMonth()]} a ${last.getDate()} de ${monthsPt[last.getMonth()]}`
-  }
-  return `${monthsEn[first.getMonth()]} ${first.getDate()} – ${monthsEn[last.getMonth()]} ${last.getDate()}`
-})
-
-function stripBbcode(raw: string): string {
-  return raw.replace(/\[[^\]]+\]/g, '').trim()
-}
-
-const featured = computed(() => {
-  const frierenTg = titleGroups.value.find((tg) => tg.name.toLowerCase().includes('frieren')) ?? titleGroups.value[0]
-  if (!frierenTg) return null
-
-  const detail = fullFeatured.value?.title_group.id === frierenTg.id ? fullFeatured.value.title_group : null
-  const banner = detail?.screenshots[0] || frierenTg.covers[0] || defaultCover
-  const cleanShort = frierenTg.name.split(/[—–-]/)[0].trim()
-  const subtitle = detail?.tagline || (cleanShort.toLowerCase() === 'frieren' ? 'Frieren e a Jornada para o Além' : frierenTg.name)
-  const synopsis =
-    (detail?.description ? stripBbcode(detail.description) : '') ||
-    'A história da maga elfa Frieren, que, após a jornada do herói, aprende a valorizar o tempo, as memórias e as pessoas que continuam vivas.'
-
-  return {
-    shortTitle: cleanShort,
-    title: frierenTg.name,
-    subtitle,
-    synopsis,
-    banner,
-    href: `/title-group/${frierenTg.id}`,
-  }
-})
-
-const selectedDaySlots = computed<ScheduleSlot[]>(() => {
-  const times = ['13:00', '16:30', '18:00', '20:30']
-  const pool = titleGroups.value.length > 0 ? titleGroups.value : []
-  if (pool.length === 0) {
-    return nzbReleases.value.slice(0, 4).map((r, idx) => ({
-      key: `nzb-${r.id}`,
-      time: times[idx % times.length],
-      shortTitle: r.clean_title || r.release_name,
-      title: r.clean_title || r.release_name,
-      episodeLabel: String(r.episode ?? r.absolute_episode ?? 1),
-      banner: r.cover_url || defaultCover,
-      href: `/nzb/${r.id}`,
-      anilistId: r.anilist_id,
-    }))
-  }
-
-  // Deterministic rotation per day of week, prioritizing iconic series on the active day
-  const count = Math.min(4, pool.length)
-  const offset = (selectedDayIndex.value * 2) % pool.length
-  const picked: TitleGroupHierarchyLite[] = []
-  for (let i = 0; i < count; i++) {
-    picked.push(pool[(offset + i) % pool.length])
-  }
-
-  return picked.map((tg, idx) => {
-    const det = fullDetailsMap.value[tg.id]?.title_group
-    const matchingNzbs = nzbReleases.value.filter((r) => r.title_group_id === tg.id)
-    const maxEp = matchingNzbs.reduce((acc, r) => Math.max(acc, r.episode ?? r.absolute_episode ?? 0), 0)
-    const fallbackEps: Record<string, number> = {
-      frieren: 28,
-      dandadan: 12,
-      'one piece': 1122,
-      'spy x family': 37,
-      'solo leveling': 12,
-    }
-    const shortName = tg.name.split(/[—–-]/)[0].trim()
-    const epNum = maxEp > 0 ? maxEp : (fallbackEps[shortName.toLowerCase()] ?? 12)
-    const displayTitle = det?.tagline || (shortName.toLowerCase() === 'frieren' ? 'Frieren e a Jornada para o Além' : shortName)
-    return {
-      key: `day-${selectedDayIndex.value}-tg-${tg.id}`,
-      time: times[idx % times.length],
-      shortTitle: shortName,
-      title: displayTitle,
-      episodeLabel: String(epNum),
-      banner: det?.screenshots[0] || tg.covers[0] || defaultCover,
-      href: `/title-group/${tg.id}?view=episodes`,
-      anilistId: matchingNzbs.find((r) => r.anilist_id)?.anilist_id ?? null,
-    }
-  })
-})
-
-function coverForWatchlist(entry: NzbAnimeWatchlistRow): string {
-  const norm = entry.title.toLowerCase()
-  const matchTg = titleGroups.value.find((tg) => {
-    const t = tg.name.toLowerCase()
-    return t.includes(norm) || norm.includes(t.split(/[—–-]/)[0].trim())
-  })
-  if (matchTg?.covers[0]) return matchTg.covers[0]
-  const matchNzb = nzbReleases.value.find((r) => r.anilist_id && r.anilist_id === entry.anilist_id && r.cover_url)
-  return matchNzb?.cover_url || defaultCover
-}
-
-function isAlertEnabled(shortTitle: string): boolean {
-  const norm = shortTitle.toLowerCase()
-  return watchlist.value.some((w) => w.notify_new_releases && (w.title.toLowerCase().includes(norm) || norm.includes(w.title.toLowerCase())))
-}
-
-function onToggleWatchlistNotify(entry: NzbAnimeWatchlistRow, nextVal: boolean) {
-  entry.notify_new_releases = nextVal
-  upsertAnimeWatchlist({
-    title: entry.title,
-    anilist_id: entry.anilist_id,
-    status: entry.status,
-    watched_episodes: entry.watched_episodes,
-    total_episodes: entry.total_episodes,
-    notify_new_releases: nextVal,
-  })
-    .then(() => refreshWatchlist())
-    .catch(() => {})
-}
-
-function quickToggleAlert(slot: ScheduleSlot) {
-  const norm = slot.shortTitle.toLowerCase()
-  const existing = watchlist.value.find((w) => w.title.toLowerCase().includes(norm) || norm.includes(w.title.toLowerCase()))
-  if (existing) {
-    onToggleWatchlistNotify(existing, !existing.notify_new_releases)
-    return
-  }
-  upsertAnimeWatchlist({
-    title: slot.title,
-    anilist_id: slot.anilistId,
-    notify_new_releases: true,
-  })
-    .then(() => refreshWatchlist())
-    .catch(() => {})
-}
-
-function refreshWatchlist() {
-  listAnimeWatchlist()
-    .then((rows) => {
-      watchlist.value = rows
+const cards = ref<CatalogCardEntry[]>([]),
+  recent = ref<NzbReleaseSummary[]>([]),
+  list = ref<NzbAnimeWatchlistRow[]>([])
+const slide = ref(0),
+  loading = ref(true),
+  saving = ref(false),
+  failed = ref(false),
+  saveError = ref(false),
+  listFailed = ref(false)
+const lookup = (c: CatalogCardEntry) => list.value.find((w) => matchesAnime(w, c.title, c.anilistId))
+const featured = computed(() => cards.value.filter((c) => c.banner && c.nzbCount).slice(0, 5))
+const hero = computed(() => featured.value[slide.value] ?? cards.value[0])
+const following = computed(() => cards.value.filter((c) => c.nzbCount && lookup(c)))
+const enabled = computed(() => hero.value && lookup(hero.value)?.notify_new_releases)
+const rails = computed(() =>
+  [
+    { label: pt.value ? 'Novidades da minha lista' : 'From my list', items: following.value },
+    { label: pt.value ? 'Pacotes de temporada' : 'Season packs', items: cards.value.filter((c) => c.hasPack) },
+    {
+      label: pt.value ? 'Em alta entre as novidades da semana' : 'Trending releases this week',
+      items: cards.value.filter((c) => c.popularity > 0).sort((a, b) => b.popularity - a.popularity),
+    },
+  ].filter((r) => r.items.length),
+)
+const todayCount = computed(() => recent.value.filter((r) => localDay(new Date(r.created_at)) === localDay()).length)
+function load() {
+  loading.value = true
+  failed.value = false
+  listFailed.value = false
+  slide.value = 0
+  requestError.value = false
+  searchTorrentRequests({ order_by: 'filled_at', order_by_direction: 'desc', include_filled: true, page: 1, page_size: 25 })
+    .then((res) => {
+      fulfilled.value = res.results.filter((r) => r.torrent_request.torrent_request.filled_by_nzb_id).slice(0, 5)
     })
-    .catch(() => {})
-    .finally(() => {
-      wlLoading.value = false
+    .catch(() => {
+      requestError.value = true
     })
-}
-
-onMounted(() => {
-  refreshWatchlist()
-  getNzbStats()
-    .then((s) => {
-      nzbStats.value = s
-    })
-    .catch(() => {})
-
-  getHomeData()
-    .then((data) => {
-      recentAnnouncements.value = data.recent_announcements
-      latestPostsInThreads.value = data.latest_posts_in_threads
-      latestTitleGroupComments.value = data.latest_title_group_comments
-      latestTitleGroupRatings.value = data.latest_title_group_ratings
-    })
-    .catch(() => {})
-    .finally(() => {
-      homeLoading.value = false
-    })
-
-  const emptyTgs: TitleGroupHierarchyLite[] = []
-  const emptyNzbs: NzbReleaseSummary[] = []
-  Promise.all([
-    searchTorrents({
-      page: 1,
-      page_size: 24,
-      title_group_include_empty_groups: true,
-      order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt,
-      order_by_direction: OrderByDirection.Asc,
-    }).catch(() => ({ results: emptyTgs, total_items: 0, page: 1, page_size: 24 })),
-    searchNzbReleases({ limit: 60, offset: 0 }).catch(() => ({ total: 0, offset: 0, limit: 60, items: emptyNzbs })),
-  ])
-    .then(([tgData, nzbData]) => {
-      titleGroups.value = tgData.results
-      nzbReleases.value = nzbData.items
-      const frieren = tgData.results.find((tg) => tg.name.toLowerCase().includes('frieren')) ?? tgData.results[0]
-      const toHydrate = tgData.results.slice(0, 8)
-      if (frieren && !toHydrate.some((t) => t.id === frieren.id)) {
-        toHydrate.unshift(frieren)
-      }
-      for (const tg of toHydrate) {
-        getTitleGroup(tg.id)
-          .then((full) => {
-            fullDetailsMap.value = { ...fullDetailsMap.value, [tg.id]: full }
-            if (frieren && tg.id === frieren.id) {
-              fullFeatured.value = full
-            }
-          })
-          .catch(() => {})
-      }
+  return Promise.allSettled([getCards(), searchNzbReleases({ category_id: 5070, status: 'approved', limit: 30, offset: 0 }), listAnimeWatchlist()])
+    .then(([a, b, c]) => {
+      if (a.status === 'fulfilled') cards.value = a.value
+      if (b.status === 'fulfilled') recent.value = b.value.items
+      if (c.status === 'fulfilled') list.value = c.value
+      listFailed.value = c.status === 'rejected'
+      failed.value = a.status === 'rejected' || b.status === 'rejected' || listFailed.value
     })
     .finally(() => {
       loading.value = false
     })
-})
+}
+function toggle(c: CatalogCardEntry) {
+  if (saving.value) return
+  const old = lookup(c)
+  saving.value = true
+  saveError.value = false
+  return upsertAnimeWatchlist({
+    title: old?.title ?? c.title,
+    anilist_id: old?.anilist_id ?? c.anilistId,
+    status: old?.status,
+    watched_episodes: old?.watched_episodes,
+    total_episodes: old?.total_episodes,
+    notify_new_releases: !old?.notify_new_releases,
+  })
+    .then((saved) => {
+      list.value = [saved, ...list.value.filter((w) => w.id !== saved.id)]
+    })
+    .catch(() => {
+      saveError.value = true
+    })
+    .finally(() => {
+      saving.value = false
+    })
+}
+function fallback(e: Event) {
+  const el = e.currentTarget
+  if (!(el instanceof HTMLImageElement)) return
+  if (el.getAttribute('src') !== defaultCover) el.src = defaultCover
+}
+onMounted(load)
 </script>
-
+<template>
+  <div class="discovery">
+    <div v-if="loading" role="status" class="loading">{{ pt ? 'Carregando novidades…' : 'Loading…' }}</div>
+    <template v-else>
+      <p role="alert" v-if="failed">
+        {{ pt ? 'Parte dos dados está indisponível.' : 'Some data is unavailable.' }} <button @click="load">{{ pt ? 'Tentar novamente' : 'Retry' }}</button>
+      </p>
+      <section class="feature" v-if="hero">
+        <img v-if="hero.banner" :key="hero.key" :src="hero.banner" alt="" fetchpriority="high" @error="($event.target as HTMLImageElement).hidden = true" />
+        <div class="copy">
+          <small><i class="pi pi-sparkles" /> {{ pt ? 'Destaque do catálogo' : 'Spotlight' }}</small>
+          <h1>{{ hero.title }}</h1>
+          <p>{{ [hero.year, hero.formatLabel, ...hero.resolutions.slice(0, 2), hero.nzbCount + ' NZBs'].filter(Boolean).join('  ·  ') }}</p>
+          <div class="actions">
+            <RouterLink class="primary" :to="hero.href">{{ pt ? 'Ver detalhes' : 'View details' }} <i class="pi pi-arrow-right" /></RouterLink>
+            <button :disabled="saving || listFailed" :aria-pressed="!!enabled" @click="toggle(hero)">
+              <i :class="enabled ? 'pi pi-check' : 'pi pi-bell'" />
+              {{ enabled ? (pt ? 'Alertas ativos' : 'Alerts on') : pt ? 'Ativar alertas' : 'Enable alerts' }}
+            </button>
+          </div>
+          <p role="alert" v-if="saveError">{{ pt ? 'Não foi possível salvar. Tente novamente.' : 'Could not save. Retry.' }}</p>
+        </div>
+        <div v-if="featured.length > 1" class="dots">
+          <button v-for="(item, i) in featured" :key="item.key" :aria-label="item.title" :aria-pressed="i === slide" @click="slide = i" />
+        </div>
+      </section>
+      <h1 v-else>{{ pt ? 'Novidades' : 'Discover' }}</h1>
+      <div class="columns">
+        <section>
+          <header>
+            <h2>{{ pt ? 'Últimos NZBs' : 'Latest NZBs' }}</h2>
+            <RouterLink to="/nzb">{{ pt ? 'Ver todos' : 'View all' }} ↗</RouterLink>
+          </header>
+          <RouterLink class="release" v-for="r in recent.slice(0, 6)" :key="r.id" :to="'/nzb/' + r.id">
+            <img :src="r.cover_url || cards.find((c) => c.titleGroupId === r.title_group_id)?.cover || defaultCover" alt="" @error="fallback" />
+            <div>
+              <strong>{{ r.title_group_name || r.clean_title || r.release_name }}</strong>
+              <span>{{
+                [
+                  r.is_batch ? (pt ? 'Pacote' : 'Pack') : r.episode != null ? 'E' + String(r.episode).padStart(2, '0') : r.special_kind,
+                  r.release_group,
+                  r.source,
+                  r.video_codec,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              }}</span>
+            </div>
+            <span>{{ r.resolution }}</span><span>{{ bytesToReadable(r.total_size_bytes) }}</span
+            ><i class="pi pi-angle-right" />
+          </RouterLink>
+          <p v-if="!recent.length && !failed">{{ pt ? 'Nenhum NZB aprovado ainda.' : 'No approved NZBs yet.' }}</p>
+        </section>
+        <aside>
+          <header>
+            <h2>{{ pt ? 'Hoje em Brasília' : 'Today in Brasília' }}</h2>
+            <i class="pi pi-calendar" />
+          </header>
+          <p>
+            {{
+              todayCount
+                ? pt
+                  ? 'Há novidades de hoje entre os últimos NZBs.'
+                  : 'New releases today.'
+                : pt
+                  ? 'Consulte as indexações por data.'
+                  : 'Browse by date.'
+            }}
+          </p>
+          <RouterLink to="/calendar">{{ pt ? 'Abrir calendário' : 'Calendar' }} →</RouterLink>
+          <header>
+            <h2>{{ pt ? 'Meus alertas' : 'My alerts' }}</h2>
+          </header>
+          <button
+            v-for="c in following.slice(0, 4)"
+            :key="c.key"
+            class="alert-row"
+            :disabled="saving || listFailed"
+            :aria-pressed="!!lookup(c)?.notify_new_releases"
+            @click="toggle(c)"
+          >
+            {{ c.title }}<i :class="lookup(c)?.notify_new_releases ? 'pi pi-bell' : 'pi pi-bell-slash'" />
+          </button>
+          <p v-if="!following.length && !listFailed">
+            {{ pt ? 'Salve um anime no catálogo para acompanhar novidades.' : 'Save a title to follow new releases.' }}
+          </p>
+          <RouterLink to="/anime">{{ pt ? 'Explorar catálogo' : 'Explore catalog' }} →</RouterLink>
+        </aside>
+      </div>
+      <section v-for="rail in rails" :key="rail.label">
+        <header>
+          <h2>{{ rail.label }}</h2>
+        </header>
+        <div class="strip">
+          <RouterLink v-for="c in rail.items.slice(0, 14)" :key="c.key" :to="c.href"
+            ><img loading="lazy" :src="c.cover || defaultCover" alt="" @error="fallback" /><strong>{{ c.title }}</strong
+            ><span>{{ c.year }} · {{ c.nzbCount }} NZBs</span></RouterLink
+          >
+        </div>
+      </section>
+      <section>
+        <header>
+          <h2>{{ pt ? 'Pedidos atendidos' : 'Filled requests' }}</h2>
+          <RouterLink to="/requests">{{ pt ? 'Ver pedidos' : 'View requests' }} →</RouterLink>
+        </header>
+        <p v-if="requestError">{{ pt ? 'Pedidos indisponíveis.' : 'Requests unavailable.' }}</p>
+        <p v-else-if="!fulfilled.length">{{ pt ? 'Nenhum pedido atendido nesta consulta.' : 'No filled requests in these results.' }}</p>
+        <RouterLink
+          v-for="item in fulfilled"
+          :key="item.torrent_request.torrent_request.id"
+          :to="'/requests/' + item.torrent_request.torrent_request.id"
+          class="alert-row"
+          >{{ item.title_group.name }}<i class="pi pi-check-circle"
+        /></RouterLink>
+      </section>
+    </template>
+  </div>
+</template>
 <style scoped>
-.dashboard-grid {
+.discovery {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 21rem;
-  gap: 1.5rem;
-  align-items: start;
+  gap: 2rem;
+  max-width: 100rem;
+  margin: auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 3rem;
 }
-
-@media (width < 992px) {
-  .dashboard-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.hero-banner {
+.feature,
+.loading {
   position: relative;
-  border-radius: 1rem;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: clamp(18rem, 24vw, 26rem);
+  border-radius: 1.2rem;
   overflow: hidden;
-  border: 1px solid var(--color-border);
-  min-height: 17.5rem;
-  background-color: var(--color-background-secondary);
+  background: var(--p-surface-950);
+  color: var(--p-surface-0);
 }
-
-.hero-banner-img {
+.feature img,
+.feature::after {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 25%;
+  z-index: -2;
 }
-
-.hero-overlay {
-  position: relative;
-  z-index: 1;
-  min-height: 17.5rem;
+.feature::after {
+  content: '';
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--p-surface-950) 97%, transparent),
+      color-mix(in srgb, var(--p-surface-950) 74%, transparent) 36%,
+      transparent 80%
+    ),
+    linear-gradient(0deg, color-mix(in srgb, var(--p-surface-950) 40%, transparent), transparent);
+  z-index: -1;
+}
+.copy,
+.loading {
+  padding: clamp(1.4rem, 4vw, 4rem);
+}
+.copy {
+  max-width: 60%;
+}
+small {
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: var(--color-primary);
+}
+h1 {
+  font-size: clamp(2rem, 3.6vw, 3.9rem);
+  letter-spacing: -0.04em;
+  font-weight: 800;
+  line-height: 1.06;
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.actions,
+.dots,
+header,
+.alert-row {
   display: flex;
   align-items: center;
-  padding: 1.75rem 2rem;
-  background: linear-gradient(
-    90deg,
-    var(--p-surface-950) 0%,
-    color-mix(in srgb, var(--p-surface-950) 90%, transparent) 46%,
-    color-mix(in srgb, var(--p-surface-950) 18%, transparent) 100%
-  );
-}
-
-.hero-copy {
-  max-width: 28rem;
-}
-
-.hero-eyebrow {
-  display: inline-block;
-  color: var(--p-primary-400);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.hero-title {
-  margin: 0.25rem 0 0;
-  font-size: 2.6rem;
-  font-weight: 800;
-  line-height: 1.08;
-  color: var(--p-surface-0);
-}
-
-.hero-subtitle {
-  margin: 0.25rem 0 0;
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: var(--p-surface-0);
-}
-
-.hero-synopsis {
-  margin: 0.5rem 0 1rem;
-  color: var(--p-surface-100);
-  font-size: 0.9rem;
-  line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.hero-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.55rem 1.15rem;
-  border-radius: 0.55rem;
-  background-color: var(--color-primary);
-  color: var(--p-primary-contrast-color);
-  font-size: 0.9rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.section-mint-title {
-  color: var(--color-primary);
-  font-size: 1.35rem;
-  font-weight: 700;
-}
-
-.tz-label {
-  color: var(--p-text-muted-color);
-  font-size: 0.85rem;
-}
-
-.week-nav-btn,
-.week-today-btn {
-  height: 2rem;
-  padding: 0 0.7rem;
-  border-radius: 0.45rem;
-  border: 1px solid var(--color-border);
-  background-color: var(--color-background-secondary);
-  color: var(--p-text-color);
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.week-nav-btn:hover,
-.week-today-btn:hover {
-  border-color: var(--color-primary);
-}
-
-.week-sep {
-  width: 1px;
-  height: 1.25rem;
-  background-color: var(--color-border);
-}
-
-.week-range {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--p-text-color);
-}
-
-.day-pills {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.5rem;
 }
-
-@media (width < 576px) {
-  .day-pills {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+.actions {
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
 }
-
-.day-pill {
-  padding: 0.48rem 0.4rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-border);
-  background-color: var(--color-background-secondary);
-  color: var(--p-text-muted-color);
-  font-size: 0.85rem;
-  font-weight: 600;
+button,
+.primary {
+  border: 1px solid color-mix(in srgb, var(--p-surface-0) 25%, transparent);
+  border-radius: 0.65rem;
+  padding: 0.75rem 1rem;
+  background: color-mix(in srgb, var(--p-surface-950) 75%, transparent);
+  color: var(--p-surface-0);
+  font: inherit;
+  font-weight: 650;
   cursor: pointer;
-  text-align: center;
 }
-
-.day-pill.is-active {
-  background-color: var(--color-primary);
-  border-color: var(--color-primary);
+.primary {
+  background: var(--color-primary);
   color: var(--p-primary-contrast-color);
-  font-weight: 700;
 }
-
-.schedule-row {
+.actions i {
+  margin-inline: 0.25rem;
+}
+.dots {
+  position: absolute;
+  right: 2rem;
+  bottom: 1rem;
+  gap: 0;
+}
+.dots button {
+  border: 0;
+  background: transparent;
+  padding: 0.6rem 0.28rem;
+}
+.dots button::before {
+  content: '';
+  display: block;
+  background: color-mix(in srgb, var(--p-surface-0) 60%, transparent);
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 1rem;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--p-surface-950) 40%, transparent);
+}
+.dots button[aria-pressed='true']::before {
+  width: 1.8rem;
+  background: var(--color-primary);
+}
+.columns {
   display: grid;
-  grid-template-columns: 4.5rem 15rem minmax(0, 1fr) 2.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 28%);
+  gap: 2rem;
+}
+header,
+.alert-row {
+  justify-content: space-between;
+}
+header {
+  margin-bottom: 1rem;
+}
+h2 {
+  margin: 0;
+  font-weight: 720;
+  letter-spacing: -0.025em;
+}
+.release {
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr) auto 6rem auto;
   align-items: center;
   gap: 1rem;
-  padding: 0.65rem 1rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--color-border);
-  background-color: var(--color-background-secondary);
+  border-top: 1px solid var(--color-border);
+  padding: 0.65rem 0.2rem;
+  color: inherit;
 }
-
-@media (width < 768px) {
-  .schedule-row {
-    grid-template-columns: 3.8rem 7rem minmax(0, 1fr) 2.2rem;
-    gap: 0.5rem;
-  }
-}
-
-.schedule-time {
-  font-size: 1.2rem;
-  font-weight: 700;
-  color: var(--p-text-color);
-  text-align: center;
-}
-
-.schedule-banner-wrap {
-  display: block;
+.release img {
   width: 100%;
-  height: 4.8rem;
-  border-radius: 0.5rem;
-  overflow: hidden;
-}
-
-.schedule-banner {
-  width: 100%;
-  height: 100%;
+  height: 3.35rem;
   object-fit: cover;
-  object-position: center 25%;
+  border-radius: 0.35rem;
 }
-
-.schedule-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-}
-
-.schedule-title {
-  color: var(--color-secondary);
-  font-size: 1.02rem;
-  font-weight: 700;
-  text-decoration: none;
+strong,
+span {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
 }
-
-.schedule-ep {
-  color: var(--p-text-muted-color);
-  font-size: 0.85rem;
+span,
+aside p {
+  font-size: 0.88rem;
+  opacity: 0.77;
 }
-
-.new-ep-badge {
-  display: inline-block;
-  padding: 0.1rem 0.5rem;
-  border-radius: 0.35rem;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
-  background-color: color-mix(in srgb, var(--color-primary) 14%, transparent);
-  color: var(--color-primary);
-  font-size: 0.75rem;
-  font-weight: 600;
+aside {
+  background: var(--color-background-secondary);
+  padding: 1.4rem;
+  border-radius: 1rem;
+  align-self: start;
 }
-
-.schedule-bell {
-  width: 2.2rem;
-  height: 2.2rem;
-  border-radius: 50%;
-  border: 0;
-  background: transparent;
-  color: var(--p-text-muted-color);
-  font-size: 1.1rem;
-  cursor: pointer;
-}
-
-.schedule-bell.is-alerted,
-.schedule-bell:hover {
-  color: var(--color-primary);
-}
-
-.alerts-card,
-.stats-mini-card {
-  padding: 1.25rem;
-  border-radius: 0.9rem;
-  border: 1px solid var(--color-border);
-  background-color: var(--color-background-secondary);
-}
-
-.alerts-subtitle {
-  margin: 0.25rem 0 1rem;
-  color: var(--p-text-muted-color);
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
-
-.alerts-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.alert-item {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.7rem 0;
+aside header:not(:first-child) {
+  margin-top: 1.5rem;
   border-top: 1px solid var(--color-border);
+  padding-top: 1.5rem;
 }
-
-.alert-item:first-child {
-  border-top: 0;
-  padding-top: 0.2rem;
+.alert-row {
+  background: none;
+  border: none;
+  padding: 0.65rem 0;
+  width: 100%;
+  color: inherit;
+  text-align: left;
 }
-
-.alert-thumb {
-  width: 3.1rem;
-  height: 3.1rem;
-  border-radius: 0.55rem;
-  object-fit: cover;
-  flex-shrink: 0;
+.alert-row[aria-pressed='true'] i,
+.release:hover,
+.strip a:hover {
+  color: var(--color-primary);
 }
-
-.alert-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.alert-name {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--p-text-color);
-  line-height: 1.25;
-}
-
-.alert-caption {
-  font-size: 0.78rem;
-  color: var(--p-text-muted-color);
-  margin-top: 0.25rem;
-}
-
-.stats-mini-grid {
+.strip {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(9rem, 13%, 14rem);
+  gap: 1rem;
+  overflow-x: auto;
+  padding-bottom: 1rem;
+  scroll-snap-type: x proximity;
+}
+.strip a {
+  color: inherit;
+  scroll-snap-align: start;
+}
+.strip img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2/3;
+  object-fit: cover;
+  border-radius: 0.8rem;
+  margin-bottom: 0.5rem;
+}
+@media (width<992px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .copy {
+    max-width: 100%;
+    padding-top: 6rem;
+    padding-bottom: 3rem;
+  }
+  .feature::after {
+    background: linear-gradient(0deg, var(--p-surface-950), color-mix(in srgb, var(--p-surface-950) 81%, transparent) 54%, transparent);
+  }
+}
+@media (width<576px) {
+  .release {
+    grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .release > span:last-of-type,
+  .release > i {
+    display: none;
+  }
+  .actions {
+    gap: 0.5rem;
+  }
+  .actions > * {
+    font-size: 0.84rem;
+    padding: 0.65rem;
+  }
+  .feature h1 {
+    font-size: 1.9rem;
+  }
 }
 </style>

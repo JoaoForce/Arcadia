@@ -480,6 +480,8 @@ const animeOptions = computed(() => {
     label: cleanShortTitle(tg.name),
     value: tg.id,
   }))
+  const resolved = hydratedSelectedTg.value?.title_group
+  if (resolved && !opts.some((o) => o.value === resolved.id)) opts.unshift({ label: cleanShortTitle(resolved.name), value: resolved.id })
   return [...opts, { label: pt.value ? 'Outro título (sem vínculo)' : 'Other (unlinked)', value: 0 }]
 })
 
@@ -729,19 +731,6 @@ function applyResolvedAnimeToForm(resolved: ResolvedAnimeMetadata) {
       .then((full) => {
         if (seq !== lookupSeq) return
         hydratedSelectedTg.value = full
-        if (!catalogTitles.value.some((tg) => tg.id === full.title_group.id)) {
-          searchTorrents({
-            page: 1,
-            page_size: 50,
-            title_group_include_empty_groups: true,
-            order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt,
-            order_by_direction: OrderByDirection.Asc,
-          })
-            .then((res) => {
-              catalogTitles.value = res.results
-            })
-            .catch(() => {})
-        }
         titleGroupStore.id = full.title_group.id
         titleGroupStore.name = full.title_group.name
         titleGroupStore.content_type = full.title_group.content_type

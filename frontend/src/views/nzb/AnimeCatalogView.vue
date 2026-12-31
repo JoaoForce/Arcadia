@@ -89,6 +89,27 @@
         </div>
       </div>
 
+      <div class="flex flex-wrap align-items-center gap-3 my-3">
+        <span>{{ matches.length }} {{ pt ? 'títulos' : 'titles' }}</span>
+        <label><input type="checkbox" v-model="packOnly" /> {{ pt ? 'Com pacotes' : 'Has packs' }}</label>
+        <Select
+          v-model="order"
+          :aria-label="pt ? 'Ordenar' : 'Sort'"
+          :options="[
+            { label: pt ? 'Recentes' : 'Recent', value: 'recent' },
+            { label: 'A–Z', value: 'title' },
+            { label: 'NZBs', value: 'count' },
+          ]"
+          option-label="label"
+          option-value="value"
+          size="small"
+        />
+        <template v-if="matches.length > 48"
+          ><Button :disabled="page === 1" aria-label="Anterior" icon="pi pi-angle-left" @click="page--" />{{ page }} / {{ Math.ceil(matches.length / 48)
+          }}<Button aria-label="Próxima" :disabled="page * 48 >= matches.length" icon="pi pi-angle-right" @click="page++"
+        /></template>
+      </div>
+      <Message v-if="alertError" severity="error">{{ alertError }}</Message>
       <div v-if="loading" class="poster-grid">
         <Skeleton v-for="idx in 12" :key="idx" height="21rem" borderRadius="14px" />
       </div>
@@ -108,11 +129,13 @@
           <button
             type="button"
             class="bookmark-btn"
-            :class="{ 'is-saved': isSaved(entry.title) }"
+            :disabled="busy"
+            :aria-pressed="isSaved(entry)"
+            :class="{ 'is-saved': isSaved(entry) }"
             :aria-label="pt ? `Salvar ${entry.title}` : `Bookmark ${entry.title}`"
             @click.stop="toggleWatchlist(entry)"
           >
-            <i :class="isSaved(entry.title) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'" />
+            <i :class="isSaved(entry) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'" />
           </button>
           <div class="catalog-card-footer">
             <h3 class="catalog-card-title">
@@ -152,13 +175,7 @@
         <Column header="" style="width: 7rem">
           <template #body="{ data }">
             <div class="flex gap-1 justify-content-end">
-              <Button
-                :icon="isSaved(data.title) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'"
-                size="small"
-                severity="secondary"
-                text
-                @click="toggleWatchlist(data)"
-              />
+              <Button :icon="isSaved(data) ? 'pi pi-bookmark-fill' : 'pi pi-bookmark'" size="small" severity="secondary" text @click="toggleWatchlist(data)" />
               <RouterLink :to="data.href">
                 <Button icon="pi pi-arrow-right" size="small" />
               </RouterLink>
@@ -472,14 +489,13 @@ import defaultCover from '@/assets/default_cover'
 import { formatNumber } from '@/services/helpers'
 import { useUserStore } from '@/stores/user'
 import { useTitleGroupStore } from '@/stores/titleGroup'
-import { ContentType, OrderByDirection, TorrentSearchOrderByColumn, searchTorrents, type TitleGroupHierarchyLite } from '@/services/api-schema'
+import { ContentType } from '@/services/api-schema'
 import {
   deleteAnimeWatchlist,
   getMalTopAnime,
   importMalAnime,
   listAnimeWatchlist,
   listNzbCatalogGaps,
-  searchNzbReleases,
   syncMalCollage,
   upsertAnimeWatchlist,
   type ImportMalAnimeResponse,
@@ -489,29 +505,10 @@ import {
   type NzbAnimeWatchlistRow,
   type NzbCatalogGapItem,
   type NzbCatalogGapKind,
-  type NzbReleaseSummary,
   type SyncMalCollageResponse,
 } from '@/services/api/nzbService'
 
-interface CatalogCardEntry {
-  key: string
-  titleGroupId: number | null
-  title: string
-  cover: string | null
-  year: number | null
-  nzbCount: number
-  href: string
-  aliases?: string[]
-  tags: string[]
-  formatLabel: string
-  resolutions: string[]
-  hasDualAudio: boolean
-  hasPtBrAudio: boolean
-  hasPtBrSubs: boolean
-  hasEngSubs: boolean
-  anilistId: string | null
-}
-
+import { getCards, matchesAnime, type CatalogCardEntry } from '@/services/animeFeed'
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -526,8 +523,12 @@ const loading = ref(true)
 const errorMsg = ref('')
 const viewMode = ref<'cards' | 'table'>('cards')
 
-const titleGroups = ref<TitleGroupHierarchyLite[]>([])
-const nzbItems = ref<NzbReleaseSummary[]>([])
+const catalogEntries = ref<CatalogCardEntry[]>([])
+const page = ref(1)
+const packOnly = ref(false)
+const order = ref('recent')
+const busy = ref(false)
+const alertError = ref('')
 const watchlist = ref<NzbAnimeWatchlistRow[]>([])
 
 const selectedGenre = ref('all')
@@ -537,6 +538,18 @@ const selectedAudio = ref('all')
 const selectedSubs = ref('all')
 const selectedRes = ref('all')
 
+const filters = { genre: selectedGenre, year: selectedYear, format: selectedFormat, audio: selectedAudio, subs: selectedSubs, res: selectedRes, sort: order }
+for (const [key, field] of Object.entries(filters)) {
+  const value = route.query[key]
+  if (typeof value === 'string') field.value = value
+}
+packOnly.value = route.query.packs === '1'
+watch([...Object.values(filters), packOnly], () => {
+  const query = { ...route.query }
+  for (const [key, field] of Object.entries(filters)) query[key] = ['all', 'recent'].includes(field.value) ? undefined : field.value
+  query.packs = packOnly.value ? '1' : undefined
+  router.replace({ query })
+})
 const malKind = ref<MalRankingKind>('special')
 const malCoverageFilter = ref<'all' | 'available' | 'missing'>('all')
 const malLoading = ref(false)
@@ -585,112 +598,6 @@ function onCoverError(e: Event) {
 function cleanDisplayTitle(raw: string): string {
   return raw.replace(/\s+[—–-]\s*(1ª|2ª|3ª|\d+ª|Season\s*\d+|Temporada\s*\d+).*/i, '').trim()
 }
-
-function detectFormatLabel(tg: TitleGroupHierarchyLite, releases: NzbReleaseSummary[]): string {
-  if (tg.content_type === 'movie') return 'Filme'
-  const lowerTags = tg.tags.map((tag) => tag.toLowerCase())
-  if (lowerTags.includes('especial') || lowerTags.includes('special') || releases.some((r) => r.special_kind?.toLowerCase() === 'special')) {
-    return 'Especial'
-  }
-  if (lowerTags.includes('ova') || (releases.length > 0 && releases.every((r) => r.special_kind?.toUpperCase() === 'OVA'))) {
-    return 'OVA'
-  }
-  return 'TV'
-}
-
-const catalogEntries = computed<CatalogCardEntry[]>(() => {
-  const byTg = new Map<number, NzbReleaseSummary[]>()
-  const unlinked: NzbReleaseSummary[] = []
-  for (const r of nzbItems.value) {
-    if (r.title_group_id !== null) {
-      const arr = byTg.get(r.title_group_id) ?? []
-      arr.push(r)
-      byTg.set(r.title_group_id, arr)
-    } else {
-      unlinked.push(r)
-    }
-  }
-
-  const entries: CatalogCardEntry[] = []
-  const animeTgs = titleGroups.value.filter(
-    (tg) =>
-      tg.tags.some((tag) => ['anime', 'shounen', 'seinen', 'fantasia', 'acao', 'aventura', 'myanimelist'].includes(tag.toLowerCase())) ||
-      byTg.has(tg.id) ||
-      tg.content_type === 'tv_show' ||
-      tg.content_type === 'movie',
-  )
-
-  for (const tg of animeTgs) {
-    const releases = byTg.get(tg.id) ?? []
-    const yearStr = tg.original_release_date?.slice(0, 4)
-    const year = yearStr && /^\d{4}$/.test(yearStr) ? Number.parseInt(yearStr, 10) : (releases[0]?.year ?? null)
-    const formatLabel = detectFormatLabel(tg, releases)
-    const resolutions = Array.from(new Set(releases.map((r) => r.resolution).filter((x): x is string => Boolean(x))))
-    const hasDualAudio = releases.some((r) => r.dual_audio)
-    const hasPtBrAudio = releases.some((r) => r.dual_audio || r.languages.some((l) => l.toLowerCase().includes('pt')))
-    const hasPtBrSubs = releases.some((r) => r.subtitle_languages.some((l) => l.toLowerCase().includes('pt')))
-    const hasEngSubs = releases.some((r) => r.subtitle_languages.some((l) => l.toLowerCase().includes('en')))
-    entries.push({
-      key: `tg-${tg.id}`,
-      titleGroupId: tg.id,
-      title: cleanDisplayTitle(tg.name),
-      cover: tg.covers[0] || null,
-      year,
-      nzbCount: releases.length,
-      href: `/title-group/${tg.id}`,
-      aliases: releases[0]?.title_aliases,
-      tags: tg.tags,
-      formatLabel,
-      resolutions,
-      hasDualAudio,
-      hasPtBrAudio,
-      hasPtBrSubs,
-      hasEngSubs,
-      anilistId: releases.find((r) => r.anilist_id)?.anilist_id ?? null,
-    })
-  }
-
-  const existingByTitle = new Map<string, CatalogCardEntry>()
-  for (const e of entries) {
-    existingByTitle.set(e.title.toLowerCase(), e)
-  }
-
-  const groupedUnlinked = new Map<string, NzbReleaseSummary[]>()
-  for (const r of unlinked) {
-    const label = (r.clean_title || r.release_name).trim()
-    const key = label.toLowerCase()
-    const existing = existingByTitle.get(key)
-    if (existing) {
-      existing.nzbCount += 1
-      continue
-    }
-    const arr = groupedUnlinked.get(key) ?? []
-    arr.push(r)
-    groupedUnlinked.set(key, arr)
-  }
-  for (const [, list] of groupedUnlinked) {
-    const first = list[0]
-    entries.push({
-      key: `nzb-${first.id}`,
-      titleGroupId: null,
-      title: first.clean_title || first.release_name,
-      cover: first.cover_url || null,
-      year: first.year,
-      nzbCount: list.length,
-      href: `/nzb/${first.id}`,
-      tags: ['anime'],
-      formatLabel: first.special_kind?.toLowerCase() === 'special' ? 'Especial' : first.special_kind?.toUpperCase() || 'TV',
-      resolutions: Array.from(new Set(list.map((r) => r.resolution).filter((x): x is string => Boolean(x)))),
-      hasDualAudio: list.some((r) => r.dual_audio),
-      hasPtBrAudio: list.some((r) => r.dual_audio || r.languages.some((l) => l.toLowerCase().includes('pt'))),
-      hasPtBrSubs: list.some((r) => r.languages.some((l) => l.toLowerCase().includes('pt'))),
-      hasEngSubs: list.some((r) => r.languages.some((l) => l.toLowerCase().includes('en'))),
-      anilistId: first.anilist_id,
-    })
-  }
-
-  return entries
-})
 
 const TAG_LABELS_PT: Record<string, string> = {
   aventura: 'Aventura',
@@ -844,7 +751,7 @@ function matchesTitle(label: string, term: string) {
   while (i < short.length && short[i] === long[i]) i++
   return short.slice(i + Number(short.length === long.length)) === long.slice(i + 1)
 }
-const filteredEntries = computed(() =>
+const matches = computed(() =>
   catalogEntries.value.filter((e) => {
     if (
       searchTerm.value &&
@@ -853,6 +760,7 @@ const filteredEntries = computed(() =>
     ) {
       return false
     }
+    if (packOnly.value && !e.hasPack) return false
     if (selectedGenre.value !== 'all' && !e.tags.some((t) => canonicalGenreSlug(t) === selectedGenre.value)) {
       return false
     }
@@ -871,6 +779,15 @@ const filteredEntries = computed(() =>
   }),
 )
 
+const filteredEntries = computed(() => {
+  const entries = [...matches.value]
+  if (order.value === 'title') entries.sort((a, b) => a.title.localeCompare(b.title))
+  if (order.value === 'count') entries.sort((a, b) => b.nzbCount - a.nzbCount)
+  return entries.slice((page.value - 1) * 48, page.value * 48)
+})
+watch([matches, order], () => {
+  page.value = 1
+})
 const filteredMalItems = computed<MalTopItem[]>(() => {
   const items = malData.value?.items ?? []
   return items.filter((item) => {
@@ -1080,63 +997,55 @@ function onSyncMalCollage() {
     })
 }
 
-function findWatchlistRow(title: string): NzbAnimeWatchlistRow | undefined {
-  const norm = title.toLowerCase()
-  return watchlist.value.find((w) => w.title.toLowerCase().includes(norm) || norm.includes(w.title.toLowerCase()))
+function findWatchlistRow(e: CatalogCardEntry) {
+  return watchlist.value.find((w) => matchesAnime(w, e.title, e.anilistId))
 }
-
-function isSaved(title: string): boolean {
-  return Boolean(findWatchlistRow(title))
+function isSaved(e: CatalogCardEntry) {
+  return Boolean(findWatchlistRow(e))
 }
-
 function toggleWatchlist(entry: CatalogCardEntry) {
-  const existing = findWatchlistRow(entry.title)
-  if (existing) {
-    deleteAnimeWatchlist(existing.id)
-      .then(() => loadWatchlist())
-      .catch(() => {})
-    return
-  }
-  upsertAnimeWatchlist({
-    title: entry.title,
-    anilist_id: entry.anilistId,
-    notify_new_releases: true,
-  })
+  if (busy.value) return
+  busy.value = true
+  alertError.value = ''
+  const existing = findWatchlistRow(entry)
+  return (existing ? deleteAnimeWatchlist(existing.id) : upsertAnimeWatchlist({ title: entry.title, anilist_id: entry.anilistId, notify_new_releases: true }))
     .then(() => loadWatchlist())
-    .catch(() => {})
+    .catch(() => {
+      alertError.value = pt.value ? 'Não foi possível salvar. Tente novamente.' : 'Save failed. Try again.'
+    })
+    .finally(() => {
+      busy.value = false
+    })
 }
-
 function loadWatchlist() {
-  listAnimeWatchlist()
+  return listAnimeWatchlist()
     .then((rows) => {
       watchlist.value = rows
     })
-    .catch(() => {})
+    .catch(() => {
+      alertError.value = pt.value ? 'Lista indisponível' : 'List unavailable'
+    })
 }
-
+let generation = 0
 function loadAll() {
+  const id = ++generation
   loading.value = true
   errorMsg.value = ''
-  const emptyTgs: TitleGroupHierarchyLite[] = []
-  Promise.all([
-    searchTorrents({
-      page: 1,
-      page_size: 100,
-      title_group_include_empty_groups: true,
-      order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt,
-      order_by_direction: OrderByDirection.Asc,
-    }).catch(() => ({ results: emptyTgs, total_items: 0, page: 1, page_size: 100 })),
-    searchNzbReleases({ category_id: 5070, limit: 100, offset: 0 }),
-  ])
-    .then(([tgRes, nzbRes]) => {
-      titleGroups.value = tgRes.results
-      nzbItems.value = nzbRes.items
+  const entries = new Map<string, CatalogCardEntry>()
+  function next(offset: number): Promise<void> {
+    return getCards(offset).then((rows) => {
+      if (id !== generation) return
+      for (const e of rows) entries.set(e.key, { ...e, title: cleanDisplayTitle(e.title) })
+      if (rows.length === 500) return next(offset + 500)
+      catalogEntries.value = [...entries.values()]
     })
-    .catch((err) => {
-      errorMsg.value = err instanceof Error ? err.message : t('general.error')
+  }
+  return next(0)
+    .catch(() => {
+      errorMsg.value = pt.value ? 'Falha ao carregar o catálogo.' : 'Catalog unavailable.'
     })
     .finally(() => {
-      loading.value = false
+      if (id === generation) loading.value = false
     })
 }
 
