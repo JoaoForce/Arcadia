@@ -135,6 +135,7 @@ pub struct AnimeCrossIds {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ResolvedAnimeMetadata {
+    pub candidate_anidb_ids: Vec<i64>,
     pub confidence: String,
     pub matched_by: String,
     pub parsed_clean_title: String,
@@ -1263,6 +1264,52 @@ fn push_unique_alias(aliases: &mut Vec<String>, primary: &str, candidate: &str) 
 
 /// Resolves an AniDB, AniList, or MyAnimeList URL/ID or broken `.nzb` release name into unified metadata,
 /// optionally creating or updating the local `TitleGroup`, studio `Artist`s, and `nzb_title_anime_metadata`.
+fn seasonal_candidates(map: &AnimeCrossMap, base: &AnimeCrossIds, season: i16) -> Vec<i64> {
+    let Some(series) = base
+        .tvdb_id
+        .as_deref()
+        .and_then(|v| v.parse::<i64>().ok())
+        .filter(|v| *v > 0)
+    else {
+        return Vec::new();
+    };
+    let mut matches: Vec<_> = map
+        .records
+        .iter()
+        .filter(|r| {
+            r.tvdb_id == Some(series)
+                && r.tvdb_season == Some(season)
+                && r.media_type.as_deref().is_none_or(|kind| {
+                    matches!(
+                        kind.to_ascii_lowercase().as_str(),
+                        "tv" | "tv series" | "ona" | "tv_short"
+                    )
+                })
+        })
+        .filter_map(|r| r.anidb_id)
+        .collect();
+    matches.sort_unstable();
+    matches.dedup();
+    matches
+}
+
+fn one_edit(a: &str, b: &str) -> bool {
+    if !a.is_ascii() || !b.is_ascii() || a.len().abs_diff(b.len()) > 1 {
+        return false;
+    }
+    let (short, long) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    let i = short
+        .bytes()
+        .zip(long.bytes())
+        .take_while(|(x, y)| x == y)
+        .count();
+    short.get(i + usize::from(short.len() == long.len())..) == long.get(i + 1..)
+}
+
+pub fn trustworthy(confidence: &str) -> bool {
+    matches!(confidence, "exact" | "high")
+}
+
 pub async fn resolve_and_optionally_import_anime(
     arc: &Arcadia,
     raw_query: &str,
@@ -1282,6 +1329,8 @@ pub async fn resolve_and_optionally_import_anime(
     let mut matched_by = "provider_id".to_owned();
     let mut parsed_clean_title = trimmed.to_owned();
     let mut parsed_season = None;
+    let mut parsed_year = None;
+    let mut candidate_anidb_ids = Vec::new();
     let mut parsed_episode = None;
     let mut parsed_special: Option<SpecialKind> = None;
 
@@ -1310,6 +1359,7 @@ pub async fn resolve_and_optionally_import_anime(
                 .episode
                 .or(parsed.absolute_episode)
                 .and_then(|v| i16::try_from(v).ok());
+            parsed_year = parsed.year.map(i32::from);
             parsed_special = parsed.special_kind;
 
             let lookup_key = normalize_anime_lookup_key(&parsed_clean_title);
@@ -1321,11 +1371,13 @@ pub async fn resolve_and_optionally_import_anime(
                 sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
                 if let Some(&(best_aid, best_weight)) = sorted.first() {
                     let tied_top = sorted.iter().filter(|(_, w)| *w == best_weight).count();
+                    candidate_anidb_ids = sorted.iter().take(8).map(|v| v.0).collect();
+                    candidate_anidb_ids.dedup();
                     ids.anidb_id = Some(best_aid.to_string());
                     matched_by = "anidb_title_dump".to_owned();
                     confidence = if best_weight >= 4 && tied_top == 1 {
                         "exact".to_owned()
-                    } else if best_weight >= 3 && tied_top <= 2 {
+                    } else if best_weight >= 3 && tied_top == 1 {
                         "high".to_owned()
                     } else {
                         "ambiguous".to_owned()
@@ -1338,9 +1390,52 @@ pub async fn resolve_and_optionally_import_anime(
         }
     }
 
+    if matched_by == "title_search"
+        && (5..=64).contains(&parsed_clean_title.len())
+        && let Some(idx) = titles_idx.as_ref()
+    {
+        let key = normalize_anime_lookup_key(&parsed_clean_title);
+        let mut near: Vec<_> = idx
+            .by_norm_key
+            .iter()
+            .filter(|(k, _)| one_edit(&key, k))
+            .flat_map(|(_, v)| v.iter().filter(|(_, w)| *w >= 3).map(|(id, _)| *id))
+            .collect();
+        near.sort_unstable();
+        near.dedup();
+        near.truncate(8);
+        if let Some(aid) = near.first() {
+            ids.anidb_id = Some(aid.to_string());
+            matched_by = "suggestion".to_owned();
+            confidence = "ambiguous".to_owned();
+            candidate_anidb_ids = near;
+        }
+    }
     let mut cross_media_type = None;
     if let Some(ref map) = cross_map {
         cross_media_type = enrich_cross_ids_from_map(map, &mut ids);
+        if let Some(season) = parsed_season.filter(|s| *s > 0)
+            && ids.tvdb_season != Some(season)
+            && (season > 1 || ids.tvdb_season.is_some())
+        {
+            let matches = seasonal_candidates(map, &ids, season);
+            if let [aid] = matches.as_slice()
+                && matched_by != "suggestion"
+            {
+                ids = AnimeCrossIds {
+                    anidb_id: Some(aid.to_string()),
+                    ..Default::default()
+                };
+                cross_media_type = enrich_cross_ids_from_map(map, &mut ids);
+                matched_by = "tvdb_season".to_owned();
+                if confidence != "ambiguous" {
+                    confidence = "high".to_owned();
+                }
+            } else if !matches.is_empty() {
+                confidence = "ambiguous".to_owned();
+            }
+            candidate_anidb_ids = matches;
+        }
     }
 
     let anilist_num = ids
@@ -1405,6 +1500,28 @@ pub async fn resolve_and_optionally_import_anime(
         ));
     }
 
+    if parsed_season
+        .zip(ids.tvdb_season)
+        .is_some_and(|(a, b)| a != b)
+        && candidate_anidb_ids.len() <= 1
+    {
+        confidence = "conflict".to_owned();
+    } else if parsed_season.is_some_and(|s| s > 1) && ids.tvdb_season.is_none() {
+        confidence = "ambiguous".to_owned();
+    }
+    if let Some(al) = &anilist_media
+        && (ids
+            .anilist_id
+            .as_ref()
+            .is_some_and(|v| v != &al.id.to_string())
+            || al
+                .id_mal
+                .filter(|v| *v > 0)
+                .zip(ids.mal_id.as_ref())
+                .is_some_and(|(n, v)| v != &n.to_string()))
+    {
+        confidence = "conflict".to_owned();
+    }
     if parsed_season.is_none() {
         parsed_season = ids.tvdb_season;
     }
@@ -1523,6 +1640,18 @@ pub async fn resolve_and_optionally_import_anime(
         (None, None, false)
     };
 
+    let expected_format = match parsed_special {
+        Some(SpecialKind::Movie) => Some("Filme"),
+        Some(SpecialKind::Ova) => Some("OVA"),
+        Some(SpecialKind::Ona) => Some("ONA"),
+        Some(SpecialKind::Special) => Some("Especial"),
+        _ => None,
+    };
+    if expected_format.is_some_and(|f| f != format_kind)
+        || parsed_year.zip(year).is_some_and(|(y, actual)| y != actual)
+    {
+        confidence = "conflict".to_owned();
+    }
     let mal_score = mal_meta.as_ref().and_then(|m| m.score).or_else(|| {
         anilist_media
             .as_ref()
@@ -1635,7 +1764,7 @@ pub async fn resolve_and_optionally_import_anime(
 
     if import_to_catalog
         && let Some(uid) = actor_user_id
-        && confidence != "ambiguous"
+        && trustworthy(&confidence)
     {
         if let Some(existing_id) = title_group_id {
             let tg = arc.pool.find_title_group(existing_id).await?;
@@ -1680,13 +1809,12 @@ pub async fn resolve_and_optionally_import_anime(
     }
 
     if import_to_catalog
-        && confidence != "ambiguous"
+        && trustworthy(&confidence)
         && let Some(tg_id) = title_group_id
     {
         let ep_json =
             serde_json::to_value(&episode_titles).unwrap_or_else(|_| serde_json::json!({}));
-        let _ = arc
-            .pool
+        arc.pool
             .upsert_title_anime_metadata(&UpsertNzbTitleAnimeMetadata {
                 title_group_id: tg_id,
                 anidb_id: ids.anidb_id.clone(),
@@ -1701,10 +1829,11 @@ pub async fn resolve_and_optionally_import_anime(
                 studio_name: studios.first().cloned(),
                 episode_titles: ep_json,
             })
-            .await;
+            .await?;
     }
 
     Ok(ResolvedAnimeMetadata {
+        candidate_anidb_ids,
         confidence,
         matched_by,
         parsed_clean_title,
@@ -1848,6 +1977,15 @@ pub async fn affiliate_studios_if_missing(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ambiguous_names_never_authorize_writes() {
+        assert!(one_edit("friren", "frieren"));
+        assert!(!one_edit("fren", "frieren"));
+        for status in ["ambiguous", "conflict", "low", "unmatched"] {
+            assert!(!trustworthy(status));
+        }
+    }
 
     #[test]
     fn parses_anidb_urls_and_shorthands() {

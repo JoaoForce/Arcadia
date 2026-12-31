@@ -424,6 +424,8 @@ use arcadia_storage::models::user_stats::{UserStatsDataPoint, UserStatsResponse}
         crate::handlers::nzb::mal::get_mal_top,
         crate::handlers::nzb::mal::import_mal_anime,
         crate::handlers::nzb::mal::sync_mal_collage,
+        crate::handlers::nzb::quality::quality,
+        crate::handlers::nzb::quality::review,
         crate::handlers::nzb::mal::resolve_anime,
         crate::handlers::nzb::mal::get_title_anime_metadata,
         crate::handlers::nzb::mal::reconcile_anime_catalog,
@@ -652,6 +654,7 @@ use arcadia_storage::models::user_stats::{UserStatsDataPoint, UserStatsResponse}
         crate::handlers::nzb::mal::ImportMalAnimeResponse,
         crate::handlers::nzb::mal::SyncMalCollageRequest,
         crate::handlers::nzb::mal::SyncMalCollageResponse,
+        crate::handlers::nzb::quality::Review,
         crate::handlers::nzb::mal::ResolveAnimeRequest,
         crate::handlers::nzb::mal::ReconcileAnimeResponse,
     ),)

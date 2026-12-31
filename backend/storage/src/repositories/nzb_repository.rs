@@ -2042,22 +2042,59 @@ impl ConnectionPool {
             r#"
             SELECT tg.id
             FROM title_groups tg
-            WHERE tg.external_links && $1::TEXT[]
-               OR LOWER(tg.name) = ANY($2::TEXT[])
-               OR EXISTS (
-                   SELECT 1
-                   FROM UNNEST(tg.name_aliases) AS a(alias_name)
-                   WHERE LOWER(a.alias_name) = ANY($2::TEXT[])
-               )
+            WHERE (tg.external_links && $1::TEXT[]
+                OR ((LOWER(tg.name) = ANY($2::TEXT[]) OR EXISTS (
+                    SELECT 1 FROM UNNEST(tg.name_aliases) a WHERE LOWER(a) = ANY($2::TEXT[])
+                )) AND NOT EXISTS (
+                    SELECT 1 FROM UNNEST(tg.external_links) l
+                    WHERE l ~* '(anidb.net|anilist.co|myanimelist.net)/anime/[0-9]+'
+                )))
             ORDER BY (tg.external_links && $1::TEXT[]) DESC, tg.id ASC
-            LIMIT 1
+            LIMIT 2
             "#,
             external_links,
             lower_names
         )
-        .fetch_optional(&self.pool)
+        .fetch_all(&self.pool)
         .await?;
-        Ok(id)
+        Ok(if id.len() == 1 {
+            id.first().copied()
+        } else {
+            None
+        })
+    }
+
+    pub async fn anime_review_state(&self, id: i64) -> Result<serde_json::Value> {
+        Ok(sqlx::query_scalar!(r#"SELECT nzb_anime_snapshot(r) AS "state!" FROM nzb_releases r WHERE r.id=$1 AND deleted_at IS NULL"#,id).fetch_one(&self.pool).await?)
+    }
+    pub async fn anime_review_history(&self) -> Result<Vec<serde_json::Value>> {
+        Ok(sqlx::query_scalar!(
+            r#"SELECT to_jsonb(h) AS "item!" FROM nzb_anime_repairs h ORDER BY h.id DESC LIMIT 100"#
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+    pub async fn save_anime_review(
+        &self,
+        id: i64,
+        actor: i32,
+        old: &serde_json::Value,
+        new: &serde_json::Value,
+        undo: Option<i64>,
+    ) -> Result<i64> {
+        sqlx::query_scalar!(
+            "SELECT nzb_apply_anime_review($1,$2,$3,$4,$5)",
+            id,
+            actor,
+            old,
+            new,
+            undo
+        )
+        .fetch_one(&self.pool)
+        .await?
+        .ok_or_else(|| {
+            Error::NzbInvalid("Review changed or stale. Refresh the preview.".to_owned())
+        })
     }
 
     pub async fn list_anime_releases_for_reconcile(&self) -> Result<Vec<NzbReconcileCandidateRow>> {

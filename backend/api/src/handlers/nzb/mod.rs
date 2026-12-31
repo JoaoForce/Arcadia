@@ -1,4 +1,5 @@
 pub mod mal;
+pub mod quality;
 
 use actix_multipart::form::{MultipartForm, bytes::Bytes, text::Text};
 use actix_web::{
@@ -119,6 +120,11 @@ pub fn config(cfg: &mut ServiceConfig) {
     cfg.service(resource("/history/uploads").route(get().to(upload_history)));
     cfg.service(resource("/history/downloads").route(get().to(download_history)));
     cfg.service(resource("/stats").route(get().to(stats)));
+    cfg.service(
+        resource("/anime/quality")
+            .route(get().to(quality::quality))
+            .route(post().to(quality::review)),
+    );
     cfg.service(resource("/integration-events").route(get().to(integration_events)));
     cfg.service(resource("/push-targets").route(get().to(list_push_targets)));
     cfg.service(
@@ -420,51 +426,50 @@ fn build_new_nzb_release(raw_bytes: &[u8], opts: UploadNzbOptions) -> Result<New
     })
 }
 
-async fn enrich_new_release_with_anime_hub(arc: &Arcadia, rel: &mut NewNzbRelease, user_id: i32) {
-    let has_anime_id = rel.anidb_id.is_some() || rel.anilist_id.is_some() || rel.mal_id.is_some();
-    if rel.newznab_category_id != 5070 && !has_anime_id {
-        return;
+async fn enrich_new_release_with_anime_hub(
+    arc: &Arcadia,
+    rel: &mut NewNzbRelease,
+    user_id: i32,
+) -> Result<()> {
+    let supplied = rel.anidb_id.is_some() || rel.anilist_id.is_some() || rel.mal_id.is_some();
+    if rel.newznab_category_id != 5070 && !supplied {
+        return Ok(());
     }
-
-    // 1. Fast local DB enrichment from already-cataloged TitleGroup metadata (zero network I/O)
-    if let Some(tg_id) = rel.title_group_id
-        && let Ok(Some(meta)) = arc.pool.get_title_anime_metadata(tg_id).await
-    {
-        if rel.anidb_id.is_none() {
-            rel.anidb_id = meta.anidb_id;
-        }
-        if rel.anilist_id.is_none() {
-            rel.anilist_id = meta.anilist_id;
-        }
-        if rel.mal_id.is_none() {
-            rel.mal_id = meta.mal_id;
-        }
-        if rel.tvdb_id.is_none() {
-            rel.tvdb_id = meta.tvdb_id;
-        }
-        if rel.tmdb_id.is_none() {
-            rel.tmdb_id = meta.tmdb_id;
-        }
-        if rel.imdb_id.is_none() {
-            rel.imdb_id = meta.imdb_id;
-        }
-    }
-
-    // 2. Cross-platform resolution when an anime ID was provided or the hub cache/endpoints are warm
-    if !has_anime_id && !arc.anime_hub.has_warm_cache_or_custom_endpoints(arc) {
-        return;
-    }
-    let hint = if let Some(ref aid) = rel.anidb_id {
-        format!("anidb:{aid}")
-    } else if let Some(ref al) = rel.anilist_id {
-        format!("anilist:{al}")
-    } else if let Some(ref mal) = rel.mal_id {
-        format!("mal:{mal}")
-    } else {
-        rel.release_name.clone()
+    let parsed = parse_release_name(&rel.release_name);
+    let season = parsed
+        .season
+        .and_then(|n| i16::try_from(n).ok())
+        .or(rel.season);
+    let conflict = || {
+        Error::NzbInvalid(
+            "Anime identifiers, title or season disagree. Review the selected entry.".to_owned(),
+        )
     };
-
-    if let Ok(resolved) = crate::services::anime_hub_service::resolve_and_optionally_import_anime(
+    if season.zip(rel.season).is_some_and(|(a, b)| a != b)
+        || parsed
+            .episode
+            .and_then(|n| i16::try_from(n).ok())
+            .zip(rel.episode)
+            .is_some_and(|(a, b)| a != b)
+    {
+        return Err(conflict());
+    }
+    let local = if let Some(tg) = rel.title_group_id {
+        arc.pool.get_title_anime_metadata(tg).await?
+    } else {
+        None
+    };
+    let hint = rel
+        .anidb_id
+        .as_ref()
+        .map(|v| format!("anidb:{v}"))
+        .or_else(|| rel.anilist_id.as_ref().map(|v| format!("anilist:{v}")))
+        .or_else(|| rel.mal_id.as_ref().map(|v| format!("mal:{v}")))
+        .unwrap_or_else(|| rel.release_name.clone());
+    if !supplied && !arc.anime_hub.has_warm_cache_or_custom_endpoints(arc) && local.is_none() {
+        return Ok(());
+    }
+    let resolved = match crate::services::anime_hub_service::resolve_and_optionally_import_anime(
         arc,
         &hint,
         false,
@@ -472,34 +477,58 @@ async fn enrich_new_release_with_anime_hub(arc: &Arcadia, rel: &mut NewNzbReleas
     )
     .await
     {
-        if resolved.confidence != "ambiguous" {
-            if rel.title_group_id.is_none() {
-                rel.title_group_id = resolved.title_group_id;
-            }
-            rel.clean_title = Some(resolved.canonical_title);
+        Ok(value) => value,
+        Err(e) if supplied => return Err(e),
+        Err(_) => {
+            rel.parse_ambiguous = true;
+            return Ok(());
         }
-        if rel.anidb_id.is_none() {
-            rel.anidb_id = resolved.ids.anidb_id;
+    };
+    let ids = &resolved.ids;
+    if !crate::services::anime_hub_service::trustworthy(&resolved.confidence) {
+        if supplied || resolved.confidence == "conflict" {
+            return Err(conflict());
         }
-        if rel.anilist_id.is_none() {
-            rel.anilist_id = resolved.ids.anilist_id;
-        }
-        if rel.mal_id.is_none() {
-            rel.mal_id = resolved.ids.mal_id;
-        }
-        if rel.tvdb_id.is_none() {
-            rel.tvdb_id = resolved.ids.tvdb_id;
-        }
-        if rel.tmdb_id.is_none() {
-            rel.tmdb_id = resolved.ids.tmdb_id;
-        }
-        if rel.imdb_id.is_none() {
-            rel.imdb_id = resolved.ids.imdb_id;
-        }
-        if rel.kitsu_id.is_none() {
-            rel.kitsu_id = resolved.ids.kitsu_id;
-        }
+        rel.parse_ambiguous = true;
+        return Ok(());
     }
+    if season.zip(ids.tvdb_season).is_some_and(|(a, b)| a != b)
+        || (season.is_some_and(|n| n > 1) && ids.tvdb_season.is_none())
+        || rel
+            .title_group_id
+            .zip(resolved.title_group_id)
+            .is_some_and(|(a, b)| a != b)
+        || [
+            (&rel.anidb_id, &ids.anidb_id),
+            (&rel.anilist_id, &ids.anilist_id),
+            (&rel.mal_id, &ids.mal_id),
+            (&rel.tvdb_id, &ids.tvdb_id),
+            (&rel.tmdb_id, &ids.tmdb_id),
+            (&rel.imdb_id, &ids.imdb_id),
+        ]
+        .iter()
+        .any(|(a, b)| a.is_some() && b.is_some() && a != b)
+    {
+        return Err(conflict());
+    }
+    if let Some(meta) = local
+        && resolved.title_group_id.is_none()
+        && (meta.tvdb_id.is_none() || meta.tvdb_id != ids.tvdb_id)
+    {
+        return Err(conflict());
+    }
+    if rel.title_group_id.is_none() {
+        rel.title_group_id = resolved.title_group_id;
+    }
+    rel.clean_title = Some(resolved.canonical_title);
+    rel.anidb_id = ids.anidb_id.clone().or(rel.anidb_id.take());
+    rel.anilist_id = ids.anilist_id.clone().or(rel.anilist_id.take());
+    rel.mal_id = ids.mal_id.clone().or(rel.mal_id.take());
+    rel.tvdb_id = ids.tvdb_id.clone().or(rel.tvdb_id.take());
+    rel.tmdb_id = ids.tmdb_id.clone().or(rel.tmdb_id.take());
+    rel.imdb_id = ids.imdb_id.clone().or(rel.imdb_id.take());
+    rel.kitsu_id = ids.kitsu_id.clone().or(rel.kitsu_id.take());
+    Ok(())
 }
 
 #[utoipa::path(
@@ -546,7 +575,7 @@ pub async fn upload_nzb(
             .await
             .map_err(|e| Error::NzbInvalid(format!("parser task failed: {e}")))?
             .inspect_err(|_| record_nzb_upload("invalid"))?;
-    enrich_new_release_with_anime_hub(&arc, &mut new_release, user.sub).await;
+    enrich_new_release_with_anime_hub(&arc, &mut new_release, user.sub).await?;
 
     let created = arc
         .pool
@@ -632,7 +661,13 @@ pub async fn batch_import_nzb(
                 .map_err(|e| Error::NzbInvalid(format!("parser task failed: {e}")))?;
         match parsed_res {
             Ok(mut release) => {
-                enrich_new_release_with_anime_hub(&arc, &mut release, user.sub).await;
+                if let Err(err) =
+                    enrich_new_release_with_anime_hub(&arc, &mut release, user.sub).await
+                {
+                    failed = failed.saturating_add(1);
+                    errors.push(serde_json::json!({"index":idx,"file":file.file_name,"status":"failed","error":err.to_string()}));
+                    continue;
+                }
                 match arc.pool.create_nzb_release(&release).await {
                     Ok(_) => succeeded = succeeded.saturating_add(1),
                     Err(Error::NzbDuplicateBinary(existing_id)) => {

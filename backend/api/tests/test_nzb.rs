@@ -1379,12 +1379,21 @@ async fn test_unified_anidb_anilist_mal_and_broken_name_reconcile(pool: PgPool) 
         Some("Sousou no Frieren")
     );
 
+    let special = test::TestRequest::post()
+        .insert_header(auth_header(&user.token))
+        .uri("/api/nzb/anime/resolve")
+        .set_json(serde_json::json!({"query":"[SubsPlease] Sousou no Frieren SPECIAL - 01v2 (1080p Blu-ray HEVC Dual-Audio PT-BR) [DEADBEEF].nzb","import_to_catalog":true}))
+        .to_request();
+    let blocked: ResolvedAnimeMetadata = call_and_read_body_json(&service, special).await;
+    assert_eq!(blocked.confidence, "conflict");
+    assert!(!blocked.created_title_group);
+
     // 2. Unified resolve from broken `.nzb` release filename + auto-import into TitleGroup
     let resolve_req = test::TestRequest::post()
         .insert_header(auth_header(&user.token))
         .uri("/api/nzb/anime/resolve")
         .set_json(serde_json::json!({
-            "query": "[SubsPlease] Sousou no Frieren SPECIAL - 01v2 (1080p Blu-ray HEVC Dual-Audio PT-BR) [DEADBEEF].nzb",
+            "query": "[SubsPlease] Sousou no Frieren - 01v2 (1080p Blu-ray HEVC Dual-Audio PT-BR) [DEADBEEF].nzb",
             "import_to_catalog": true
         }))
         .to_request();

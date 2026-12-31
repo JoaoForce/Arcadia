@@ -50,3 +50,6 @@ Align dark surfaces, link colors, muted text, status indicators, and form border
 
 ### Discovery, release quality and observability
 Migration 20261230181500 adds staff availability observations and a recent index. REST and Newznab share ranked title/alias matching and codec equivalents. GET /api/nzb adds is_batch, release_group and needs_review. GET /api/nzb/integration-events requires ManageNzbIntegrations and omits raw errors. Run cargo test -p arcadia-api --test it test_nzb. The frontend health check uses the internal HTTP listener.
+
+### Anime identification and review
+Season-aware matching guards against mismatched formats, years and IDs. Staff with moderate_nzb can preview, confirm and reverse release changes through /api/nzb/anime/quality. Keep the original filename and linked edition. Treat distinct seasons as review candidates. Check stale previews and audit history before retrying.

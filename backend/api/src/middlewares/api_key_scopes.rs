@@ -134,6 +134,8 @@ const PATH_PREFIXES_FORBIDDEN_FOR_EVERY_SCOPE: &[&str] = &[
     "/api/auth/oauth-authorize",
     "/api/users/two-factor-authentication",
     "/api/nzb/integrations",
+    "/api/nzb/anime/quality",
+    "/api/nzb/anime/reconcile",
 ];
 
 /// Individual endpoints that no API key can reach, whatever its scopes are. Unlike the
