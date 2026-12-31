@@ -43,5 +43,12 @@ it.each(routes)('selects the authorized Portuguese panel for %s', (tab) => {
   expect(title.length).toBeGreaterThan(2)
   if (tab !== 'nzbModeration') expect(title).toBe(active.text())
   else expect(title).toContain('NZB')
-  wrapper.unmount()
+  return wrapper
+    .get('input.panel-search')
+    .setValue('zzzzzz')
+    .then(() => {
+      expect(wrapper.findAll('nav button')).toHaveLength(0)
+      expect(wrapper.get('.staff-content-card h2').text()).toBe(title)
+      wrapper.unmount()
+    })
 })

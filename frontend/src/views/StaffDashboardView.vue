@@ -185,7 +185,7 @@
         </div>
 
         <!-- EXISTING ARCADIA STAFF MODULES -->
-        <template v-for="tab in filteredTabs" :key="tab.value">
+        <template v-for="tab in tabs" :key="tab.value">
           <div v-if="currentTab === tab.value">
             <div class="module-head mb-3">
               <h2 class="content-mint-title m-0">{{ tab.labelPlural ? t(tab.labelKey, 2) : t(tab.labelKey) }}</h2>
