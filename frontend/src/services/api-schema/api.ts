@@ -3075,6 +3075,7 @@ export interface NzbCatalogGapsQuery {
      * Maximum items returned (`1..=100`, default `48`).
      */
     'limit'?: number | null;
+    'offset'?: number | null;
     'q'?: string | null;
 }
 export interface NzbCatalogGapsResponse {
@@ -8955,6 +8956,7 @@ export const listAnimeWatchlist = async (options?: RawAxiosRequestConfig): Promi
 };
 
 export interface ListIncompleteEpisodicTitlesAndPackOnlyCatalogGapsRequest {
+    'offset'?: number | null;
     'kind'?: string | null;
     'q'?: string | null;
     'limit'?: number | null;
@@ -8966,7 +8968,7 @@ export const listIncompleteEpisodicTitlesAndPackOnlyCatalogGaps = async (request
     const response = await globalAxios.request<ListIncompleteEpisodicTitlesAndPackOnlyCatalogGaps200Response>({
         url: `/api/nzb/catalog-gaps`,
         method: 'GET',
-        params: { 'kind': request['kind'], 'q': request['q'], 'limit': request['limit'] },
+        params: { 'offset': request['offset'], 'kind': request['kind'], 'q': request['q'], 'limit': request['limit'] },
         ...options
     });
     return response.data.data;

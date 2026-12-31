@@ -5,6 +5,7 @@ import pt from '@/i18n/pt-BR.json'
 import AnimeCatalogView from '../nzb/AnimeCatalogView.vue'
 
 const mocks = vi.hoisted(() => ({
+  gaps: vi.fn(async () => ({ total_incomplete: 49, items: [] })),
   getMalTopAnime: vi.fn(async () => ({
     kind: 'special' as const,
     provider: 'anilist_mal_bridge',
@@ -125,13 +126,43 @@ vi.mock('@/services/api/nzbService', () => ({
   getMalTopAnime: mocks.getMalTopAnime,
   importMalAnime: mocks.importMalAnime,
   listAnimeWatchlist: async () => [],
-  listNzbCatalogGaps: async () => ({ total_incomplete: 0, items: [] }),
+  listNzbCatalogGaps: mocks.gaps,
   searchNzbReleases: async () => ({ items: [], total: 0, offset: 0, limit: 100 }),
   syncMalCollage: mocks.syncMalCollage,
   upsertAnimeWatchlist: async () => ({}),
 }))
 
 describe('AnimeCatalogView MyAnimeList Top Specials', () => {
+  it('pages beyond 48 and resets the offset for a new search', async () => {
+    const wrapper = mount(AnimeCatalogView, {
+      global: {
+        plugins: [createI18n({ legacy: false, locale: 'pt-BR', messages: { 'pt-BR': pt } })],
+        stubs: {
+          Button: {
+            props: ['label'],
+            template: '<button type="button" @click="$emit(\'click\')">{{ label }}<slot/></button>',
+          },
+          Message: { template: '<div class="msg"><slot/></div>' },
+          Select: true,
+          Skeleton: true,
+          DataTable: true,
+          Column: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('#tab-catalog-gaps').trigger('click')
+    await flushPromises()
+    await wrapper.get('#gap-next').trigger('click')
+    await flushPromises()
+    expect(mocks.gaps).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 48, offset: 48 }))
+    await wrapper.get('#gaps-search-input').setValue('Frieren')
+    await wrapper.get('.gaps-search-form').trigger('submit')
+    await flushPromises()
+    expect(mocks.gaps).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'Frieren', offset: 0 }))
+    wrapper.unmount()
+  })
   it('renders ranked specials with local NZB coverage and syncs official collage', async () => {
     const wrapper = mount(AnimeCatalogView, {
       global: {

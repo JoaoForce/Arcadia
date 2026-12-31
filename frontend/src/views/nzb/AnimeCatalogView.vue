@@ -352,7 +352,7 @@
         </div>
 
         <div class="mal-toolbar-actions">
-          <form class="gaps-search-form" @submit.prevent="loadCatalogGaps">
+          <form class="gaps-search-form" @submit.prevent="loadCatalogGaps()">
             <label for="gaps-search-input" class="sr-only">{{ t('nzb.completeness.gaps_search_placeholder') }}</label>
             <input
               id="gaps-search-input"
@@ -370,6 +370,27 @@
         </div>
       </div>
 
+      <div v-if="gapsTotal > 4" class="flex align-items-center justify-content-end flex-wrap gap-2">
+        <label for="gap-size">{{ t('nzb.completeness.per_page') }}</label>
+        <select id="gap-size" v-model.number="gapSize" class="gaps-search-input gap-size" @change="loadCatalogGaps()">
+          <option v-for="n in [4, 12, 24, 48]" :key="n" :value="n">{{ n }}</option>
+        </select>
+        <Button
+          id="gap-prev"
+          icon="pi pi-angle-left"
+          :aria-label="t('nzb.completeness.previous')"
+          :disabled="gapsLoading || gapOffset === 0"
+          @click="loadCatalogGaps(Math.max(0, gapOffset - gapSize))"
+        />
+        <span aria-live="polite">{{ gapOffset + 1 }}–{{ gapOffset + gapsItems.length }} / {{ gapsTotal }}</span>
+        <Button
+          id="gap-next"
+          icon="pi pi-angle-right"
+          :aria-label="t('nzb.completeness.next')"
+          :disabled="gapsLoading || gapOffset + gapSize >= gapsTotal"
+          @click="loadCatalogGaps(gapOffset + gapSize)"
+        />
+      </div>
       <div v-if="gapsLoading" class="mal-rank-grid">
         <Skeleton v-for="idx in 6" :key="idx" height="10.5rem" borderRadius="14px" />
       </div>
@@ -905,25 +926,42 @@ function selectGapsKind(kind: NzbCatalogGapKind) {
   loadCatalogGaps()
 }
 
-function loadCatalogGaps() {
+const gapSize = ref(48)
+const gapOffset = ref(0)
+let gapRequest = 0
+let appliedSearch = ''
+function loadCatalogGaps(offset = 0) {
+  const current = ++gapRequest
+  if (!offset) appliedSearch = gapsSearch.value.trim()
   gapsLoading.value = true
   errorMsg.value = ''
-  const q = gapsSearch.value.trim()
+  const q = appliedSearch
   listNzbCatalogGaps({
     kind: gapsKind.value,
     q: q || undefined,
-    limit: 48,
+    limit: gapSize.value,
+    offset,
   })
     .then((res) => {
+      if (current !== gapRequest) return
+      if (offset && offset >= res.total_incomplete) {
+        loadCatalogGaps()
+        return
+      }
+      gapOffset.value = offset
       gapsTotal.value = res.total_incomplete
       gapsItems.value = res.items
       gapsLoaded.value = true
     })
     .catch((err) => {
+      if (current !== gapRequest) return
+      gapsItems.value = []
+      gapsTotal.value = 0
+      gapsLoaded.value = false
       errorMsg.value = err instanceof Error ? err.message : t('general.error')
     })
     .finally(() => {
-      gapsLoading.value = false
+      if (current === gapRequest) gapsLoading.value = false
     })
 }
 
@@ -1695,6 +1733,10 @@ onMounted(() => {
   background-color: var(--color-background-primary);
   color: var(--p-text-color);
   font-size: 0.84rem;
+}
+
+.gap-size {
+  min-width: 4rem;
 }
 
 .gaps-search-input:focus-visible {
