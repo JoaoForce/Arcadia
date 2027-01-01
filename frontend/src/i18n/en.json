@@ -1,5 +1,8 @@
 {
   "general": {
+    "empty_posts": "No posts found on this page.",
+    "list_failed": "Could not load this list.",
+    "first_page": "Return to the first page",
     "skip_content": "Skip to content",
     "are_you_sure": "Are you sure?",
     "unsaved_changes_warning": "You have unsaved changes, discard them?",

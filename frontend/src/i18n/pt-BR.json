@@ -252,6 +252,9 @@
     }
   },
   "general": {
+    "empty_posts": "Nenhuma publicação encontrada nesta página.",
+    "list_failed": "Não foi possível carregar a lista.",
+    "first_page": "Voltar à primeira página",
     "skip_content": "Pular para o conteúdo",
     "are_you_sure": "Tem certeza?",
     "unsaved_changes_warning": "Você tem alterações não salvas, deseja descartá-las?",

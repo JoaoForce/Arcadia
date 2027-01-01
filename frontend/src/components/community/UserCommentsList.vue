@@ -1,6 +1,7 @@
 <template>
   <!-- mt-5 stands for the title, each comment also has its location line above it -->
   <SkeletonList v-if="loading" :count="pageSize" :height="`calc(${commentSkeletonHeight} + 2rem)`" class="gap-3 mt-5" />
+  <div v-else-if="failed" role="alert">{{ t('general.list_failed') }} <Button size="small" :label="t('general.retry')" @click="fetchCommentsFromUrl" /></div>
   <div v-else-if="comments.length > 0">
     <I18nT :keypath="titleKey" tag="div" scope="global" class="page-title">
       <template #username>
@@ -16,13 +17,15 @@
       </div>
     </PaginatedResults>
   </div>
+  <div v-else role="status">{{ t('general.empty_posts') }} <Button v-if="page > 1" size="small" :label="t('general.first_page')" @click="changePage(1)" /></div>
 </template>
 
 <script setup lang="ts" generic="T extends { id: number; created_by: UserLiteAvatar }">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useUserStore } from '@/stores/user'
 import { useRoute, useRouter } from 'vue-router'
-import { I18nT } from 'vue-i18n'
+import Button from 'primevue/button'
+import { I18nT, useI18n } from 'vue-i18n'
 import PaginatedResults from '@/components/PaginatedResults.vue'
 import UsernameEnriched from '@/components/user/UsernameEnriched.vue'
 import SkeletonList from '@/components/SkeletonList.vue'
@@ -44,6 +47,9 @@ const userStore = useUserStore()
 const route = useRoute()
 const router = useRouter()
 
+const { t } = useI18n()
+const failed = ref(false)
+let latest = 0
 const pageSize = 10
 const page = ref(1)
 const comments = shallowRef<T[]>([])
@@ -65,7 +71,9 @@ const commentDeleted = (commentId: number) => {
 
 const fetchCommentsFromUrl = () => {
   page.value = route.query.page ? parseInt(routeValue(route.query.page)) : 1
+  const run = ++latest
   loading.value = true
+  failed.value = false
   props
     .searchComments({
       created_by_id: route.query.created_by_id ? parseInt(routeValue(route.query.created_by_id)) : userStore.id,
@@ -73,10 +81,16 @@ const fetchCommentsFromUrl = () => {
       page_size: pageSize,
     })
     .then((paginatedComments) => {
+      if (run !== latest) return
       comments.value = paginatedComments.results
       totalComments.value = paginatedComments.total_items
     })
-    .finally(() => (loading.value = false))
+    .catch(() => {
+      if (run === latest) failed.value = true
+    })
+    .finally(() => {
+      if (run === latest) loading.value = false
+    })
 }
 
 const changePage = (newPage: number) => {
