@@ -8,6 +8,9 @@ import { listAnimeWatchlist, upsertAnimeWatchlist, searchNzbReleases, type NzbRe
 import { searchTorrentRequests, type TorrentRequestWithTitleGroupLite } from '@/services/api-schema'
 const fulfilled = ref<TorrentRequestWithTitleGroupLite[]>([])
 const requestError = ref(false)
+const requestsLoading = ref(true)
+const recentFailed = ref(false)
+const catalogFailed = ref(false)
 import { useNotificationsStore } from '@/stores/notifications'
 const notifications = useNotificationsStore()
 const { locale, t } = useI18n()
@@ -50,34 +53,48 @@ const todayCount = computed(() => recent.value.filter((r) => localDay(new Date(r
 let generation = 0
 onUnmounted(() => {
   generation++
+  requestGeneration++
 })
+let requestGeneration = 0
+function loadRequests() {
+  const run = ++requestGeneration
+  requestError.value = false
+  requestsLoading.value = true
+  fulfilled.value = []
+  return searchTorrentRequests({ order_by: 'filled_at', order_by_direction: 'desc', include_filled: true, page: 1, page_size: 25 })
+    .then((res) => {
+      if (run !== requestGeneration) return
+      fulfilled.value = res.results.filter((r) => r.torrent_request.torrent_request.filled_by_nzb_id).slice(0, 5)
+    })
+    .catch(() => {
+      if (run === requestGeneration) requestError.value = true
+    })
+    .finally(() => {
+      if (run === requestGeneration) requestsLoading.value = false
+    })
+}
 function load() {
   const run = ++generation
   loading.value = true
   failed.value = false
   listFailed.value = false
   slide.value = 0
-  requestError.value = false
-  searchTorrentRequests({ order_by: 'filled_at', order_by_direction: 'desc', include_filled: true, page: 1, page_size: 25 })
-    .then((res) => {
-      fulfilled.value = res.results.filter((r) => r.torrent_request.torrent_request.filled_by_nzb_id).slice(0, 5)
-    })
-    .catch(() => {
-      requestError.value = true
-    })
+  broken.value = []
+  saveError.value = false
+  loadRequests()
   return Promise.allSettled([getCards(0, true), searchNzbReleases({ category_id: 5070, status: 'approved', limit: 30, offset: 0 }), listAnimeWatchlist()])
     .then(([a, b, c]) => {
       if (run !== generation) return
-      if (a.status === 'fulfilled') {
-        cards.value = a.value
-      }
-      if (b.status === 'fulfilled') recent.value = b.value.items
-      if (c.status === 'fulfilled') list.value = c.value
+      cards.value = a.status === 'fulfilled' ? a.value : []
+      recent.value = b.status === 'fulfilled' ? b.value.items : []
+      list.value = c.status === 'fulfilled' ? c.value : []
+      catalogFailed.value = a.status === 'rejected'
+      recentFailed.value = b.status === 'rejected'
       listFailed.value = c.status === 'rejected'
-      failed.value = a.status === 'rejected' || b.status === 'rejected' || listFailed.value
+      failed.value = catalogFailed.value || recentFailed.value || listFailed.value
     })
     .finally(() => {
-      loading.value = false
+      if (run === generation) loading.value = false
     })
 }
 function toggle(c: CatalogCardEntry) {
@@ -170,7 +187,8 @@ onMounted(load)
             <span>{{ r.resolution }}</span><span>{{ bytesToReadable(r.total_size_bytes) }}</span
             ><i class="pi pi-angle-right" />
           </RouterLink>
-          <p v-if="!recent.length && !failed">{{ pt ? 'Nenhum NZB aprovado ainda.' : 'No approved NZBs yet.' }}</p>
+          <p v-if="recentFailed">{{ pt ? 'Não foi possível carregar os últimos NZBs.' : 'Latest releases unavailable.' }}</p>
+          <p v-else-if="!recent.length">{{ pt ? 'Nenhum NZB aprovado ainda.' : 'No approved NZBs yet.' }}</p>
         </section>
         <aside>
           <RouterLink class="announcement" v-if="notifications.announcements > 0" to="/forum/sub-category/1"
@@ -205,9 +223,11 @@ onMounted(load)
           >
             {{ c.title }}<i :class="lookup(c)?.notify_new_releases ? 'pi pi-bell' : 'pi pi-bell-slash'" />
           </button>
-          <p v-if="!following.length && !listFailed">
+          <p v-if="listFailed || catalogFailed">{{ pt ? 'Não foi possível consultar os alertas.' : 'Could not load alerts.' }}</p>
+          <p v-else-if="!list.length">
             {{ pt ? 'Salve um anime no catálogo para acompanhar novidades.' : 'Save a title to follow new releases.' }}
           </p>
+          <p v-else-if="!following.length">{{ pt ? 'Nenhuma novidade da sua lista entre os destaques recentes.' : 'No recent highlights from your list.' }}</p>
           <RouterLink to="/anime">{{ pt ? 'Explorar catálogo' : 'Explore catalog' }} →</RouterLink>
         </aside>
       </div>
@@ -231,7 +251,10 @@ onMounted(load)
           <h2>{{ pt ? 'Pedidos atendidos' : 'Filled requests' }}</h2>
           <RouterLink to="/requests">{{ pt ? 'Ver pedidos' : 'View requests' }} →</RouterLink>
         </header>
-        <p v-if="requestError">{{ pt ? 'Pedidos indisponíveis.' : 'Requests unavailable.' }}</p>
+        <p v-if="requestsLoading" role="status">{{ pt ? 'Carregando pedidos…' : 'Loading requests…' }}</p>
+        <p v-else-if="requestError" role="alert">
+          {{ pt ? 'Pedidos indisponíveis.' : 'Requests unavailable.' }} <button @click="loadRequests">{{ pt ? 'Tentar novamente' : 'Retry' }}</button>
+        </p>
         <p v-else-if="!fulfilled.length">{{ pt ? 'Nenhum pedido atendido nesta consulta.' : 'No filled requests in these results.' }}</p>
         <RouterLink
           v-for="item in fulfilled"
