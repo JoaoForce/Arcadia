@@ -144,16 +144,17 @@ const onDonationCreated = () => {
 
 const pending = ref<DonationSearchResult>()
 const deleting = ref(false)
-const removeDonation = async () => {
+const removeDonation = () => {
   if (!pending.value || deleting.value) return
   deleting.value = true
-  try {
-    await deleteDonation({ id: pending.value.id })
-    pending.value = undefined
-    loadFormFromUrl()
-  } finally {
-    deleting.value = false
-  }
+  deleteDonation({ id: pending.value.id })
+    .then(() => {
+      pending.value = undefined
+      loadFormFromUrl()
+    })
+    .finally(() => {
+      deleting.value = false
+    })
 }
 
 const search = (form: SearchDonationsRequest) => {
