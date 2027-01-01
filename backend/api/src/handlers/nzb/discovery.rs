@@ -91,7 +91,7 @@ pub(super) async fn staff_page(
 
 // Cache public catalog fields only. Watchlists and recommendation scores are request-local.
 pub(super) struct Catalog {
-    lite: bool,
+    details: Arc<tokio::sync::RwLock<HashMap<String, Value>>>,
     built: Instant,
     rows: Arc<Vec<Value>>,
 }
@@ -102,32 +102,34 @@ pub(super) async fn cards(
     offset: usize,
     home: bool,
 ) -> Result<Vec<Value>> {
-    let (rows, lite) = {
+    let (rows, details) = {
         let mut cache = arc.completeness.cards.lock().await;
         if let Some(current) = cache
             .as_ref()
-            .filter(|c| (home || !c.lite) && c.built.elapsed() < Duration::from_secs(30))
+            .filter(|c| c.built.elapsed() < Duration::from_secs(30))
         {
-            (current.rows.clone(), current.lite)
+            (current.rows.clone(), current.details.clone())
         } else {
-            let rows = Arc::new(if home {
-                arc.pool.home_candidates(MAX as i64 + 1).await?
-            } else {
-                arc.pool.anime_cards(0, (MAX + 1) as i64).await?
-            });
+            let rows = Arc::new(arc.pool.home_candidates(MAX as i64 + 1).await?);
+            let details = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
             *cache = Some(Catalog {
                 built: Instant::now(),
-                lite: home,
+                details: details.clone(),
                 rows: rows.clone(),
             });
-            (rows, home)
+            (rows, details)
         }
     };
     if !home {
         if rows.len() > MAX && offset.saturating_add(500) > MAX {
             return arc.pool.anime_cards(offset as i64, 500).await;
         }
-        return Ok(rows.iter().skip(offset).take(500).cloned().collect());
+        return hydrate(
+            arc,
+            &details,
+            rows.iter().skip(offset).take(500).cloned().collect(),
+        )
+        .await;
     }
     let watch = arc.pool.discovery_watchlist(user).await?;
     let mut ids = HashSet::new();
@@ -179,32 +181,54 @@ pub(super) async fn cards(
         .collect();
     ranked.sort_by_key(|x| std::cmp::Reverse((x.0, x.1)));
     result.extend(ranked.into_iter().take(24).map(|x| x.2.clone()));
-    if lite && !result.is_empty() {
-        let ids: Vec<_> = result
-            .iter()
-            .filter_map(|c| c["id"].as_i64().map(|id| id as i32))
-            .collect();
-        let orphans: Vec<_> = result
-            .iter()
-            .filter(|c| c["id"].is_null())
-            .filter_map(|c| c["key"].as_str().map(String::from))
-            .collect();
-        let mut details = HashMap::new();
-        for row in arc
-            .pool
-            .card_details(0, result.len() as i64, Some(&ids), Some(&orphans))
-            .await?
-        {
-            if let Some(key) = row.get("key").and_then(Value::as_str) {
-                details.insert(key.to_owned(), row);
+    hydrate(arc, &details, result).await
+}
+
+// This map belongs to one snapshot. Do not hold its lock over database I/O
+// or cache a user's selection, watchlist or ranking.
+async fn hydrate(
+    arc: &Arcadia,
+    cache: &tokio::sync::RwLock<HashMap<String, Value>>,
+    result: Vec<Value>,
+) -> Result<Vec<Value>> {
+    let mut ids = Vec::new();
+    let mut orphans = Vec::new();
+    {
+        let known = cache.read().await;
+        for card in &result {
+            if let Some(key) = card.get("key").and_then(Value::as_str)
+                && !known.contains_key(key)
+            {
+                if let Some(id) = card.get("id").and_then(Value::as_i64) {
+                    ids.push(id as i32);
+                } else {
+                    orphans.push(key.to_owned());
+                }
             }
         }
-        return Ok(result
-            .iter()
-            .filter_map(|c| details.remove(c["key"].as_str()?))
-            .collect());
     }
-    Ok(result)
+    if !ids.is_empty() || !orphans.is_empty() {
+        let rows = arc
+            .pool
+            .card_details(
+                0,
+                (ids.len() + orphans.len()) as i64,
+                Some(&ids),
+                Some(&orphans),
+            )
+            .await?;
+        let mut known = cache.write().await;
+        for row in rows {
+            if let Some(key) = row.get("key").and_then(Value::as_str) {
+                known.entry(key.to_owned()).or_insert(row);
+            }
+        }
+    }
+    let known = cache.read().await;
+    Ok(result
+        .iter()
+        .filter_map(|c| known.get(c.get("key")?.as_str()?).cloned())
+        .collect())
 }
 fn tags(c: &Value) -> impl Iterator<Item = &str> {
     c["tags"]
