@@ -5,24 +5,26 @@
       <Button :label="t('user.send_invitation')" :disabled="userStore.invitations === 0" size="small" @click="showDialog = true" />
     </ContentContainer>
   </div>
-  <ContentContainer class="search-form">
-    <div class="text-filters">
-      <FloatLabel>
-        <InputText v-model="searchForm.receiver_username" size="small" class="username-input" />
-        <label>{{ t('invitation.receiver_username') }}</label>
-      </FloatLabel>
-      <FloatLabel v-if="canViewForeignInvitations">
-        <InputText v-model="searchForm.inviter_notes" size="small" class="notes-input" />
-        <label>{{ t('invitation.notes') }}</label>
-      </FloatLabel>
-    </div>
-    <div v-if="canViewForeignInvitations" class="show-foreign-invites">
-      <Checkbox v-model="searchForm.show_foreign_invitations" inputId="show_foreign_invitations" size="small" binary />
-      <label for="show_foreign_invitations">{{ t('invitation.show_foreign_invites') }}</label>
-    </div>
-    <div class="text-center">
-      <Button :label="t('general.search')" size="small" :loading="loading" @click="updateUrl" />
-    </div>
+  <ContentContainer>
+    <form class="search-form" @submit.prevent="search">
+      <div class="text-filters">
+        <FloatLabel>
+          <InputText id="filter-receiver_username" v-model="searchForm.receiver_username" size="small" class="username-input" />
+          <label for="filter-receiver_username">{{ t('invitation.receiver_username') }}</label>
+        </FloatLabel>
+        <FloatLabel v-if="canViewForeignInvitations">
+          <InputText id="filter-inviter_notes" v-model="searchForm.inviter_notes" size="small" class="notes-input" />
+          <label for="filter-inviter_notes">{{ t('invitation.notes') }}</label>
+        </FloatLabel>
+      </div>
+      <div v-if="canViewForeignInvitations" class="show-foreign-invites">
+        <Checkbox v-model="searchForm.show_foreign_invitations" inputId="show_foreign_invitations" size="small" binary />
+        <label for="show_foreign_invitations">{{ t('invitation.show_foreign_invites') }}</label>
+      </div>
+      <div class="text-center">
+        <Button :label="t('general.search')" size="small" :loading="loading" type="submit" />
+      </div>
+    </form>
   </ContentContainer>
   <PaginatedResults
     v-if="loading || searchResults.length > 0"
@@ -85,6 +87,8 @@
       </Column>
     </DataTable>
   </PaginatedResults>
+  <p v-else-if="failed" role="alert">{{ t('invitation.load_failed') }}</p>
+  <p v-else role="status">{{ t('nzb.no_matches') }}</p>
   <Dialog v-model:visible="showDialog" :header="t('user.send_invitation')" modal>
     <SendInvitationDialog receiver-email="" @invitation-sent="onInvitationSent" />
   </Dialog>
@@ -140,7 +144,8 @@ const searchForm = ref<SearchForm>({
 
 const searchResults = ref<PaginatedResultsInvitationHierarchyResultsInner[]>([])
 const totalResults = ref(0)
-const loading = ref(false)
+const loading = ref(true)
+const failed = ref(false)
 const showDialog = ref(false)
 const totalPages = computed(() => Math.ceil(totalResults.value / searchForm.value.page_size))
 
@@ -159,7 +164,7 @@ const onSort = (event: DataTableSortEvent) => {
   if (typeof event.sortField === 'string' && isOrderByColumn(event.sortField)) {
     searchForm.value.order_by_column = event.sortField
     searchForm.value.order_by_direction = event.sortOrder === 1 ? OrderByDirection.Asc : OrderByDirection.Desc
-    updateUrl()
+    search()
   }
 }
 
@@ -168,8 +173,13 @@ const onPageChange = (pagination: { page: number }) => {
   updateUrl()
 }
 
+const search = () => {
+  searchForm.value.page = 1
+  updateUrl()
+}
+
 const updateUrl = () => {
-  router.push({
+  const target = {
     query: {
       receiver_username: searchForm.value.receiver_username || undefined,
       inviter_notes: searchForm.value.inviter_notes || undefined,
@@ -178,7 +188,12 @@ const updateUrl = () => {
       page: searchForm.value.page.toString(),
       show_foreign_invitations: String(searchForm.value.show_foreign_invitations),
     },
-  })
+  }
+  if (router.resolve(target).fullPath === route.fullPath) {
+    fetchSearchResults()
+    return
+  }
+  router.push(target)
 }
 
 const fetchSearchResults = () => {
@@ -192,6 +207,7 @@ const fetchSearchResults = () => {
   searchForm.value.order_by_direction = isOrderByDirection(orderByDirection) ? orderByDirection : OrderByDirection.Desc
   searchForm.value.show_foreign_invitations = canViewForeignInvitations.value && route.query.show_foreign_invitations === 'true'
 
+  failed.value = false
   loading.value = true
   searchSentInvitations({
     receiver_username: searchForm.value.receiver_username || undefined,
@@ -205,6 +221,10 @@ const fetchSearchResults = () => {
     .then((response) => {
       searchResults.value = response.results
       totalResults.value = response.total_items
+    })
+    .catch(() => {
+      failed.value = true
+      searchResults.value = []
     })
     .finally(() => {
       loading.value = false
@@ -240,7 +260,11 @@ watch(
 }
 .text-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
+  max-width: 100%;
+}
+.text-filters > * {
   max-width: 100%;
 }
 .username-input {

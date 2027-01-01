@@ -51,7 +51,7 @@ if (localStorage.getItem('arcadia_theme') !== 'light') {
   document.documentElement.classList.remove('dark-theme')
 }
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 function getPage(name: unknown) {
   const labels = communityPages[String(name)]
   return labels?.[locale.value === 'pt-BR' ? 0 : 1]
@@ -99,7 +99,9 @@ router.beforeEach((to, from, next) => {
       Favour a custom document title if is defined, otherwise,
       fall back to use the route name at least.
     */
-    document.title = `${getPage(to.name)?.[0] || to.meta.documentTitle || to.name} - ${siteName}`
+    const titleKey = 'page_titles.' + String(to.name)
+    const title = getPage(to.name)?.[0] || (te(titleKey) ? t(titleKey) : to.meta.documentTitle || to.name)
+    document.title = `${title} - ${siteName}`
 
     return next()
   })

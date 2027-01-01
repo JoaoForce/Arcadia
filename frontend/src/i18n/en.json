@@ -1723,6 +1723,7 @@
   },
   "invitation": {
     "invitation": "Invitation | Invitations",
+    "load_failed": "Could not load invitations. Try searching again.",
     "available_invitations": "Available invitations",
     "receiver_username": "Receiver username",
     "sent_at": "Sent at",
