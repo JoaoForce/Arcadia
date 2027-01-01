@@ -252,6 +252,7 @@
     }
   },
   "general": {
+    "skip_content": "Pular para o conteúdo",
     "are_you_sure": "Tem certeza?",
     "unsaved_changes_warning": "Você tem alterações não salvas, deseja descartá-las?",
     "site_loading_failed": "Não foi possível carregar o site, tente novamente",

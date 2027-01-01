@@ -1,6 +1,7 @@
 <template>
+  <button v-if="isAppReady" class="skip-content" @click="focusContent">{{ t('general.skip_content') }}</button>
   <PageProgressBar />
-  <div v-if="appLoadingFailed" class="app-loading-failed">
+  <div v-if="appLoadingFailed" class="app-loading-failed" role="alert">
     <p>{{ t('general.site_loading_failed') }}</p>
     <Button :label="t('general.retry')" icon="pi pi-refresh" size="small" @click="getAppReady(true)" />
   </div>
@@ -9,7 +10,7 @@
     <div class="navbars-container" v-if="isRouteProtected(route.path) && !route.meta.hideNavigation">
       <TopBar />
     </div>
-    <div id="view-container">
+    <div id="view-container" tabindex="-1">
       <section v-if="page" class="community-page">
         <header>
           <h1>{{ page[0] }}</h1>
@@ -23,6 +24,7 @@
     <ConfirmDialog />
     <FooterBar />
   </div>
+  <div v-else role="status" class="app-loading-failed">{{ t('general.loading') }}</div>
 </template>
 
 <script setup lang="ts">
@@ -32,7 +34,7 @@ import TopBar from './components/TopBar.vue'
 import NotificationToasts from './components/NotificationToasts.vue'
 import { Button, ConfirmDialog, Toast, type ToastPassThroughOptions } from 'primevue'
 import { useUserStore } from './stores/user'
-import { computed, ref } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 import { communityPages } from './services/communityPages'
 import { useI18n } from 'vue-i18n'
 import { useRoute, type RouteLocationNormalizedLoadedGeneric } from 'vue-router'
@@ -52,6 +54,10 @@ if (localStorage.getItem('arcadia_theme') !== 'light') {
 }
 
 const { t, te, locale } = useI18n()
+watchEffect(() => {
+  document.documentElement.lang = locale.value
+})
+const focusContent = () => document.getElementById('view-container')?.focus()
 function getPage(name: unknown) {
   const labels = communityPages[String(name)]
   return labels?.[locale.value === 'pt-BR' ? 0 : 1]
@@ -212,6 +218,31 @@ router.isReady().then(() => {
 </script>
 
 <style>
+.skip-content {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 9999;
+  transform: translateY(-200%);
+  padding: 0.75rem 1rem;
+  background: var(--p-primary-color);
+  color: var(--p-primary-contrast-color);
+  border-radius: 0.5rem;
+}
+.skip-content:focus {
+  transform: none;
+}
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--p-primary-color);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--p-primary-contrast-color);
+}
+@media (prefers-reduced-motion: reduce) {
+  .p-skeleton::after,
+  .pi-spin {
+    animation: none;
+  }
+}
 /* Keep both 20px insets on screens narrower than the default toast. */
 .p-toast {
   max-width: calc(100vw - 40px);

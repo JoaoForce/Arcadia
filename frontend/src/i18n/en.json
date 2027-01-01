@@ -1,5 +1,6 @@
 {
   "general": {
+    "skip_content": "Skip to content",
     "are_you_sure": "Are you sure?",
     "unsaved_changes_warning": "You have unsaved changes, discard them?",
     "site_loading_failed": "The site could not be loaded, please try again",

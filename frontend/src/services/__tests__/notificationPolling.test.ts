@@ -91,8 +91,8 @@ describe('notification polling', () => {
 
     await vi.advanceTimersByTimeAsync(pollInterval)
     expect(shownNotifications).toEqual([
-      { body: 'user.conversations:3', tag: 'conversations', icon: '/favicon.ico' },
-      { body: 'user.announce_errors:1', tag: 'announce_errors', icon: '/favicon.ico' },
+      { body: 'user.conversations:3', tag: 'conversations', icon: '/favicon.svg' },
+      { body: 'user.announce_errors:1', tag: 'announce_errors', icon: '/favicon.svg' },
     ])
     expect(useNotificationsStore().$state).toEqual({ ...noCounts, conversations: 3, collages: 1, announce_errors: 1 })
   })
