@@ -79,6 +79,11 @@ app.use(PrimeVue, {
     ? {}
     : {
         locale: {
+          emptyMessage: 'Nenhum registro encontrado',
+          emptySearchMessage: 'Nenhum resultado encontrado',
+          emptySelectionMessage: 'Nenhum item selecionado',
+          searchMessage: '{0} resultados encontrados',
+          selectionMessage: '{0} itens selecionados',
           aria: { firstPageLabel: 'Primeira página', prevPageLabel: 'Página anterior', nextPageLabel: 'Próxima página', lastPageLabel: 'Última página' },
         },
       }),

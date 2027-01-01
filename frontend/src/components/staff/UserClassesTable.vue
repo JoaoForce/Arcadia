@@ -33,11 +33,13 @@
           <template #header>
             <div class="class-header text-right w-full">
               {{ userClass.name }}
-              <i
+              <button
+                v-if="useUserStore().permissions.includes('edit_user_class')"
                 v-tooltip.top="t('general.edit')"
+                type="button"
+                :aria-label="t('general.edit') + ' ' + userClass.name"
                 class="action pi pi-pen-to-square"
                 @click="openDialog(userClass)"
-                v-if="useUserStore().permissions.includes('edit_user_class')"
               />
             </div>
           </template>
@@ -185,6 +187,7 @@ const buildTableRows = () => {
 
 onMounted(() => {
   Promise.all([getAllUserClasses(), getForum()]).then(([classes, forum]) => {
+    if (window.matchMedia('(max-width: 767px)').matches) focusedClass.value = classes[0]?.name ?? ''
     userClasses.value = classes
     forumCategories.value = forum.forum_categories
     buildTableRows()
@@ -205,6 +208,11 @@ onMounted(() => {
 }
 
 .action {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  min-width: 2rem;
+  min-height: 2rem;
   cursor: pointer;
   margin-left: 0.5rem;
 }
@@ -253,8 +261,16 @@ onMounted(() => {
   padding: 0.5rem;
 }
 @media (width < 768px) {
+  .flipped-table {
+    container-type: inline-size;
+  }
   .flipped-table :deep(tr > :first-child) {
-    width: 9rem !important;
+    width: min(44cqi, 9rem) !important;
+    overflow-wrap: anywhere;
+  }
+  .flipped-table :deep(tr > :nth-child(n + 2)) {
+    width: min(48cqi, 17rem) !important;
+    overflow-wrap: anywhere;
   }
   .flipped-table.focused :deep(tr > :last-child) {
     width: auto !important;

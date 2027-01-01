@@ -69,7 +69,9 @@
     </ContentContainer>
     <PaginatedResults :totalItems :pageSize :initialPage="page" :totalPages @changePage="onPageChange">
       <DataTable :value="appliedTags" :loading size="small" scrollable lazy :sortField :sortOrder @sort="onSort" tableStyle="table-layout: fixed">
-        <template #empty>{{ t('applied_tag.no_applied_tags') }}</template>
+        <template #empty
+          ><span v-if="!loading">{{ t('applied_tag.no_applied_tags') }}</span></template
+        >
         <Column class="desktop-only" field="tag_name" style="width: 12%" :header="t('applied_tag.tag')" sortable />
         <Column field="title_group_name" :header="t('general.title')" sortable>
           <template #body="slotProps">
