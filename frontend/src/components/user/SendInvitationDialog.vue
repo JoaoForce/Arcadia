@@ -57,7 +57,7 @@ const invitation = ref<SentInvitation>({
   receiver_email: '',
 })
 
-const domain = window.location.hostname
+const domain = window.location.origin
 
 const createdInvitation = ref<Invitation>()
 
