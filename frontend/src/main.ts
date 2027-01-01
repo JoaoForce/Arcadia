@@ -1,3 +1,4 @@
+import primePt from './i18n/prime-pt-BR.json'
 import { charcoal, primary } from './palette'
 import { createApp, toRaw } from 'vue'
 import App from './App.vue'
@@ -75,18 +76,7 @@ const i18n = createI18n({
 
 app.use(createPinia())
 app.use(PrimeVue, {
-  ...(savedLocale === 'en'
-    ? {}
-    : {
-        locale: {
-          emptyMessage: 'Nenhum registro encontrado',
-          emptySearchMessage: 'Nenhum resultado encontrado',
-          emptySelectionMessage: 'Nenhum item selecionado',
-          searchMessage: '{0} resultados encontrados',
-          selectionMessage: '{0} itens selecionados',
-          aria: { firstPageLabel: 'Primeira página', prevPageLabel: 'Página anterior', nextPageLabel: 'Próxima página', lastPageLabel: 'Última página' },
-        },
-      }),
+  ...(savedLocale === 'en' ? {} : { locale: primePt }),
   theme: {
     preset: CustomThemePreset,
     options: {

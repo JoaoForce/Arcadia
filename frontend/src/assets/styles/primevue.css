@@ -36,3 +36,40 @@
 .p-floatlabel-over {
   margin-top: 1.5rem;
 }
+
+.p-dialog-header,
+.p-dialog-footer {
+  gap: 0.5rem;
+}
+.p-dialog-footer {
+  flex-wrap: wrap;
+}
+.p-dialog-title,
+.p-confirmdialog-message,
+.p-tooltip-text,
+.p-button-label {
+  overflow-wrap: anywhere;
+}
+.p-dialog-title,
+.p-confirmdialog-message {
+  min-width: 0;
+}
+.p-tooltip {
+  max-width: min(22rem, calc(100vw - 2rem));
+}
+.p-tooltip-text {
+  line-height: 1.5;
+}
+.dark-theme .p-tooltip {
+  --p-tooltip-background: var(--p-surface-700);
+  --p-tooltip-color: var(--p-surface-50);
+}
+.dark-theme .p-skeleton {
+  --p-skeleton-background: var(--p-surface-700);
+}
+@media (width <= 576px) {
+  .p-confirmdialog .p-dialog-footer .p-button {
+    flex: 1 1 8rem;
+    min-height: 2.75rem;
+  }
+}
