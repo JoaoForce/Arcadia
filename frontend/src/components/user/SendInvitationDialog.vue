@@ -2,16 +2,16 @@
   <div class="invitation-dialog">
     <div class="form" v-if="!createdInvitation">
       <FloatLabel>
-        <InputText class="input" name="email" v-model="invitation.receiver_email" />
-        <label for="email">{{ t('user.email') }}</label>
+        <InputText class="input" id="invite-email" name="email" v-model="invitation.receiver_email" />
+        <label for="invite-email">{{ t('user.email') }}</label>
       </FloatLabel>
       <FloatLabel v-if="publicArcadiaSettings.emails_enabled">
-        <Textarea class="input" name="body" type="text" rows="7" v-model="invitation.message" />
-        <label for="body">{{ t('user.invitation_message') }}</label>
+        <Textarea class="input" id="invite-body" name="body" type="text" rows="7" v-model="invitation.message" />
+        <label for="invite-body">{{ t('user.invitation_message') }}</label>
       </FloatLabel>
       <FloatLabel>
-        <Textarea class="input" name="inviter_notes" type="text" rows="3" v-model="invitation.inviter_notes" />
-        <label for="inviter_notes">{{ t('invitation.inviter_notes') }}</label>
+        <Textarea class="input" id="invite-inviter_notes" name="inviter_notes" type="text" rows="3" v-model="invitation.inviter_notes" />
+        <label for="invite-inviter_notes">{{ t('invitation.inviter_notes') }}</label>
       </FloatLabel>
       <div class="text-center">
         <Button :label="t('user.send_invitation')" size="small" severity="success" @click="sendNewInvitation" :loading />

@@ -467,6 +467,7 @@
     "invitation_failed": "Convite criado, mas o envio falhou. Compartilhe o link em particular.",
     "invitation_unknown": "Convite criado. Envio de e-mail não confirmado.",
     "registration_link": "Link de cadastro",
+    "invitation_message": "Mensagem incluída no e-mail",
     "send_invitation": "Enviar convite",
     "permissions_match": "Filtrar permissões",
     "permissions_match_all": "Todas",
@@ -1157,6 +1158,7 @@
   },
   "invitation": {
     "invitation": "Convite | Convites",
+    "inviter_notes": "Notas privadas (não incluídas no e-mail)",
     "available_invitations": "Convites disponíveis",
     "invited_by": "Convidado por",
     "sent_at": "Enviado em",
