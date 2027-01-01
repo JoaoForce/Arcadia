@@ -11,6 +11,21 @@ use arcadia_storage::models::{
     user::UserPermission,
 };
 
+#[derive(serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum EmailStatus {
+    Disabled,
+    Accepted,
+    Failed,
+}
+
+#[derive(serde::Serialize, utoipa::ToSchema)]
+struct CreatedInvitation {
+    #[serde(flatten)]
+    invitation: Invitation,
+    email_status: EmailStatus,
+}
+
 #[utoipa::path(
     post,
     operation_id = "Create invitation",
@@ -20,7 +35,7 @@ use arcadia_storage::models::{
       ("http" = ["Bearer"])
     ),
     responses(
-        (status = 200, description = "Successfully sent the invitation", body=Invitation),
+        (status = 201, description = "Invitation created with SMTP submission status", body=CreatedInvitation),
     )
 )]
 pub async fn exec(
@@ -48,9 +63,10 @@ pub async fn exec(
         .create_invitation(&invitation, current_user.id, invitation_expiration_days)
         .await?;
 
-    // Send invitation email
-    if let Ok(email_service) = EmailService::new(&arc) {
-        if let Err(e) = email_service
+    let email_status = if !arc.emails_enabled() {
+        EmailStatus::Disabled
+    } else if let Ok(email_service) = EmailService::new(&arc) {
+        if email_service
             .send_invitation_email(
                 &invitation.receiver_email,
                 &current_user.username,
@@ -59,17 +75,23 @@ pub async fn exec(
                 invitation_expiration_days,
             )
             .await
+            .is_err()
         {
-            // Log the error but don't fail the invitation creation
             log::warn!(
-                "Failed to send invitation email to {}: {}",
-                invitation.receiver_email,
-                e
+                "SMTP submission failed for invitation {}",
+                created_invitation.id
             );
+            EmailStatus::Failed
+        } else {
+            EmailStatus::Accepted
         }
     } else {
-        log::warn!("Email service not configured, skipping invitation email");
-    }
+        log::warn!("Could not initialize invitation mailer");
+        EmailStatus::Failed
+    };
 
-    Ok(HttpResponse::Created().json(created_invitation))
+    Ok(HttpResponse::Created().json(CreatedInvitation {
+        invitation: created_invitation,
+        email_status,
+    }))
 }

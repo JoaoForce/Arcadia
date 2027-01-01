@@ -18,9 +18,8 @@
       </div>
     </div>
     <div v-else class="invitation-sent">
-      <template v-if="publicArcadiaSettings.emails_enabled">Invitation sent!</template>
-      <template v-else>Emails aren't enabled, you need to give the registration link to the on your own.</template>
-      Registration link:
+      <p role="status">{{ t('user.invitation_' + (createdInvitation.email_status ?? 'unknown')) }}</p>
+      {{ t('user.registration_link') }}
       <br />
       <span class="link">
         {{ `${domain}/register?invitation_key=${createdInvitation?.invitation_key}` }}
@@ -59,7 +58,7 @@ const invitation = ref<SentInvitation>({
 
 const domain = window.location.origin
 
-const createdInvitation = ref<Invitation>()
+const createdInvitation = ref<Invitation & { email_status?: 'accepted' | 'disabled' | 'failed' }>()
 
 const sendNewInvitation = () => {
   loading.value = true
