@@ -840,6 +840,10 @@
     "paranoia_uploads_anonymity_warning": "Alterar anonimato das publicações"
   },
   "css_sheet": {
+    "edit_sheet": "Editar tema CSS",
+    "css_content": "Conteúdo CSS",
+    "save": "Salvar tema CSS",
+    "preview_image_url": "URL da imagem de prévia",
     "create_sheet": "Criar tema CSS",
     "css_sheet": "Tema CSS | Temas CSS"
   },

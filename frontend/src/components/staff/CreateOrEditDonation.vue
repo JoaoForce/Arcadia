@@ -2,8 +2,7 @@
   <Form
     v-if="componentReady"
     class="donation-dialog"
-    v-slot="$form"
-    :initialValues="donation"
+    :initialValues="{ amount: donation.amount, note: donation.note, donated_at: donatedAtDate }"
     :resolver="resolver"
     @submit="save"
     validateOnSubmit
@@ -19,7 +18,6 @@
       <FloatLabel>
         <UserSearchBar
           v-model="donorUsername"
-          name="donated_by_id"
           placeholder=""
           :initialValue="donorUsername"
           :clearInputOnSelect="false"
@@ -28,8 +26,8 @@
         />
         <label>{{ t('donation.donated_by') }}</label>
       </FloatLabel>
-      <Message v-if="$form.donated_by_id?.invalid" severity="error" size="small" variant="simple">
-        {{ $form.donated_by_id.error?.message }}
+      <Message v-if="donorError" severity="error" size="small" variant="simple">
+        {{ t('donation.donor_required') }}
       </Message>
     </div>
 
@@ -51,7 +49,7 @@
 
 <script setup lang="ts">
 import { FloatLabel, InputNumber, Textarea, Button, DatePicker, Message } from 'primevue'
-import { Form, type FormResolverOptions, type FormSubmitEvent } from '@primevue/forms'
+import { Form, type FormSubmitEvent } from '@primevue/forms'
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createDonation, editDonation, type DonationSearchResult, type UserLite, type UserCreatedDonation, type Donation } from '@/services/api-schema'
@@ -77,27 +75,32 @@ const donation = ref<UserCreatedDonation>({
 })
 
 const componentReady = ref(false)
+const donorError = ref(false)
+const selectedName = ref('')
 const donorUsername = ref('')
 const donatedAtDate = ref<Date | null>(null)
 const loading = ref(false)
 const isEditMode = computed(() => !!props.initialDonation)
 
 const onDonorSelected = (user: UserLite) => {
+  donorError.value = false
+  selectedName.value = user.username
   donation.value.donated_by_id = user.id
 }
 
-const resolver = ({ values }: FormResolverOptions) => {
-  const errors: Partial<Record<keyof UserCreatedDonation, { message: string }[]>> = {}
+const resolver = () => {
+  const errors: Partial<Record<'donorName', { message: string }[]>> = {}
 
-  if (!values.donated_by_id || values.donated_by_id === 0) {
-    errors.donated_by_id = [{ message: t('donation.donor_required') }]
+  donorError.value = !donation.value.donated_by_id || selectedName.value !== donorUsername.value
+  if (donorError.value) {
+    errors.donorName = [{ message: t('donation.donor_required') }]
   }
 
   return { errors }
 }
 
 const save = async ({ valid }: FormSubmitEvent) => {
-  if (!valid) return
+  if (!valid || donorError.value) return
 
   loading.value = true
 
@@ -111,16 +114,16 @@ const save = async ({ valid }: FormSubmitEvent) => {
       note: donation.value.note,
     })
       .then((data) => {
-        showToast('Success', t('donation.donation_edited_success'), 'success', 2000)
+        showToast('', t('donation.donation_edited_success'), 'success', 2000)
         emit('edited', data)
       })
       .finally(() => {
         loading.value = false
       })
   } else {
-    createDonation(donation.value)
+    createDonation({ ...donation.value, donated_at: donatedAtDate.value?.toISOString() ?? null })
       .then((data) => {
-        showToast('Success', t('donation.donation_created_success'), 'success', 2000)
+        showToast('', t('donation.donation_created_success'), 'success', 2000)
         emit('created', data)
       })
       .finally(() => {
@@ -137,6 +140,7 @@ onMounted(() => {
       donated_at: props.initialDonation.donated_at,
       note: props.initialDonation.note,
     }
+    selectedName.value = props.initialDonation.donated_by.username
     donorUsername.value = props.initialDonation.donated_by.username
     donatedAtDate.value = new Date(props.initialDonation.donated_at)
   }
