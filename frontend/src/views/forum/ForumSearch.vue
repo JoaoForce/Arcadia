@@ -1,8 +1,8 @@
 <template>
   <ContentContainer class="search-form">
     <FloatLabel>
-      <InputText v-model="searchForm.thread_name" size="small" />
-      <label for="name">{{ t('forum.thread_name') }}</label>
+      <InputText id="ForumSearch-name" v-model="searchForm.thread_name" size="small" />
+      <label for="ForumSearch-name">{{ t('forum.thread_name') }}</label>
     </FloatLabel>
     <div class="text-center">
       <Button :label="t('general.search')" size="small" @click="updateUrl" />

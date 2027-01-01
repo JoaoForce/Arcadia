@@ -2,8 +2,8 @@
   <ContentContainer>
     <Form>
       <FloatLabel>
-        <InputText v-model="form.name" name="name" size="small" style="width: 40%" />
-        <label for="name">{{ t('general.name') }}</label>
+        <InputText id="NewCollageView-name" v-model="form.name" name="name" size="small" style="width: 40%" />
+        <label for="NewCollageView-name">{{ t('general.name') }}</label>
       </FloatLabel>
       <div class="line">
         <FloatLabel>
@@ -13,12 +13,12 @@
       </div>
       <!-- <TitleGroupTagsInput v-model="form.tags" /> -->
       <FloatLabel>
-        <Textarea v-model="form.description" name="description" rows="5" class="w-full" />
-        <label for="description">{{ t('general.description') }}</label>
+        <Textarea id="NewCollageView-description" v-model="form.description" name="description" rows="5" class="w-full" />
+        <label for="NewCollageView-description">{{ t('general.description') }}</label>
       </FloatLabel>
       <FloatLabel>
-        <InputText v-model="form.cover" name="cover" size="small" style="width: 40%" />
-        <label for="cover">{{ t('collage.cover_url') }}</label>
+        <InputText id="NewCollageView-cover" v-model="form.cover" name="cover" size="small" style="width: 40%" />
+        <label for="NewCollageView-cover">{{ t('collage.cover_url') }}</label>
       </FloatLabel>
       <div class="text-center mt-3">
         <Button :label="t('collage.create')" :loading @click="sendCollage" />

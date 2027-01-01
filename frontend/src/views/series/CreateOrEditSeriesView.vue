@@ -13,8 +13,8 @@
       <div class="line">
         <div>
           <FloatLabel>
-            <InputText size="small" v-model="seriesForm.name" name="name" />
-            <label for="name">{{ t('general.name') }}</label>
+            <InputText id="CreateOrEditSeriesView-name" size="small" v-model="seriesForm.name" name="name" />
+            <label for="CreateOrEditSeriesView-name">{{ t('general.name') }}</label>
           </FloatLabel>
           <Message v-if="$form.name?.invalid" severity="error" size="small" variant="simple">
             {{ $form.name.error?.message }}
@@ -23,8 +23,8 @@
       </div>
       <div>
         <FloatLabel>
-          <Textarea v-model="seriesForm.description" name="description" class="description" autoResize rows="5" />
-          <label for="description">{{ t('general.description') }}</label>
+          <Textarea id="CreateOrEditSeriesView-description" v-model="seriesForm.description" name="description" class="description" autoResize rows="5" />
+          <label for="CreateOrEditSeriesView-description">{{ t('general.description') }}</label>
         </FloatLabel>
         <Message v-if="$form.description?.invalid" severity="error" size="small" variant="simple">
           {{ $form.description.error?.message }}

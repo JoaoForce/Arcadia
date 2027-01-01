@@ -5,8 +5,8 @@
   </Message>
   <Form v-slot="$form" :initialValues="newConversation" :resolver @submit="sendConversation" validateOnSubmit :validateOnValueUpdate="false" validateOnBlur>
     <FloatLabel class="conversation-subject" variant="in">
-      <InputText v-model="newConversation.subject" name="subject" :format="false" />
-      <label for="master_group_id">{{ t('conversation.subject') }}</label>
+      <InputText id="NewConversationView-subject" v-model="newConversation.subject" name="subject" :format="false" />
+      <label for="NewConversationView-subject">{{ t('conversation.subject') }}</label>
     </FloatLabel>
     <Message v-if="$form.subject?.invalid" severity="error" size="small" variant="simple">
       {{ $form.subject.error.message }}

@@ -1,8 +1,8 @@
 <template>
   <ContentContainer class="search-form">
     <FloatLabel>
-      <InputText v-model="searchForm.name" size="small" @keyup.enter="updateUrl" />
-      <label for="name">{{ t('general.name') }}</label>
+      <InputText id="TitleGroupTagsView-name" v-model="searchForm.name" size="small" @keyup.enter="updateUrl" />
+      <label for="TitleGroupTagsView-name">{{ t('general.name') }}</label>
     </FloatLabel>
     <div class="show-deleted">
       <Checkbox v-model="searchForm.show_deleted" inputId="show_deleted" size="small" binary />

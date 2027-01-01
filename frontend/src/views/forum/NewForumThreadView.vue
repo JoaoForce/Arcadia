@@ -2,8 +2,8 @@
   <div class="title">{{ t('forum.new_thread') }}</div>
   <Form v-slot="$form" :initialValues="newThread" :resolver @submit="sendThread" validateOnSubmit :validateOnValueUpdate="false" validateOnBlur>
     <FloatLabel class="thread-name" variant="in">
-      <InputText v-model="newThread.name" name="name" :format="false" />
-      <label for="master_group_id">{{ t('forum.thread_name') }}</label>
+      <InputText id="NewForumThreadView-subject" v-model="newThread.name" name="name" :format="false" />
+      <label for="NewForumThreadView-subject">{{ t('forum.thread_name') }}</label>
     </FloatLabel>
     <Message v-if="$form.name?.invalid" severity="error" size="small" variant="simple">
       {{ $form.name.error.message }}

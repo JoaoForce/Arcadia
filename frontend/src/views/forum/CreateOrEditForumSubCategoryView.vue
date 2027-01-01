@@ -3,8 +3,8 @@
     <div class="title">{{ pageTitle }}</div>
     <Form v-if="!isEditMode || formData.id !== undefined" v-slot="$form" :initialValues="formData" :resolver @submit="onFormSubmit">
       <FloatLabel>
-        <InputText v-model="formData.name" name="name" :class="{ 'p-invalid': $form.name?.invalid }" />
-        <label for="name">{{ t('forum.subcategory_name') }}</label>
+        <InputText id="CreateOrEditForumSubCategoryView-name" v-model="formData.name" name="name" :class="{ 'p-invalid': $form.name?.invalid }" />
+        <label for="CreateOrEditForumSubCategoryView-name">{{ t('forum.subcategory_name') }}</label>
       </FloatLabel>
       <Message v-if="$form.name?.invalid" severity="error" size="small" variant="simple">
         {{ $form.name.error?.message }}
