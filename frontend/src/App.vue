@@ -93,18 +93,9 @@ router.beforeEach((to, from, next) => {
     if (isTwoFactorAuthenticationSetupNeeded(to)) {
       return next({ path: TWO_FACTOR_AUTHENTICATION_SETUP_PATH, query: { redirect: to.fullPath } })
     }
-    if (to.meta.dynamicDocumentTitle) {
-      /*
-        The View for this route handles it's own
-        document title because it's dynamic.
-      */
-      return next()
-    }
+    // Keep a resolved entity title during pagination, but never inherit it on a different path.
+    if (to.meta.dynamicDocumentTitle && to.path === from.path && to.name === from.name) return next()
 
-    /*
-      Favour a custom document title if is defined, otherwise,
-      fall back to use the route name at least.
-    */
     const titleKey = 'page_titles.' + String(to.name)
     const title = getPage(to.name)?.[0] || (te(titleKey) ? t(titleKey) : to.meta.documentTitle || to.name)
     document.title = `${title} - ${siteName}`

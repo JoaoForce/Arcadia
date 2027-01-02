@@ -113,7 +113,7 @@ const fetchSeries = () => {
       series.value = data.series
       titleGroupStats.value = data.title_group_stats
       relatedThreads.value = data.related_threads ?? []
-      document.title = `${series.value?.name} - ${siteName}`
+      if (series.value?.name) document.title = `${series.value.name} - ${siteName}`
     })
   }
 }

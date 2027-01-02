@@ -2,7 +2,7 @@
   <header id="top-bar">
     <div class="top-bar-inner">
       <div class="brand-and-nav">
-        <RouterLink to="/" class="brand-link" aria-label="Arcadia NZB Home">
+        <RouterLink to="/" class="brand-link" :aria-label="locale === 'pt-BR' ? 'Arcadia NZB — Início' : 'Arcadia NZB Home'">
           <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
             <path d="M16 3L2 28h7.2L16 15.4 22.8 28H30L16 3Z" fill="currentColor" />
             <path d="M12.6 22.5h6.8L16 16.2l-3.4 6.3Z" fill="currentColor" opacity="0.45" />

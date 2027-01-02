@@ -1,3 +1,4 @@
+import { getNzbStats, searchNzbReleases } from '@/services/api/nzbService'
 import { it, expect, vi } from 'vitest'
 import { shallowMount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
@@ -23,7 +24,7 @@ vi.mock('vue-router', () => ({
   RouterLink: { name: 'RouterLink', template: '<a><slot/></a>' },
   useRouter: () => ({ currentRoute: { value: { query: { tab: session.tab } } } }),
 }))
-vi.mock('@/services/api/nzbService', () => ({ getNzbStats: async () => null, searchNzbReleases: async () => ({ items: [], total: 0 }) }))
+vi.mock('@/services/api/nzbService', () => ({ getNzbStats: vi.fn(async () => null), searchNzbReleases: vi.fn(async () => ({ items: [], total: 0 })) }))
 
 const routes = ['nzbModeration', ...staffDashboardTabs.map((t) => t.value)]
 it.each(routes)('selects the authorized Portuguese panel for %s', (tab) => {
@@ -51,4 +52,18 @@ it.each(routes)('selects the authorized Portuguese panel for %s', (tab) => {
       expect(wrapper.get('.staff-content-card h2').text()).toBe(title)
       wrapper.unmount()
     })
+})
+
+it.each(routes)('denies direct access to %s without loading administrative data', (tab) => {
+  session.permissions = []
+  session.tab = tab
+  vi.clearAllMocks()
+  const wrapper = shallowMount(StaffDashboardView, { global: { plugins: [createI18n({ legacy: false, locale: 'pt-BR', messages: { 'pt-BR': pt } })] } })
+  expect(wrapper.get('h1').text()).toBe('Acesso restrito')
+  expect(wrapper.find('nav').exists()).toBe(false)
+  expect(wrapper.find('.staff-content-card').exists()).toBe(false)
+  expect(wrapper.get('router-link-stub').attributes('to')).toBe('/anime')
+  expect(getNzbStats).not.toHaveBeenCalled()
+  expect(searchNzbReleases).not.toHaveBeenCalled()
+  wrapper.unmount()
 })

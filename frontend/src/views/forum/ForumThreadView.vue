@@ -241,7 +241,7 @@ const fetchForumThreadPostsFromUrl = () => {
 onMounted(() => {
   Promise.all([getForumThread(+route.params.id!), fetchForumThreadPostsFromUrl()]).then(([thread]) => {
     forumThread.value = thread
-    document.title = forumThread.value ? `${forumThread.value.name} - ${siteName}` : `Forum thread - ${siteName}`
+    if (forumThread.value) document.title = `${forumThread.value.name} - ${siteName}`
   })
 })
 

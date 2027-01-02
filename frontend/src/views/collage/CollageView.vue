@@ -186,7 +186,7 @@ const fetchCollage = () => {
       is_subscribed: collageResponse.is_subscribed,
     }
     titleGroupStats.value = collageResponse.title_group_stats
-    document.title = collage.value ? `${collage.value.name} - ${siteName}` : `Collage - ${siteName}`
+    if (collage.value) document.title = `${collage.value.name} - ${siteName}`
   })
 }
 

@@ -1,5 +1,5 @@
 <template>
-  <nav class="primary-nav" aria-label="Primary">
+  <nav class="primary-nav" :aria-label="locale === 'pt-BR' ? 'Principal' : 'Primary'">
     <RouterLink v-for="item in navLinks" :key="item.to" :to="item.to" class="nav-link" :class="{ 'is-active': item.isActive }">
       {{ item.label }}
     </RouterLink>
