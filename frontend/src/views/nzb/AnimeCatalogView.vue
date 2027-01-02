@@ -29,7 +29,7 @@
           }}
         </p>
       </div>
-      <div class="flex flex-wrap align-items-center gap-3">
+      <div class="catalog-actions flex flex-wrap align-items-center gap-3">
         <div class="section-tablist" role="tablist" :aria-label="pt ? 'Modo do catálogo de animes' : 'Anime catalog mode'">
           <button
             id="tab-catalog-local"
@@ -70,12 +70,60 @@
     <div v-if="activeSection === 'catalog'" role="tabpanel" aria-labelledby="tab-catalog-local">
       <div class="filter-bar mb-3">
         <div class="filter-selects">
-          <Select v-model="selectedGenre" :options="genreOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-          <Select v-model="selectedYear" :options="yearOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-          <Select v-model="selectedFormat" :options="formatOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-          <Select v-model="selectedAudio" :options="audioOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-          <Select v-model="selectedSubs" :options="subsOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
-          <Select v-model="selectedRes" :options="resOptions" option-label="label" option-value="value" size="small" class="filter-pill" />
+          <Select
+            v-model="selectedGenre"
+            :aria-label="pt ? 'Gênero' : 'Genre'"
+            :options="genreOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+            class="filter-pill"
+          />
+          <Select
+            v-model="selectedYear"
+            :aria-label="pt ? 'Ano' : 'Year'"
+            :options="yearOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+            class="filter-pill"
+          />
+          <Select
+            v-model="selectedFormat"
+            :aria-label="pt ? 'Formato' : 'Format'"
+            :options="formatOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+            class="filter-pill"
+          />
+          <Select
+            v-model="selectedAudio"
+            :aria-label="pt ? 'Áudio' : 'Audio'"
+            :options="audioOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+            class="filter-pill"
+          />
+          <Select
+            v-model="selectedSubs"
+            :aria-label="pt ? 'Legendas' : 'Subtitles'"
+            :options="subsOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+            class="filter-pill"
+          />
+          <Select
+            v-model="selectedRes"
+            :aria-label="pt ? 'Resolução' : 'Resolution'"
+            :options="resOptions"
+            option-label="label"
+            option-value="value"
+            size="small"
+            class="filter-pill"
+          />
         </div>
 
         <div class="view-switcher">
@@ -1087,6 +1135,11 @@ onMounted(() => {
   font-weight: 500;
 }
 
+.catalog-actions,
+.section-tablist {
+  min-width: 0;
+  max-width: 100%;
+}
 .section-tablist {
   display: flex;
   overflow-x: auto;
@@ -1756,5 +1809,54 @@ onMounted(() => {
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+@media (width < 576px) {
+  .catalog-actions,
+  .section-tablist {
+    width: 100%;
+  }
+  .section-tablist {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .section-tab-btn {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    min-width: 0;
+    padding: 0.5rem 0.2rem;
+    overflow-wrap: anywhere;
+    gap: 0.25rem;
+  }
+  .filter-bar {
+    padding: 0.5rem;
+    gap: 0.5rem;
+  }
+  .filter-selects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .filter-pill {
+    min-width: 0;
+    width: 100%;
+  }
+  .filter-pill :deep(.p-select-label) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 0.5rem;
+    font-size: 0.85rem;
+  }
+  .filter-pill :deep(.p-select-dropdown) {
+    width: 1.5rem;
+  }
+  .view-switcher {
+    margin-left: auto;
+  }
+  .filter-divider {
+    display: none;
+  }
 }
 </style>
