@@ -11,10 +11,13 @@ use crate::{
     handlers::external_db::get_musicbrainz_data::build_musicbrainz_client,
     middlewares::rate_limit::RateLimitPolicy,
     services::{
+        anime_hub_service::AnimeHubState,
         auth::Auth,
         home_cache_service::HomePageCache,
         image_host_service::{ImageHost, configured_image_host},
         image_service::validate_image_url,
+        mal_service::MalRankingCache,
+        nzb_integrations::CircuitBreakerRegistry,
         oauth::{AuthorizationCode, ExpiringTokens},
     },
 };
@@ -33,6 +36,7 @@ pub(crate) const OUTBOUND_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 fn outbound_client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .no_proxy()
+        .user_agent("Arcadia-NZB/1.0")
         .timeout(OUTBOUND_REQUEST_TIMEOUT)
         .connect_timeout(OUTBOUND_CONNECT_TIMEOUT)
 }
@@ -56,6 +60,13 @@ pub struct Arcadia {
     pub config: Config,
     /// Rate limiting policy compiled from the configuration. `None` disables rate limiting.
     pub rate_limit_policy: Option<Arc<RateLimitPolicy>>,
+    /// Shared circuit breaker state across requests for outbound NZB integrations.
+    pub integration_breakers: CircuitBreakerRegistry,
+    /// 6-hour in-memory TTL cache for MyAnimeList rankings.
+    pub mal_ranking_cache: MalRankingCache,
+    /// 24-hour cached AniDB title dump, Fribb cross-map, and rate-limited AniDB HTTP client state.
+    pub anime_hub: AnimeHubState,
+    pub(crate) completeness: handlers::nzb::completeness::CompletenessState,
 }
 
 impl Deref for Arcadia {
@@ -133,6 +144,10 @@ impl Arcadia {
             image_host: configured_image_host(&config),
             config,
             rate_limit_policy,
+            integration_breakers: CircuitBreakerRegistry::default(),
+            mal_ranking_cache: MalRankingCache::default(),
+            anime_hub: AnimeHubState::default(),
+            completeness: Default::default(),
         })
     }
 

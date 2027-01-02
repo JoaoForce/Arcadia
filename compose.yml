@@ -24,6 +24,7 @@ services:
     volumes:
       - ./config.yml:/app/config.yml:ro
     environment:
+      ARCADIA_API__HOST: ${ARCADIA_API__HOST:-0.0.0.0}
       ARCADIA_DATABASE__HOST: db
       ARCADIA_DATABASE__PORT: 5432
       ARCADIA_DATABASE__USER: ${ARCADIA_DATABASE__USER:-arcadia}
@@ -53,6 +54,7 @@ services:
           action: restart
 
   tracker:
+    profiles: [legacy-bittorrent, full]
     build:
       context: ./
       dockerfile: tracker/arcadia_tracker/Dockerfile
@@ -103,6 +105,12 @@ services:
         - arcadia_config
     ports:
       - 5173:80
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     depends_on:
       backend:
         condition: service_started

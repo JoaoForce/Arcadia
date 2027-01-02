@@ -1,15 +1,15 @@
 <template>
   <div class="actions text-center">
-    <RouterLink to="/css-sheets/new" v-if="showStaffActions">
-      <i class="pi pi-plus" style="color: var(--p-text-color)" v-tooltip.top="t('css_sheet.create_sheet')" />
+    <RouterLink class="staff-create" to="/css-sheets/new" v-if="showStaffActions">
+      <i class="pi pi-plus" aria-hidden="true" /> {{ t('css_sheet.create_sheet') }}
     </RouterLink>
   </div>
   <div class="sheets">
     <div v-for="sheet in cssSheets" :key="sheet.name" class="sheet">
-      <img :src="sheet.preview_image_url" width="300em" alt="CSS Sheet Image" class="cursor-pointer" @click="emit('sheetClicked', sheet)" />
+      <img :src="sheet.preview_image_url" width="300" :alt="sheet.name" class="cursor-pointer" @click="emit('sheetClicked', sheet)" />
       <div class="name">
         {{ sheet.name }} <span v-if="defaultSheetName === sheet.name">({{ t('general.default') }})</span>
-        <RouterLink :to="{ name: 'EditCssSheet', params: { name: sheet.name } }">
+        <RouterLink :aria-label="t('user_settings.edit_css_sheet')" :to="{ name: 'EditCssSheet', params: { name: sheet.name } }">
           <i v-if="showStaffActions" class="pi pi-pen-to-square ml-1" style="color: var(--p-text-color)" v-tooltip.top="t('user_settings.edit_css_sheet')" />
         </RouterLink>
       </div>
@@ -46,10 +46,16 @@ onMounted(() => {
 .sheets {
   display: flex;
   flex-wrap: wrap;
-  max-width: 70vw;
+  max-width: 100%;
 }
 .sheet {
+  min-width: 0;
   margin: 0.5rem;
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+  }
   .name {
     text-align: center;
     font-weight: bold;

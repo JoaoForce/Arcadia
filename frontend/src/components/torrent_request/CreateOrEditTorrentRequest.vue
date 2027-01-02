@@ -250,13 +250,14 @@
             {{ $form.description.error?.message }}
           </Message>
         </div>
+        <Message v-if="moderatedFields.length" severity="warn" class="mt-3">{{ t('communityUi.moderated_criteria', [moderatedFields.join(', ')]) }}</Message>
         <div class="bounty-section">
           <span class="font-bold">{{ t('torrent_request.bounty') }}</span> <TorrentRequestVoteInputs ref="torrentRequestVoteInputsRef" />
         </div>
       </div>
       <div class="flex justify-content-center">
         <Button
-          label="Create torrent request"
+          :label="t('torrent_request.new_request')"
           type="submit"
           icon="pi pi-check"
           size="small"
@@ -272,6 +273,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { legacyTracker } from '@/services/legacy'
+import { moderatedNzbCriteria } from '@/services/requestRelease'
 import FloatLabel from 'primevue/floatlabel'
 import InputText from 'primevue/inputtext'
 import Textarea from 'primevue/textarea'
@@ -299,6 +302,7 @@ import {
 } from '@/services/helpers'
 import { useTitleGroupStore } from '@/stores/titleGroup'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { nextTick } from 'vue'
 import type { VNodeRef } from 'vue'
 import { pick } from 'lodash-es'
@@ -337,9 +341,17 @@ const isLogRequired = ref(false)
 
 const creatingTorrentRequest = ref(false)
 const titleGroupStore = ref(useTitleGroupStore())
+const moderatedFields = computed(() =>
+  legacyTracker
+    ? []
+    : moderatedNzbCriteria({ ...torrentRequestForm.value, minimum_log_score: isLogRequired.value ? 0 : undefined }).map((key) =>
+        t('torrent_request.acceptable_' + key),
+      ),
+)
 const mediaKind = computed(() => getMediaKind(titleGroupStore.value.content_type, torrentRequestForm.value.book_format))
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const route = useRoute()
 const torrentRequestVoteInputsRef = ref<InstanceType<typeof TorrentRequestVoteInputs>>()
 const userStore = useUserStore()
 
@@ -415,6 +427,18 @@ const validateButtonDisabled = computed(() => {
   return titleGroupStore.value.id === 0 && !props.initialTorrentRequest
 })
 
+function parseQueryNonNegInt(val: unknown): number | null {
+  if (typeof val !== 'string' && typeof val !== 'number') return null
+  const str = String(val).trim()
+  if (!/^\d+$/.test(str)) return null
+  const n = Number.parseInt(str, 10)
+  return Number.isSafeInteger(n) && n >= 0 ? n : null
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
 onMounted(() => {
   if (props.initialTorrentRequest) {
     Object.assign(torrentRequestForm.value, pick(props.initialTorrentRequest, Object.keys(torrentRequestForm.value)))
@@ -428,6 +452,52 @@ onMounted(() => {
         }
       })
     })
+  } else {
+    const season = parseQueryNonNegInt(route.query.season)
+    const episode = parseQueryNonNegInt(route.query.episode)
+    const pt = locale.value === 'pt-BR'
+    let changed = false
+
+    if (season !== null || episode !== null) {
+      if (!(torrentRequestForm.value.edition_name ?? '').trim()) {
+        if (season !== null && episode !== null) {
+          torrentRequestForm.value.edition_name = season === 0 ? `E${pad2(episode)}` : `S${pad2(season)}E${pad2(episode)}`
+        } else if (season !== null) {
+          torrentRequestForm.value.edition_name =
+            season === 0 ? (pt ? 'Especiais' : 'Specials') : pt ? `Temporada ${season} (S${pad2(season)})` : `Season ${season} (S${pad2(season)})`
+        } else if (episode !== null) {
+          torrentRequestForm.value.edition_name = `E${pad2(episode)}`
+        }
+        changed = true
+      }
+
+      if (!(torrentRequestForm.value.description ?? '').trim()) {
+        if (season !== null && episode !== null) {
+          const code = season === 0 ? `S00E${pad2(episode)}` : `S${pad2(season)}E${pad2(episode)}`
+          torrentRequestForm.value.description = pt ? `Solicitação de release NZB para o episódio ${code}.` : `Requesting an NZB release for episode ${code}.`
+        } else if (season !== null) {
+          const code = `S${pad2(season)}`
+          torrentRequestForm.value.description = pt
+            ? `Solicitação de release NZB para a temporada ${season} (${code}).`
+            : `Requesting an NZB release for season ${season} (${code}).`
+        } else if (episode !== null) {
+          const code = `E${pad2(episode)}`
+          torrentRequestForm.value.description = pt ? `Solicitação de release NZB para o episódio ${code}.` : `Requesting an NZB release for episode ${code}.`
+        }
+        changed = true
+      }
+
+      if (changed) {
+        nextTick().then(() => {
+          try {
+            formRef.value?.setFieldValue('edition_name', torrentRequestForm.value.edition_name)
+            formRef.value?.setFieldValue('description', torrentRequestForm.value.description)
+          } catch {
+            // ignore if form fields are not registered yet
+          }
+        })
+      }
+    }
   }
 })
 </script>

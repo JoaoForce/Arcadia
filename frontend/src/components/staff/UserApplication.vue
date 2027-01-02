@@ -92,13 +92,13 @@ const updateApplication = (status: UserApplicationStatus) => {
 }
 .status {
   .pending {
-    color: var(--p-yellow-400);
+    color: var(--color-warning);
   }
   .accepted {
-    color: var(--p-green-400);
+    color: var(--color-success);
   }
   .rejected {
-    color: var(--p-red-400);
+    color: var(--color-danger);
   }
 }
 .buttons {

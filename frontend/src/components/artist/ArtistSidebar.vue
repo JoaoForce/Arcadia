@@ -17,17 +17,12 @@
     <ContentContainer :container-title="t('community.statistics')">
       <div>{{ t('artist.title_groups') }}: {{ formatNumber(artist.title_groups_amount) }}</div>
       <div>{{ t('edition_group.edition_group', 2) }}: {{ formatNumber(artist.edition_groups_amount) }}</div>
-      <div>{{ t('statistics.torrents') }}: {{ formatNumber(artist.torrents_amount) }}</div>
-      <div>{{ t('torrent.seeders') }}: {{ formatNumber(artist.seeders_amount) }}</div>
-      <div>{{ t('torrent.leecher', 2) }}: {{ formatNumber(artist.leechers_amount) }}</div>
-      <div>{{ t('user.snatches') }}: {{ formatNumber(artist.snatches_amount) }}</div>
-      <div>{{ t('stats.total_size') }}: {{ bytesToReadable(artist.total_size) }}</div>
     </ContentContainer>
     <CatalogStats :titleGroupStats />
     <ContentContainer v-if="sortedTags.length > 0" :container-title="t('general.tags')">
       <div class="tags">
         <span v-for="[name, count] in sortedTags" :key="name" class="tag">
-          <RouterLink :to="{ path: '/torrents', query: { title_group_tags: name } }">{{ name }}</RouterLink>
+          <RouterLink :to="{ path: '/catalog', query: { title_group_tags: name } }">{{ name }}</RouterLink>
           ({{ formatNumber(count) }})
         </span>
       </div>
@@ -46,7 +41,7 @@ import CatalogStats from '@/components/stats/CatalogStats.vue'
 import { useI18n } from 'vue-i18n'
 import LoadingImage from '../LoadingImage.vue'
 import { SiteHighlightItemType, type Artist, type RelatedForumThread, type TitleGroupStatsResponse } from '@/services/api-schema'
-import { formatNumber, bytesToReadable } from '@/services/helpers'
+import { formatNumber } from '@/services/helpers'
 
 const { t } = useI18n()
 

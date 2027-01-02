@@ -33,6 +33,7 @@
     >
       <div class="card">
         <DataTable
+          class="staff-conversations"
           :value="searchResults"
           size="small"
           :sortField="searchForm.order_by_column"
@@ -44,7 +45,7 @@
           <Column :header="t('conversation.subject')" sortable :sortField="ConversationSearchOrderByColumn.Subject">
             <template #body="slotProps">
               <RouterLink :to="`/conversation/${slotProps.data.conversation_id}`">
-                {{ slotProps.data.subject }}
+                {{ staffConversationSubject(slotProps.data.sender_id, slotProps.data.subject, t) }}
               </RouterLink>
               <div class="md:hidden muted">
                 <UsernameEnriched
@@ -133,6 +134,7 @@
 </template>
 
 <script setup lang="ts">
+import { staffConversationSubject } from '@/services/staffDashboard'
 import TimeAgo from '@/components/TimeAgo.vue'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'

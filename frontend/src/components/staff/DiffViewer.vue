@@ -45,11 +45,11 @@ const computeInlineDiff = (oldVal: unknown, newVal: unknown): string => {
 }
 
 :deep(.removed) {
-  background: color-mix(in srgb, var(--p-red-500) 20%, transparent);
+  background: color-mix(in srgb, var(--color-danger) 20%, transparent);
   text-decoration: line-through;
 }
 
 :deep(.added) {
-  background: color-mix(in srgb, var(--p-green-500) 20%, transparent);
+  background: color-mix(in srgb, var(--color-success) 20%, transparent);
 }
 </style>

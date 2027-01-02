@@ -1,6 +1,6 @@
 <template>
   <!-- spacing between the placeholders comes from a gap class set by the caller, to match the real list -->
-  <div class="flex flex-column" aria-hidden="true">
+  <div class="flex flex-column" role="status" :aria-label="$t('general.loading')">
     <Skeleton v-for="n in count" :key="n" :height borderRadius="10px" />
   </div>
 </template>

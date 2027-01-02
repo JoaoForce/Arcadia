@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH target AS (\n                SELECT\n                    tg.id,\n                    tg.master_group_id,\n                    tg.series_id,\n                    m.tvdb_id,\n                    m.tmdb_id,\n                    m.primary_season\n                FROM title_groups tg\n                LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id\n                WHERE tg.id = $1\n            )\n            SELECT\n                tg.id AS title_group_id,\n                tg.name AS title,\n                m.primary_season\n            FROM title_groups tg\n            JOIN target t ON tg.id <> t.id\n            LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id\n            WHERE tg.content_type NOT IN ('movie', 'music', 'book')\n              AND COALESCE(LOWER(m.format_kind), 'tv') NOT IN ('filme', 'especial', 'ova')\n              AND (\n                  (t.master_group_id IS NOT NULL AND tg.master_group_id = t.master_group_id)\n                  OR (t.series_id IS NOT NULL AND tg.series_id = t.series_id)\n                  OR (\n                      (\n                          (t.tvdb_id IS NOT NULL AND m.tvdb_id = t.tvdb_id)\n                          OR (t.tmdb_id IS NOT NULL AND m.tmdb_id = t.tmdb_id)\n                      )\n                      AND m.primary_season IS NOT NULL\n                      AND m.primary_season IS DISTINCT FROM COALESCE(t.primary_season, 1)\n                  )\n              )\n            ORDER BY m.primary_season ASC NULLS LAST, tg.id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "title_group_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "primary_season",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "primary_season"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c9200966f33d3d966f216ebc6a721c6e50db89d148214e250f83f92361979162"
+}

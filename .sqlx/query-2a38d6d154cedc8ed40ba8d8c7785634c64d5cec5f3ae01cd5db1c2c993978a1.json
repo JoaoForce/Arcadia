@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                created_by_id,\n                created_at\n            FROM torrents\n            WHERE id = $1 AND deleted_at IS NULL FOR SHARE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_by_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "torrents",
+            "name": "created_by_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "torrents",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "2a38d6d154cedc8ed40ba8d8c7785634c64d5cec5f3ae01cd5db1c2c993978a1"
+}

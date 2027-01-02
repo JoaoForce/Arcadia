@@ -843,8 +843,8 @@ impl ConnectionPool {
                     CASE WHEN $1 = 'title_group_original_release_date' AND $6 = 'desc' THEN tg.original_release_date END DESC NULLS LAST,
                     CASE WHEN $1 = 'torrent_size' AND $6 = 'asc' THEN MIN(t.size) END ASC,
                     CASE WHEN $1 = 'torrent_size' AND $6 = 'desc' THEN MAX(t.size) END DESC,
-                    CASE WHEN $1 = 'torrent_created_at' AND $6 = 'asc' THEN MIN(t.created_at) END ASC,
-                    CASE WHEN $1 = 'torrent_created_at' AND $6 = 'desc' THEN MAX(t.created_at) END DESC,
+                    CASE WHEN $1 = 'torrent_created_at' AND $6 = 'asc' THEN COALESCE(MIN(t.created_at), (SELECT MIN(nr.created_at) FROM nzb_releases nr WHERE nr.title_group_id = tg.id AND nr.deleted_at IS NULL AND nr.status = 'approved')) END ASC NULLS LAST,
+                    CASE WHEN $1 = 'torrent_created_at' AND $6 = 'desc' THEN COALESCE(MAX(t.created_at), (SELECT MAX(nr.created_at) FROM nzb_releases nr WHERE nr.title_group_id = tg.id AND nr.deleted_at IS NULL AND nr.status = 'approved')) END DESC NULLS LAST,
                     CASE WHEN $1 = 'torrent_seeders' AND $6 = 'asc' THEN MIN(t.seeders) END ASC,
                     CASE WHEN $1 = 'torrent_seeders' AND $6 = 'desc' THEN MAX(t.seeders) END DESC,
                     CASE WHEN $1 = 'torrent_leechers' AND $6 = 'asc' THEN MIN(t.leechers) END ASC,
@@ -893,7 +893,27 @@ impl ConnectionPool {
                     EXISTS (SELECT 1 FROM unnest(tg.name_aliases) alias WHERE alias ILIKE '%' || $10 || '%')
                 )
                 AND ($11::TEXT IS NULL OR EXISTS (SELECT 1 FROM unnest(tg.external_links) link WHERE rtrim(link, '/') = $11))
-                AND ($12::BOOLEAN IS TRUE OR t.id IS NOT NULL)
+                AND (
+                    $12::BOOLEAN IS TRUE
+                    OR t.id IS NOT NULL
+                    OR (
+                        $4::BOOLEAN IS NULL
+                        AND $5::BOOLEAN IS NULL
+                        AND $24::BOOLEAN IS NULL
+                        AND $7::INT IS NULL
+                        AND CARDINALITY($18::video_resolution_enum[]) = 0
+                        AND CARDINALITY($19::language_enum[]) = 0
+                        AND $20::INT IS NULL
+                        AND $29::INT IS NULL
+                        AND EXISTS (
+                            SELECT 1 FROM nzb_releases nr
+                            WHERE nr.title_group_id = tg.id
+                              AND nr.deleted_at IS NULL
+                              AND nr.status = 'approved'
+                              AND (eg.id IS NULL OR nr.edition_group_id IS NULL OR nr.edition_group_id = eg.id)
+                        )
+                    )
+                )
                 AND ($13::BIGINT IS NULL OR tg.series_id = $13)
                 AND ($14::INT IS NULL OR EXISTS (SELECT 1 FROM collage_entry ce WHERE ce.title_group_id = tg.id AND ce.collage_id = $14))
                 AND (CARDINALITY($15::content_type_enum[]) = 0 OR tg.content_type = ANY($15))
@@ -1068,9 +1088,36 @@ impl ConnectionPool {
                     LIMIT 1
                 ) AS next_upload
                 WHERE CARDINALITY(previous_upload.picked_title_group_ids) < $1::BIGINT
+            ),
+            nzb_latest AS (
+                SELECT sub.title_group_id, MAX(sub.created_at) AS created_at, MAX(sub.id) AS upload_id
+                FROM (
+                    SELECT COALESCE(nr.title_group_id, eg.title_group_id) AS title_group_id, nr.created_at, nr.id
+                    FROM nzb_releases nr
+                    LEFT JOIN edition_groups eg ON eg.id = nr.edition_group_id
+                    WHERE nr.deleted_at IS NULL
+                      AND nr.status = 'approved'
+                      AND COALESCE(nr.title_group_id, eg.title_group_id) IS NOT NULL
+                    ORDER BY nr.created_at DESC, nr.id DESC
+                    LIMIT 200
+                ) sub
+                GROUP BY sub.title_group_id
+                ORDER BY created_at DESC, upload_id DESC
+                LIMIT $1::BIGINT
+            ),
+            combined_latest AS (
+                SELECT u.title_group_id, MAX(u.created_at) AS created_at, MAX(u.upload_id) AS upload_id
+                FROM (
+                    SELECT title_group_id, created_at, torrent_id::BIGINT AS upload_id FROM latest_title_groups
+                    UNION ALL
+                    SELECT title_group_id, created_at, upload_id FROM nzb_latest
+                ) u
+                GROUP BY u.title_group_id
+                ORDER BY created_at DESC, upload_id DESC
+                LIMIT $1::BIGINT
             )
-            SELECT tg.id, tg.name, tg.covers,
-            tg.category AS "category: _", tg.content_type AS "content_type: _",
+            SELECT tg.id AS "id!", tg.name AS "name!", tg.covers AS "covers!",
+            tg.category AS "category: _", tg.content_type AS "content_type!: _",
             ARRAY(
                 SELECT tag.name
                 FROM title_group_applied_tags applied_tag
@@ -1078,7 +1125,7 @@ impl ConnectionPool {
                 WHERE applied_tag.title_group_id = tg.id AND tag.deleted_at IS NULL
             )::TEXT[] AS "tags!",
             tg.original_release_date,
-            tg.original_release_date_only_year_known,
+            tg.original_release_date_only_year_known AS "original_release_date_only_year_known!",
             tg.platform AS "platform: _",
             '[]'::jsonb AS "edition_groups!: _",
             '[]'::jsonb AS "affiliated_artists!: _",
@@ -1087,7 +1134,7 @@ impl ConnectionPool {
                 ELSE NULL
             END AS "series: _",
             tg.user_rating_average,
-            tg.user_rating_count,
+            tg.user_rating_count AS "user_rating_count!",
             COALESCE((
                 SELECT jsonb_agg(jsonb_build_object(
                     'external_link', r.external_link, 'rating', r.rating,
@@ -1096,10 +1143,10 @@ impl ConnectionPool {
                 FROM public_ratings r
                 WHERE r.external_link = ANY(tg.external_links) AND r.rating IS NOT NULL
             ), '[]') AS "public_ratings!: _"
-            FROM latest_title_groups
-            JOIN title_groups tg ON tg.id = latest_title_groups.title_group_id
+            FROM combined_latest
+            JOIN title_groups tg ON tg.id = combined_latest.title_group_id
             LEFT JOIN series s ON s.id = tg.series_id
-            ORDER BY latest_title_groups.created_at DESC, latest_title_groups.torrent_id DESC
+            ORDER BY combined_latest.created_at DESC, combined_latest.upload_id DESC
             "#,
             limit,
         )

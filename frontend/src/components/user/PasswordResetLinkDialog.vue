@@ -6,7 +6,7 @@
         <InputText :modelValue="generatedToken.reset_url" size="small" readonly fluid />
         <Button :label="t('general.copy')" size="small" icon="pi pi-copy" @click="copyResetUrl" />
       </div>
-      <p>{{ t('user.password_reset_link_expires', [timeAgo(generatedToken.expires_at)]) }}</p>
+      <p>{{ t('user.password_reset_link_expires', [timeAgo(generatedToken.expires_at, locale)]) }}</p>
     </template>
     <template v-else>
       <p>{{ t('user.password_reset_link_revokes_previous') }}</p>
@@ -25,7 +25,7 @@ import { Button, InputText } from 'primevue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps<{
   userId: number

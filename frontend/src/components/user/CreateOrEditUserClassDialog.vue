@@ -4,7 +4,7 @@
       <InputText name="name" v-model="userClass.name" />
       <label>{{ t('general.name') }}</label>
     </FloatLabel>
-    <FloatLabel style="width: 30em">
+    <FloatLabel style="width: 100%">
       <Select
         v-model="userClass.previous_user_class"
         :options="availableClasses.filter((userClass) => userClass.name !== initialUserClass?.name)"
@@ -30,7 +30,7 @@
       </div>
     </div>
 
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.max_snatches_per_day" name="max_snatches_per_day" :min="0" />
       <label>{{ t('user_class.max_snatches_per_day') }}</label>
     </FloatLabel>
@@ -41,15 +41,15 @@
 
     <h3>{{ t('user_class.requirements') }}</h3>
 
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.required_uploaded" name="required_uploaded" :min="0" />
       <label>{{ t('user_class.required_uploaded') }}</label>
     </FloatLabel>
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.required_downloaded" name="required_downloaded" :min="0" />
       <label>{{ t('user_class.required_downloaded') }}</label>
     </FloatLabel>
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.required_ratio" name="required_ratio" :min="0" :minFractionDigits="2" :maxFractionDigits="2" />
       <label>{{ t('user_class.required_ratio') }}</label>
     </FloatLabel>
@@ -65,23 +65,23 @@
       <InputNumber v-model="userClass.required_forum_posts_in_unique_threads" name="required_forum_posts_in_unique_threads" :min="0" />
       <label>{{ t('user_class.required_forum_posts_in_unique_threads') }}</label>
     </FloatLabel>
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.required_torrent_uploads" name="required_torrent_uploads" :min="0" />
       <label>{{ t('user_class.required_torrent_uploads') }}</label>
     </FloatLabel>
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.required_torrent_uploads_in_unique_title_groups" name="required_torrent_uploads_in_unique_title_groups" :min="0" />
       <label>{{ t('user_class.required_torrent_uploads_in_unique_title_groups') }}</label>
     </FloatLabel>
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.required_torrent_snatched" name="required_torrent_snatched" :min="0" />
       <label>{{ t('user_class.required_torrent_snatched') }}</label>
     </FloatLabel>
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.required_seeding_size" name="required_seeding_size" :min="0" />
       <label>{{ t('user_class.required_seeding_size') }}</label>
     </FloatLabel>
-    <FloatLabel>
+    <FloatLabel v-if="legacyTracker">
       <InputNumber v-model="userClass.required_average_seeding_time_in_hours" name="required_average_seeding_time_in_hours" :min="0" />
       <label>{{ t('user_class.required_average_seeding_time_in_hours') }}</label>
     </FloatLabel>
@@ -92,7 +92,7 @@
     <h3 class="mt-5">{{ t('user_class.new_permissions') }}</h3>
     <FloatLabel>
       <MultiSelect
-        v-model="userClass.new_permissions"
+        v-model="editablePermissions"
         :options="allPermissions"
         optionLabel="label"
         optionValue="value"
@@ -115,6 +115,7 @@ import { ref, onMounted, computed, toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { rawToDisplayBp, displayToRawBp } from '@/services/helpers'
 import { createUserClass, editUserClass, UserPermission, type UserClass, type UserCreatedUserClass } from '@/services/api-schema'
+import { visibleSetting, mergeSettings, legacyTracker } from '@/services/legacy'
 import { showToast } from '@/main'
 import { usePublicArcadiaSettingsStore } from '@/stores/publicArcadiaSettings'
 
@@ -163,11 +164,20 @@ const displayPromotionCostBonusPoints = computed({
 const loading = ref(false)
 const isEditMode = computed(() => !!props.initialUserClass)
 
+const editablePermissions = computed({
+  get: () => userClass.value.new_permissions.filter(visibleSetting),
+  set: (value: UserPermission[]) => {
+    userClass.value.new_permissions = mergeSettings(userClass.value.new_permissions, value)
+  },
+})
+
 const allPermissions = computed(() =>
-  Object.values(UserPermission).map((permission) => ({
-    value: permission,
-    label: t(`user_permissions.${permission}`),
-  })),
+  Object.values(UserPermission)
+    .filter(visibleSetting)
+    .map((permission) => ({
+      value: permission,
+      label: t(`user_permissions.${permission}`),
+    })),
 )
 
 const save = () => {
@@ -192,7 +202,7 @@ onMounted(() => {
 
 <style scoped>
 .user-class-dialog {
-  width: 60vw;
+  width: min(48rem, 80vw);
   max-width: 800px;
   display: flex;
   flex-direction: column;
@@ -218,7 +228,8 @@ onMounted(() => {
 }
 
 .permissions-select {
-  min-width: 100%;
+  width: 100%;
+  min-width: 0;
 }
 
 .permissions-select :deep(.p-multiselect-label) {
@@ -226,8 +237,39 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
+.user-class-dialog :deep(.p-floatlabel) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.user-class-dialog :deep(.p-floatlabel > label) {
+  position: static;
+  order: -1;
+  white-space: normal;
+  transform: none;
+  line-height: 1.4;
+  margin: 0;
+  margin-bottom: 0.5rem;
+}
+.user-class-dialog :deep(.p-inputtext) {
+  min-width: 0;
+  width: 100%;
+}
 h3 {
   margin: 0;
   font-size: 1.2rem;
+}
+.permissions-select :deep(.p-chip) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.permissions-select :deep(.p-chip-label) {
+  min-width: 0;
+  white-space: normal;
+}
+.permissions-select :deep(.p-chip-remove-icon) {
+  flex-shrink: 0;
 }
 </style>

@@ -19,7 +19,7 @@ export function refreshNotificationCounts() {
       for (const key of Object.keys(counts) as (keyof NotificationCounts)[]) {
         if (counts[key] > notificationsStore[key]) {
           // the tag makes several tabs reporting the same increase replace each other's notification
-          new Notification(config.site_name, { body: i18n.global.t(`user.${key}`, [counts[key]]), tag: key, icon: '/favicon.ico' })
+          new Notification(config.site_name, { body: i18n.global.t(`user.${key}`, [counts[key]]), tag: key, icon: '/favicon.svg' })
         }
       }
     }
@@ -36,7 +36,8 @@ export function startNotificationPolling() {
   if (pollInterval) return
 
   if (window.Notification?.permission === 'default') Notification.requestPermission()
-  navigator.locks.request('arcadia-notification-polling', () => {
+  // Web Locks API is only available in secure contexts (HTTPS / localhost).
+  navigator.locks?.request('arcadia-notification-polling', () => {
     isLeaderTab = true
     // never resolves, so the lock is held until the tab closes
     return new Promise(() => {})

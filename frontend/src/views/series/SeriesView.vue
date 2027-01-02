@@ -22,7 +22,7 @@
       </div>
       <TitleGroupPreviewModeSelect />
       <PaginatedResults :totalPages :initialPage :totalItems :pageSize @change-page="changePage($event.page)">
-        <TitleGroupList :titleGroups :skeletonCount="loading ? pageSize : 0" />
+        <TitleGroupList :titleGroups :nzbByTitleGroup :skeletonCount="loading ? pageSize : 0" />
       </PaginatedResults>
     </div>
     <SeriesSidebar :series :titleGroupStats v-model:relatedThreads="relatedThreads" class="sidebar" />
@@ -83,7 +83,7 @@ const userStore = useUserStore()
 const series = ref<Series>()
 const titleGroupStats = ref<TitleGroupStatsResponse>()
 const relatedThreads = ref<RelatedForumThread[]>([])
-const { titleGroups, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(25)
+const { titleGroups, nzbByTitleGroup, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(25)
 let initialPage: number | null = null
 
 const siteName = config.site_name
@@ -113,7 +113,7 @@ const fetchSeries = () => {
       series.value = data.series
       titleGroupStats.value = data.title_group_stats
       relatedThreads.value = data.related_threads ?? []
-      document.title = `${series.value?.name} - ${siteName}`
+      if (series.value?.name) document.title = `${series.value.name} - ${siteName}`
     })
   }
 }

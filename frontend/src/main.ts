@@ -1,3 +1,5 @@
+import primePt from './i18n/prime-pt-BR.json'
+import { charcoal, primary } from './palette'
 import { createApp, toRaw } from 'vue'
 import App from './App.vue'
 import { referrerPolicy } from './services/helpers'
@@ -19,6 +21,7 @@ import { definePreset } from '@primeuix/themes'
 import { createI18n } from 'vue-i18n'
 import en from './i18n/en.json'
 import fr from './i18n/fr.json'
+import ptBR from './i18n/pt-BR.json'
 
 const app = createApp(App)
 // called by the referrerpolicy bindings the templates get at build time (vite-plugins/referrer-policy.ts)
@@ -26,41 +29,17 @@ app.config.globalProperties.$referrerPolicy = referrerPolicy
 
 const CustomThemePreset = definePreset(Aura, {
   semantic: {
-    // Aura's dark scheme uses 400 as the primary color, 300 on hover and 200 when active
-    primary: {
-      50: '#eefcf6',
-      100: '#d8f8eb',
-      200: '#b6f1d9',
-      300: '#8be9c2',
-      400: '#5fe1ab',
-      500: '#29d68e',
-      600: '#21b074',
-      700: '#22875d',
-      800: '#1b6a49',
-      900: '#15563b',
-      950: '#0c3122',
-    },
+    primary,
     colorScheme: {
+      light: {
+        primary: { color: '{primary.700}', hoverColor: '{primary.800}', activeColor: '{primary.900}', contrastColor: '{surface.0}' },
+        text: { mutedColor: '{surface.600}' },
+      },
       dark: {
-        // 800 is the page background and 900 the container/content background
-        surface: {
-          0: '#ffffff',
-          50: '{neutral.50}',
-          100: '{neutral.100}',
-          200: '{neutral.200}',
-          300: '{neutral.300}',
-          400: '{neutral.400}',
-          500: '{neutral.500}',
-          600: '{neutral.600}',
-          700: '#3f3f3f',
-          800: '#2f2f2f',
-          900: '#1d1d1d',
-          950: '#121212',
-        },
-        // Aura's default zinc 900, kept so accordions, tabs, tables... stay distinct from the 900 containers inside them
-        content: {
-          background: '{zinc.900}',
-        },
+        surface: charcoal,
+        content: { background: '{surface.900}', borderColor: '{surface.600}', hoverBackground: '{surface.700}' },
+        formField: { background: '{surface.800}', borderColor: '{surface.500}', hoverBorderColor: '{surface.400}', placeholderColor: '{surface.400}' },
+        text: { color: '{surface.50}', mutedColor: '{surface.400}', hoverMutedColor: '{surface.300}' },
       },
     },
   },
@@ -73,7 +52,7 @@ const CustomThemePreset = definePreset(Aura, {
             secondary: {
               background: '{surface.700}',
               hoverBackground: '{surface.600}',
-              activeBackground: '{surface.500}',
+              activeBackground: '{surface.600}',
               borderColor: '{surface.700}',
               hoverBorderColor: '{surface.600}',
               activeBorderColor: '{surface.500}',
@@ -84,17 +63,20 @@ const CustomThemePreset = definePreset(Aura, {
     },
   },
 })
+const savedLocale = localStorage.getItem('arcadia_locale')
 const i18n = createI18n({
-  locale: 'en',
+  locale: savedLocale === 'en' ? 'en' : 'pt-BR',
   fallbackLocale: 'en', // Fallback if a translation is missing
   messages: {
     en,
     fr,
+    'pt-BR': ptBR,
   },
 })
 
 app.use(createPinia())
 app.use(PrimeVue, {
+  ...(savedLocale === 'en' ? {} : { locale: primePt }),
   theme: {
     preset: CustomThemePreset,
     options: {

@@ -34,8 +34,6 @@
     </div>
     <h3>{{ t('stats.user_flux') }}</h3>
     <Chart class="chart" :options="userFluxChartOptions" />
-    <h3>{{ t('stats.torrent_clients_repartition') }}</h3>
-    <Chart class="chart" :options="torrentClientChartOptions" />
     <h3>{{ t('stats.users_per_country') }}</h3>
     <Chart class="map-chart" constructor-type="mapChart" :options="countriesChartOptions" />
   </div>
@@ -51,7 +49,7 @@ import Select from 'primevue/select'
 import FloatLabel from 'primevue/floatlabel'
 import { useI18n } from 'vue-i18n'
 import { getUserStats, StatsInterval, type UserStatsResponse } from '@/services/api-schema'
-import { baseChartOptions, CHART_COLORS, sideLegend, textColor, MapChart as Chart } from '@/services/charts'
+import { baseChartOptions, CHART_COLORS, textColor, MapChart as Chart } from '@/services/charts'
 import { formatDateToLocalString, formatDateTimeLabel, formatNumber } from '@/services/helpers'
 
 const { t } = useI18n()
@@ -102,7 +100,6 @@ const loading = ref(false)
 const userStats = ref<UserStatsResponse>()
 
 // Clients below that share of the pie are summed into a single "other clients" slice.
-const OTHER_CLIENTS_MIN_PERCENTAGE = 0.5
 
 const userFluxChartOptions = computed<Highcharts.Options>(() => {
   if (!userStats.value) return {}
@@ -134,53 +131,6 @@ const userFluxChartOptions = computed<Highcharts.Options>(() => {
         return `<b>${this.category}</b><br/>${this.series.name}: ${formatNumber(this.y ?? 0)}`
       },
     },
-  }
-})
-
-const torrentClientChartOptions = computed<Highcharts.Options>(() => {
-  if (!userStats.value || !userStats.value.torrent_clients) return {}
-  const clients = userStats.value.torrent_clients
-  const total = clients.reduce((sum, client) => sum + client.count, 0)
-  const data: { name: string; y: number }[] = []
-  let otherClientsCount = 0
-  for (const client of clients) {
-    if (total > 0 && (client.count / total) * 100 < OTHER_CLIENTS_MIN_PERCENTAGE) {
-      otherClientsCount += client.count
-    } else {
-      data.push({ name: client.client, y: client.count })
-    }
-  }
-  if (otherClientsCount > 0) {
-    data.push({ name: t('stats.other_clients'), y: otherClientsCount })
-  }
-  return {
-    ...baseChartOptions,
-    chart: { ...baseChartOptions.chart, type: 'pie' },
-    tooltip: {
-      pointFormat: '{series.name}: <b>{point.y} ({point.percentage:.1f}%)</b>',
-    },
-    plotOptions: {
-      pie: {
-        allowPointSelect: true,
-        cursor: 'pointer',
-        dataLabels: {
-          enabled: true,
-          format: '<b>{point.name}</b>: {point.percentage:.1f}%',
-          style: {
-            color: textColor(),
-          },
-        },
-        showInLegend: true,
-      },
-    },
-    series: [
-      {
-        type: 'pie',
-        name: t('stats.torrent_clients'),
-        data,
-      },
-    ],
-    legend: sideLegend(),
   }
 })
 

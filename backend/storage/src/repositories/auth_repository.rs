@@ -225,7 +225,8 @@ impl ConnectionPool {
             APIKey,
             r#"
             SELECT id, created_at, last_used_at, name, last_four,
-                   scopes as "scopes: Vec<APIKeyScope>"
+                   scopes as "scopes: Vec<APIKeyScope>",
+                   daily_download_limit, daily_search_limit
             FROM api_keys
             WHERE user_id = $1
             ORDER BY created_at DESC
@@ -284,6 +285,14 @@ impl ConnectionPool {
         created_api_key: &UserCreatedAPIKey,
         current_user_id: i32,
     ) -> Result<CreatedAPIKey> {
+        if created_api_key.daily_download_limit.is_some_and(|v| v <= 0)
+            || created_api_key.daily_search_limit.is_some_and(|v| v <= 0)
+        {
+            return Err(Error::NzbInvalid(
+                "daily API key limits must be positive".to_owned(),
+            ));
+        }
+
         let value: String = Alphanumeric.sample_string(&mut rng(), API_KEY_LENGTH);
         let value_hash = hash_secret(&value);
 
@@ -292,23 +301,57 @@ impl ConnectionPool {
         let api_key = sqlx::query_as!(
             APIKey,
             r#"
-            INSERT INTO api_keys (name, value_hash, last_four, scopes, user_id)
-            SELECT $1::VARCHAR, $2::BYTEA, $3::VARCHAR, $4::api_key_scope_enum[], $5::INT
+            INSERT INTO api_keys (name, value_hash, last_four, scopes, user_id, daily_download_limit, daily_search_limit)
+            SELECT $1::VARCHAR, $2::BYTEA, $3::VARCHAR, $4::api_key_scope_enum[], $5::INT, $7::INT, $8::INT
             WHERE (SELECT COUNT(*) FROM api_keys WHERE user_id = $5) < $6
             RETURNING id, created_at, last_used_at, name, last_four,
-                      scopes as "scopes: Vec<APIKeyScope>"
+                      scopes as "scopes: Vec<APIKeyScope>",
+                      daily_download_limit, daily_search_limit
             "#,
             created_api_key.name,
             &value_hash[..],
             &value[value.len() - 4..],
             &created_api_key.scopes as &[APIKeyScope],
             current_user_id,
-            MAXIMUM_API_KEYS_PER_USER
+            MAXIMUM_API_KEYS_PER_USER,
+            created_api_key.daily_download_limit,
+            created_api_key.daily_search_limit
         )
         .fetch_optional(&self.pool)
         .await
         .map_err(Error::CouldNotCreateAPIKey)?
         .ok_or(Error::TooManyAPIKeys(MAXIMUM_API_KEYS_PER_USER))?;
+
+        Ok(CreatedAPIKey { api_key, value })
+    }
+
+    /// Replaces an API key's secret atomically while preserving its id, scopes, and quotas.
+    pub async fn rotate_api_key(
+        &self,
+        api_key_id: i64,
+        current_user_id: i32,
+    ) -> Result<CreatedAPIKey> {
+        let value: String = Alphanumeric.sample_string(&mut rng(), API_KEY_LENGTH);
+        let value_hash = hash_secret(&value);
+
+        let api_key = sqlx::query_as!(
+            APIKey,
+            r#"
+            UPDATE api_keys
+            SET value_hash = $3::BYTEA, last_four = $4::VARCHAR, last_used_at = NULL
+            WHERE id = $1 AND user_id = $2
+            RETURNING id, created_at, last_used_at, name, last_four,
+                      scopes as "scopes: Vec<APIKeyScope>",
+                      daily_download_limit, daily_search_limit
+            "#,
+            api_key_id,
+            current_user_id,
+            &value_hash[..],
+            &value[value.len() - 4..]
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(Error::APIKeyNotFound)?;
 
         Ok(CreatedAPIKey { api_key, value })
     }

@@ -1,7 +1,7 @@
 <template>
   <div class="donations-table">
     <div class="actions text-center mb-3" v-if="userStore.permissions.includes('create_donation')" style="color: var(--p-text-color)">
-      <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('donation.create_donation')" @click="openDialog()" />
+      <button type="button" class="staff-create" @click="openDialog()"><i class="pi pi-plus" aria-hidden="true" /> {{ t('donation.create_donation') }}</button>
     </div>
     <DonationSearchForm v-if="initialForm" ref="searchFormRef" :loading :initialForm />
     <PaginatedResults
@@ -12,7 +12,8 @@
       :pageSize
       @changePage="searchFormRef.changePage($event.page)"
     >
-      <DataTable :value="donations" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort">
+      <DataTable :value="donations" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort"
+        ><template #empty>{{ t('stats.no_data') }}</template>
         <Column field="amount" :header="t('donation.amount')" sortable style="width: 11em">
           <template #body="slotProps">
             {{ slotProps.data.amount.toFixed(2) }}
@@ -49,6 +50,15 @@
         </Column>
         <Column :header="t('general.action', 2)" style="width: 6em">
           <template #body="slotProps">
+            <Button
+              v-if="userStore.permissions.includes('delete_donation')"
+              text
+              severity="danger"
+              size="small"
+              icon="pi pi-trash"
+              :aria-label="t('general.delete') + ' #' + slotProps.data.id"
+              @click="pending = slotProps.data"
+            />
             <i
               v-if="canEdit(slotProps.data)"
               class="pi pi-pen-to-square cursor-pointer"
@@ -60,7 +70,15 @@
       </DataTable>
     </PaginatedResults>
     <Dialog closeOnEscape modal :header="isEditMode() ? t('donation.edit_donation') : t('donation.create_donation')" v-model:visible="dialogVisible">
-      <CreateOrEditDonation :initialDonation="donationBeingEdited" @created="onDonationCreated" @edited="onDonationEdited" />
+      <CreateOrEditDonation :initialDonation="donationBeingEdited" @created="onDonationCreated" @edited="onDonationCreated" />
+    </Dialog>
+    <Dialog modal :visible="!!pending" :header="t('general.delete')" :closable="!deleting" @update:visible="pending = undefined">
+      <p v-if="pending">
+        {{ locale === 'pt-BR' ? 'Excluir registro de doação' : 'Delete donation record' }} #{{ pending.id }} · {{ pending.donated_by.username }} · USD
+        {{ pending.amount }}?
+      </p>
+      <Button :label="t('general.cancel')" text :disabled="deleting" @click="pending = undefined" />
+      <Button :label="t('general.delete')" severity="danger" :loading="deleting" @click="removeDonation" />
     </Dialog>
   </div>
 </template>
@@ -71,14 +89,14 @@ import TimeAgo from '@/components/TimeAgo.vue'
 import { ref, onMounted, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { Column, DataTable, Dialog } from 'primevue'
+import { Button, Column, DataTable, Dialog } from 'primevue'
 import {
+  deleteDonation,
   searchDonations,
   DonationOrderBy,
   OrderByDirection,
   type DonationSearchResult,
   type SearchDonationsRequest,
-  type Donation,
 } from '@/services/api-schema'
 import CreateOrEditDonation from '@/components/staff/CreateOrEditDonation.vue'
 import DonationSearchForm from '@/components/staff/DonationSearchForm.vue'
@@ -88,7 +106,7 @@ import type { VNodeRef } from 'vue'
 import UsernameEnriched from '../user/UsernameEnriched.vue'
 import { useSortQuery } from '@/composables/useSortQuery'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const userStore = useUserStore()
 const route = useRoute()
 
@@ -124,12 +142,19 @@ const onDonationCreated = () => {
   loadFormFromUrl()
 }
 
-const onDonationEdited = (editedDonation: Donation) => {
-  const index = donations.value?.findIndex((d) => d.id === editedDonation.id)
-  if (index !== undefined && index !== -1 && donations.value) {
-    donations.value[index] = { ...donations.value[index], ...editedDonation }
-  }
-  dialogVisible.value = false
+const pending = ref<DonationSearchResult>()
+const deleting = ref(false)
+const removeDonation = () => {
+  if (!pending.value || deleting.value) return
+  deleting.value = true
+  deleteDonation({ id: pending.value.id })
+    .then(() => {
+      pending.value = undefined
+      loadFormFromUrl()
+    })
+    .finally(() => {
+      deleting.value = false
+    })
 }
 
 const search = (form: SearchDonationsRequest) => {

@@ -16,7 +16,7 @@
       </div>
       <div class="rating">
         <div class="logo-and-note" :class="{ 'cursor-pointer': userRatingCount > 0 }" @click="userRatingCount > 0 && openRatings()">
-          <img :src="averageIcon?.icon_url ?? '/favicon.ico'" alt="rating icon" class="logo" />
+          <img :src="averageIcon?.icon_url ?? '/favicon.svg'" alt="rating icon" class="logo" />
         </div>
         <div class="votes">
           <UserRatingDisplay :rating="userRatingAverage" hideIcon class="rating-value" />

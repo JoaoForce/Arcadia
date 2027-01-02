@@ -23,26 +23,33 @@
             <i v-tooltip.top="t('general.bookmark')" class="pi pi-bookmark" />
           </div>
           <div>
-            <!-- <i
-              v-if="titleGroupAndAssociatedData.title_group.created_by_id === userStore.id || userStore.class === 'staff'"
-              v-tooltip.top="t('general.edit')"
-              class="pi pi-pen-to-square"
-              @click="editTitleGroupDialogVisible = true"
-            /> -->
-            <i @click="uploadTorrent" v-tooltip.top="t('torrent.upload_torrent')" class="pi pi-upload" />
-            <i
+            <button
+              type="button"
+              v-if="!torrentRequestAndAssociatedData.torrent_request.filled_at"
+              @click="uploadTorrent"
+              v-tooltip.top="t('torrent.upload_torrent')"
+              :aria-label="t('torrent.upload_torrent')"
+            >
+              <span class="pi pi-upload" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               v-if="canUnfillTorrentRequest"
               @click="unfillTorrentRequestDialogVisible = true"
               v-tooltip.top="t('torrent_request.unfill_request')"
-              class="pi pi-undo"
-            />
-            <i
+              :aria-label="t('torrent_request.unfill_request')"
+            >
+              <span class="pi pi-undo" aria-hidden="true" /> {{ t('torrent_request.unfill_request') }}
+            </button>
+            <button
+              type="button"
               v-if="canDeleteTorrentRequest"
               @click="deleteTorrentRequestDialogVisible = true"
               v-tooltip.top="t('torrent_request.delete_request')"
-              class="pi pi-trash"
-            />
-            <!-- <i @click="requestTorrent" v-tooltip.top="t('torrent.request_format')" class="pi pi-shopping-cart" /> -->
+              :aria-label="t('torrent_request.delete_request')"
+            >
+              <span class="pi pi-trash" aria-hidden="true" />
+            </button>
           </div>
         </div>
         <Dialog closeOnEscape modal :header="t('torrent_request.delete_request')" v-model:visible="deleteTorrentRequestDialogVisible">
@@ -109,6 +116,7 @@ import { computed, ref, watch } from 'vue'
 import { Dialog } from 'primevue'
 import BBCodeRenderer from '@/components/community/BBCodeRenderer.vue'
 import DeleteTorrentRequestDialog from '@/components/torrent_request/DeleteTorrentRequestDialog.vue'
+import { legacyTracker } from '@/services/legacy'
 import UnfillTorrentRequestDialog from '@/components/torrent_request/UnfillTorrentRequestDialog.vue'
 import TorrentRequestUnfillsTable from '@/components/torrent_request/TorrentRequestUnfillsTable.vue'
 import TitleGroupSidebar from '@/components/title_group/TitleGroupSidebar.vue'
@@ -125,6 +133,7 @@ import TorrentRequestComments from '@/components/torrent_request/TorrentRequestC
 import {
   createTorrentRequestCommentsSubscription,
   getTitleGroupInfoLite,
+  getMe,
   getTorrentRequest,
   removeTorrentRequestCommentsSubscription,
   type TorrentRequestAndAssociatedData,
@@ -187,7 +196,7 @@ const uploadTorrent = () => {
         titleGroupStore.original_release_date_only_year_known = titleGroupLite.original_release_date_only_year_known
         titleGroupStore.edition_groups = titleGroupLite.edition_groups
       }
-      router.push({ path: '/upload' })
+      router.push({ path: '/nzb/upload', query: { request: torrentRequestAndAssociatedData.value?.torrent_request.id } })
     })
   }
 }
@@ -225,6 +234,10 @@ const torrentRequestUnfilled = () => {
   unfillTorrentRequestDialogVisible.value = false
   showToast('', t('torrent_request.unfill_successful'), 'success', 3000, true, 'tr')
   fetchTorrentRequest()
+  getMe().then(({ user }) => {
+    userStore.bonus_points = user.bonus_points
+    userStore.uploaded = user.uploaded
+  })
 }
 
 const voted = (vote: TorrentRequestVoteHierarchy) => {
@@ -245,7 +258,8 @@ const commentDeleted = (commentId: number) => {
 const filled = (torrentId: number, fillerIsUploader: boolean) => {
   if (torrentRequestAndAssociatedData.value) {
     torrentRequestAndAssociatedData.value.torrent_request.filled_at = new Date().toISOString()
-    torrentRequestAndAssociatedData.value.torrent_request.filled_by_torrent_id = torrentId
+    if (legacyTracker) torrentRequestAndAssociatedData.value.torrent_request.filled_by_torrent_id = torrentId
+    else torrentRequestAndAssociatedData.value.torrent_request.filled_by_nzb_id = torrentId
     torrentRequestAndAssociatedData.value.filled_by_user = {
       id: userStore.id,
       username: userStore.username,
@@ -257,7 +271,6 @@ const filled = (torrentId: number, fillerIsUploader: boolean) => {
         return accumulator + currentObject.bounty_upload
       }, 0) / (fillerIsUploader ? 1 : 2)
     userStore.uploaded += totalBountyUpload
-    userStore.real_uploaded += totalBountyUpload
     userStore.bonus_points +=
       torrentRequestAndAssociatedData.value.votes.reduce((accumulator, currentObject) => {
         return accumulator + currentObject.bounty_bonus_points
@@ -275,6 +288,23 @@ watch(() => route.params.id, fetchTorrentRequest, { immediate: true })
   align-items: center;
   margin-bottom: 0.25rem;
 }
+.actions button {
+  border: 0;
+  background: transparent;
+  color: var(--p-primary-color);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.actions button:is(:hover, :focus-visible) {
+  background: var(--p-content-hover-background);
+  border-radius: 0.5rem;
+}
+
 .actions i {
   margin: 0 0.5rem;
   color: var(--p-text-color);

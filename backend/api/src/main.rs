@@ -4,6 +4,7 @@ use actix_web::{
     web::{self, Data},
 };
 use arcadia_api::handlers::health::health_check;
+use arcadia_api::middlewares::redact_span::RedactingRootSpanBuilder;
 use arcadia_api::routes::init;
 use arcadia_api::services::demo_service::{DEMO_FIXTURES, DEMO_RESET_SCHEDULE, reset_demo};
 use arcadia_api::services::public_rating_service::run_public_ratings_periodic_task;
@@ -183,8 +184,13 @@ async fn main() -> std::io::Result<()> {
         env!("CARGO_PKG_VERSION")
     );
 
+    let allowed_origin = arc.api.frontend_url.origin().ascii_serialization();
     let server = HttpServer::new(move || {
-        let cors = Cors::permissive();
+        let cors = Cors::default()
+            .allowed_origin(&allowed_origin)
+            .allow_any_method()
+            .allow_any_header()
+            .supports_credentials();
         App::new()
             .wrap(cors)
             .app_data(arc.clone())
@@ -192,7 +198,7 @@ async fn main() -> std::io::Result<()> {
             .route("/health", web::get().to(health_check))
             .service(
                 web::scope("")
-                    .wrap(TracingLogger::default())
+                    .wrap(TracingLogger::<RedactingRootSpanBuilder>::new())
                     // public, and registered before the /api scope so its JWT authentication doesn't apply.
                     // The tracker's spec is reached through the reverse proxy, see frontend/Caddyfile
                     .service(

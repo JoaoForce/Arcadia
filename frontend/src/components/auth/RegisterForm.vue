@@ -20,17 +20,37 @@
       {{ $form.username.error?.message }}
     </Message>
 
-    <Password class="form-item" name="password" :placeholder="t('user.password')" v-model="form.password" toggleMask />
+    <Password
+      :promptLabel="t('auth.prompt')"
+      :weakLabel="t('auth.weak')"
+      :mediumLabel="t('auth.medium')"
+      :strongLabel="t('auth.strong')"
+      class="form-item"
+      name="password"
+      :placeholder="t('user.password')"
+      v-model="form.password"
+      toggleMask
+    />
     <Message v-if="$form.password?.invalid" severity="error" size="small" variant="simple">
       {{ $form.password.error?.message }}
     </Message>
 
-    <Password class="form-item" name="password_verify" :placeholder="t('user.password_verify')" v-model="form.password_verify" toggleMask />
+    <Password
+      :promptLabel="t('auth.prompt')"
+      :weakLabel="t('auth.weak')"
+      :mediumLabel="t('auth.medium')"
+      :strongLabel="t('auth.strong')"
+      class="form-item"
+      name="password_verify"
+      :placeholder="t('user.password_verify')"
+      v-model="form.password_verify"
+      toggleMask
+    />
     <Message v-if="$form.password_verify?.invalid" severity="error" size="small" variant="simple">
       {{ $form.password_verify.error?.message }}
     </Message>
 
-    <Button class="form-item w-full" type="submit" severity="secondary" :loading="loading" :label="t('user.register')" />
+    <Button class="form-item w-full" type="submit" :loading="loading" :label="t('user.register')" />
   </Form>
 </template>
 <script setup lang="ts">

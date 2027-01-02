@@ -1,6 +1,6 @@
 <template>
   <DataTable
-    :value="loading ? [] : staffPMs"
+    :value="loading || failed ? [] : staffPMs"
     :sortField
     :sortOrder
     @sort="onSort"
@@ -9,7 +9,9 @@
   >
     <template #empty>
       <SkeletonList v-if="loading" :count="10" height="2.5rem" class="gap-2" />
-    </template>
+      <div v-else-if="failed" role="alert">{{ t('general.list_failed') }} <Button size="small" :label="t('general.retry')" @click="loadMessages" /></div>
+      <span v-else role="status">{{ t('stats.no_data') }}</span></template
+    >
     <Column :header="t('conversation.subject')" field="subject" sortable>
       <template #body="slotProps">
         <RouterLink :to="`/staff-pm/${slotProps.data.id}`" @click="isPMReadOrResolved(slotProps.data) ? null : (notificationsStore.staff_pm_messages -= 1)">
@@ -52,6 +54,7 @@
 </template>
 
 <script setup lang="ts">
+import Button from 'primevue/button'
 import TimeAgo from '@/components/TimeAgo.vue'
 import { listStaffPMs, OrderByDirection, type StaffPmOverview } from '@/services/api-schema'
 import { useSortQuery } from '@/composables/useSortQuery'
@@ -81,11 +84,18 @@ const isPMReadOrResolved = (p: StaffPmOverview) => {
   return p.last_message.created_by.id === userId || p.resolved
 }
 
-onMounted(() => {
+const failed = ref(false)
+function loadMessages() {
+  loading.value = true
+  failed.value = false
   listStaffPMs()
     .then((data) => (staffPMs.value = data))
+    .catch(() => {
+      failed.value = true
+    })
     .finally(() => (loading.value = false))
-})
+}
+onMounted(loadMessages)
 </script>
 
 <style scoped></style>

@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO nzb_anime_watchlist (\n                user_id, anilist_id, title, status, watched_episodes, total_episodes, notify_new_releases\n            )\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            ON CONFLICT (user_id, title) DO UPDATE SET\n                anilist_id = EXCLUDED.anilist_id,\n                status = EXCLUDED.status,\n                watched_episodes = EXCLUDED.watched_episodes,\n                total_episodes = EXCLUDED.total_episodes,\n                notify_new_releases = EXCLUDED.notify_new_releases,\n                updated_at = NOW()\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_anime_watchlist",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Varchar",
+        "Text",
+        "Varchar",
+        "Int4",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7681506ec567253aeac606fe0bbc3aacf6eb27c10813d51e8be28ba79e850705"
+}

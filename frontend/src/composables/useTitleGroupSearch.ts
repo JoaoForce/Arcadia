@@ -1,6 +1,8 @@
+import { legacyTracker } from '@/services/legacy'
 import { computed, ref } from 'vue'
 import type { LocationQuery, LocationQueryValue } from 'vue-router'
 import { searchTorrents, type TitleGroupHierarchyLite, type TorrentSearch } from '@/services/api-schema'
+import { searchNzbReleases, type NzbReleaseSummary } from '@/services/api/nzbService'
 import { routeValue } from '@/services/helpers'
 
 /**
@@ -9,6 +11,7 @@ import { routeValue } from '@/services/helpers'
  */
 export const useTitleGroupSearch = (initialPageSize: number) => {
   const titleGroups = ref<TitleGroupHierarchyLite[]>([])
+  const nzbByTitleGroup = ref<Record<number, NzbReleaseSummary[]>>({})
   const totalItems = ref(0)
   const pageSize = ref(initialPageSize)
   const loading = ref(false)
@@ -17,15 +20,36 @@ export const useTitleGroupSearch = (initialPageSize: number) => {
   const search = (form: TorrentSearch) => {
     loading.value = true
     pageSize.value = form.page_size
-    return searchTorrents(form)
+    // An NZB-only title has no rows in the legacy torrent join.
+    return searchTorrents(legacyTracker ? form : { ...form, title_group_include_empty_groups: true })
       .then((data) => {
         titleGroups.value = data.results
         totalItems.value = data.total_items
+        if (data.results.length === 0) {
+          nzbByTitleGroup.value = {}
+          return
+        }
+        const ids = data.results.map((tg) => tg.id).join(',')
+        return searchNzbReleases({ title_group_ids: ids, limit: 200 })
+          .then((nzbRes) => {
+            const grouped: Record<number, NzbReleaseSummary[]> = {}
+            for (const item of nzbRes.items) {
+              if (item.title_group_id !== null) {
+                const list = grouped[item.title_group_id] ?? []
+                list.push(item)
+                grouped[item.title_group_id] = list
+              }
+            }
+            nzbByTitleGroup.value = grouped
+          })
+          .catch(() => {
+            nzbByTitleGroup.value = {}
+          })
       })
       .finally(() => (loading.value = false))
   }
 
-  return { titleGroups, totalItems, pageSize, loading, totalPages, search }
+  return { titleGroups, nzbByTitleGroup, totalItems, pageSize, loading, totalPages, search }
 }
 
 const parseArrayParam = (param: LocationQueryValue | LocationQueryValue[] | undefined): string[] => {

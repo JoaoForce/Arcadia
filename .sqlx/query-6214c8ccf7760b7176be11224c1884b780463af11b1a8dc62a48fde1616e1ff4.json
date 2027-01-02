@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE nzb_releases\n            SET clean_title = COALESCE($2, clean_title),\n                title_group_id = COALESCE(title_group_id, $3),\n                season = COALESCE(season, $4),\n                episode = COALESCE(episode, $5),\n                anidb_id = COALESCE(anidb_id, $6),\n                anilist_id = COALESCE(anilist_id, $7),\n                mal_id = COALESCE(mal_id, $8),\n                tvdb_id = COALESCE(tvdb_id, $9),\n                tmdb_id = COALESCE(tmdb_id, $10),\n                imdb_id = COALESCE(imdb_id, $11),\n                updated_at = NOW()\n            WHERE id = $1 AND deleted_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4",
+        "Int2",
+        "Int2",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6214c8ccf7760b7176be11224c1884b780463af11b1a8dc62a48fde1616e1ff4"
+}

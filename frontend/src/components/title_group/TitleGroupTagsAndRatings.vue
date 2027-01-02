@@ -21,7 +21,7 @@
     </a>
     <span>
       <template v-for="(tag, index) in titleGroup.tags" :key="tag">
-        <RouterLink :to="{ path: '/torrents', query: { title_group_tags: tag } }" @click="scrollToTop">{{ tag }}</RouterLink>
+        <RouterLink :to="{ path: '/catalog', query: { title_group_tags: tag } }" @click="scrollToTop">{{ tag }}</RouterLink>
         <template v-if="index < titleGroup.tags.length - 1">, </template>
       </template>
     </span>

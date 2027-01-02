@@ -3,17 +3,17 @@
     <div class="title">{{ isEditMode ? t('css_sheet.edit_sheet') : t('css_sheet.create_sheet') }}</div>
     <div class="line">
       <FloatLabel class="css-name" variant="in">
-        <InputText v-model="cssSheet.name" name="name" :format="false" />
-        <label for="name">{{ t('general.name') }}</label>
+        <InputText id="CreateOrEditCssSheetView-name" v-model="cssSheet.name" name="name" :format="false" />
+        <label for="CreateOrEditCssSheetView-name">{{ t('general.name') }}</label>
       </FloatLabel>
       <FloatLabel class="css-preview-url" variant="in">
-        <InputText v-model="cssSheet.preview_image_url" name="preview_image_url" :format="false" />
-        <label for="preview_image_url">{{ t('css_sheet.preview_image_url') }}</label>
+        <InputText id="CreateOrEditCssSheetView-preview_image_url" v-model="cssSheet.preview_image_url" name="preview_image_url" :format="false" />
+        <label for="CreateOrEditCssSheetView-preview_image_url">{{ t('css_sheet.preview_image_url') }}</label>
       </FloatLabel>
     </div>
     <FloatLabel class="css-content" variant="in">
-      <Textarea v-model="cssSheet.css" name="css" class="textarea pre-style" rows="30" />
-      <label for="css">{{ t('css_sheet.css_content') }}</label>
+      <Textarea id="CreateOrEditCssSheetView-css" v-model="cssSheet.css" name="css" class="textarea pre-style" rows="30" />
+      <label for="CreateOrEditCssSheetView-css">{{ t('css_sheet.css_content') }}</label>
     </FloatLabel>
     <div class="text-center">
       <Button :label="isEditMode ? t('css_sheet.save') : t('css_sheet.create_sheet')" :loading @click="submitSheet" />

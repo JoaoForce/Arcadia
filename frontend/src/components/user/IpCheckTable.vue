@@ -51,7 +51,7 @@ const flagLabel = (value?: boolean | null) => (value == null ? '?' : t(value ? '
 
 <style scoped>
 .flagged {
-  color: var(--p-red-400);
+  color: var(--color-danger);
   font-weight: bold;
 }
 </style>

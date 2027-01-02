@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                tg.id AS title_group_id,\n                tg.name AS title,\n                NULLIF(tg.covers[1], '') AS \"cover_url?\",\n                EXTRACT(YEAR FROM tg.original_release_date)::INT AS \"year?\",\n                tg.content_type AS \"content_type: crate::models::title_group::ContentType\",\n                m.format_kind,\n                m.total_episodes,\n                m.aired_episodes,\n                m.primary_season,\n                m.season_episode_counts AS \"season_episode_counts?: sqlx::types::Json<serde_json::Value>\",\n                COUNT(r.id)::BIGINT AS \"nzb_count!\"\n            FROM title_groups tg\n            JOIN nzb_releases r\n              ON r.title_group_id = tg.id\n             AND r.deleted_at IS NULL\n             AND r.status = 'approved'\n            LEFT JOIN nzb_title_anime_metadata m ON m.title_group_id = tg.id\n            WHERE tg.content_type NOT IN ('movie', 'music', 'book')\n              AND COALESCE(LOWER(m.format_kind), '') <> 'filme'\n            GROUP BY\n                tg.id, tg.name, tg.covers, tg.original_release_date, tg.content_type,\n                m.format_kind, m.total_episodes, m.aired_episodes, m.primary_season,\n                m.season_episode_counts\n            ORDER BY tg.name ASC, tg.id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "title_group_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "cover_url?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "year?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "content_type: crate::models::title_group::ContentType",
+        "type_info": {
+          "Custom": {
+            "name": "content_type_enum",
+            "kind": {
+              "Enum": [
+                "movie",
+                "video",
+                "tv_show",
+                "music",
+                "podcast",
+                "software",
+                "book",
+                "live_performance",
+                "collection"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "content_type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "format_kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "format_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "total_episodes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "total_episodes"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "aired_episodes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "aired_episodes"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "primary_season",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "primary_season"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "season_episode_counts?: sqlx::types::Json<serde_json::Value>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "nzb_title_anime_metadata",
+            "name": "season_episode_counts"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "nzb_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "785deca504e9481d91a58a97bd16e5e570977679b82a03ca50f4df0cb18aa1a6"
+}

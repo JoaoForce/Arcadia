@@ -14,7 +14,7 @@
       </PanelMenu>
     </template>
   </Drawer>
-  <Button class="md:hidden" icon="pi pi-bars" severity="contrast" size="small" @click="onOpenMenu" />
+  <Button class="md:hidden" icon="pi pi-bars" severity="secondary" outlined size="small" :aria-label="t('nav.home')" @click="onOpenMenu" />
 </template>
 
 <script setup lang="ts">
@@ -54,14 +54,15 @@ const onOpenMenu = () => {
 }
 
 const toggleDarkMode = () => {
-  document.documentElement.classList.toggle('dark-theme')
+  const dark = document.documentElement.classList.toggle('dark-theme')
+  localStorage.setItem('arcadia_theme', dark ? 'dark' : 'light')
 }
 
 const accountItems = computed(() => [
   { label: t('nav.home'), icon: 'pi pi-home', route: '/' },
   // the title group store is filled on the title group page, it is emptied so the upload form doesn't autofill it
-  ...(user.permissions.includes('upload_torrent')
-    ? [{ label: t('nav.upload'), icon: 'pi pi-upload', route: '/upload', command: () => useTitleGroupStore().$reset() }]
+  ...(user.permissions.includes('upload_nzb') || user.permissions.includes('upload_torrent')
+    ? [{ label: t('nzb.upload'), icon: 'pi pi-upload', route: '/nzb/upload', command: () => useTitleGroupStore().$reset() }]
     : []),
   { label: t('nav.toggle_dark_mode'), icon: 'pi pi-moon', command: toggleDarkMode },
   {

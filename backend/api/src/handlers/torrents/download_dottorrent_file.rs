@@ -52,16 +52,17 @@ pub async fn exec(
         )
         .await?;
 
+    let safe_name =
+        arcadia_common::nzb::sanitize_download_filename(&torrent.title, "release", "torrent");
     let cd = ContentDisposition {
         disposition: DispositionType::Attachment,
         parameters: vec![
+            DispositionParam::Filename(safe_name.clone()),
             DispositionParam::FilenameExt(ExtendedValue {
                 charset: Charset::Ext(String::from("UTF-8")),
                 language_tag: None,
-                value: format!("{}.torrent", torrent.title).into_bytes(),
+                value: safe_name.into_bytes(),
             }),
-            // TODO: add fallback for better compatibility
-            //DispositionParam::Filename(format!("{}.torrent", name_ascii))
         ],
     };
 

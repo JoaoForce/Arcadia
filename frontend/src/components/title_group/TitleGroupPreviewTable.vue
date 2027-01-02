@@ -16,7 +16,20 @@
           />
         </div>
         <TitleGroupTagsAndRatings :titleGroup="title_group" />
-        <TitleGroupTable v-if="title_group.edition_groups.length" :title_group="title_group" :editionGroups="title_group.edition_groups" :preview="true" />
+        <TitleGroupNzbTable
+          v-if="nzbReleases && nzbReleases.length > 0"
+          :title_group="title_group"
+          :editionGroups="title_group.edition_groups"
+          :nzbReleases="nzbReleases"
+          :preview="true"
+          class="mt-2"
+        />
+        <TitleGroupTable
+          v-if="legacyTracker && (hasTorrents || (!nzbReleases?.length && title_group.edition_groups.length > 0))"
+          :title_group="title_group"
+          :editionGroups="title_group.edition_groups"
+          :preview="true"
+        />
       </div>
       <div class="left">
         <i class="pi pi-trash cursor-pointer" v-if="showDeleteBtn" v-tooltip.top="deleteBtnTooltip" @click="emit('delete', title_group.id)" />
@@ -25,20 +38,28 @@
   </ContentContainer>
 </template>
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
+
+import { computed } from 'vue'
 import defaultCover from '@/assets/default_cover'
 import TitleGroupTable from './TitleGroupTable.vue'
+import TitleGroupNzbTable from './TitleGroupNzbTable.vue'
 import ContentContainer from '../ContentContainer.vue'
 import LoadingImage from '../LoadingImage.vue'
 import type { TitleGroupHierarchyLite } from '@/services/api-schema'
+import type { NzbReleaseSummary } from '@/services/api/nzbService'
 import TitleGroupSlimHeader from './TitleGroupSlimHeader.vue'
 import TitleGroupTagsAndRatings from './TitleGroupTagsAndRatings.vue'
 
-defineProps<{
+const props = defineProps<{
   title_group: TitleGroupHierarchyLite
+  nzbReleases?: NzbReleaseSummary[]
   hideSeriesName?: boolean
   showDeleteBtn?: boolean
   deleteBtnTooltip?: string
 }>()
+
+const hasTorrents = computed(() => props.title_group.edition_groups.some((eg) => eg.torrents.length > 0))
 
 const emit = defineEmits<{
   delete: [titleGroupId: number]

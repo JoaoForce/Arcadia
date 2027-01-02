@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT meta, nfo_content, verified_media AS \"verified_media!: sqlx::types::Json<NzbVerifiedMedia>\" FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "meta",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "meta"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "nfo_content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "nfo_content"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "verified_media!: sqlx::types::Json<NzbVerifiedMedia>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "verified_media"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "1790b5c27ec11cd8105e2c6e169c1bf96b1bd032058b85b9a258350a0942ceb3"
+}

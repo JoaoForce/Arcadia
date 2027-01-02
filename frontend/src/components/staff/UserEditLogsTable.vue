@@ -12,7 +12,8 @@
       <div v-if="canDelete && records.length > 0" class="delete-all-container">
         <i class="pi pi-trash cursor-pointer" v-tooltip.top="t('user_edit_log.delete_all')" @click="deleteAllDialogVisible = true" />
       </div>
-      <DataTable :value="records" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort">
+      <DataTable :value="records" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort"
+        ><template #empty>{{ t('stats.no_data') }}</template>
         <Column class="desktop-only" field="edited_by.username" sortField="edited_by" :header="t('user_edit_log.edited_by')" sortable style="width: 12em">
           <template #body="slotProps">
             <UsernameEnriched :user="slotProps.data.edited_by" />
@@ -20,7 +21,7 @@
         </Column>
         <Column class="desktop-only" field="item_type" :header="t('user_edit_log.item_type')" sortable style="width: 10em">
           <template #body="slotProps">
-            {{ slotProps.data.item_type }}
+            {{ slotProps.data.item_type === 'torrent_request' ? t('torrent_request.request') : slotProps.data.item_type }}
           </template>
         </Column>
         <Column class="desktop-only" field="item_id" :header="t('user_edit_log.item_id')" style="width: 7em">
@@ -37,7 +38,8 @@
         <Column field="edits" :header="t('user_edit_log.edits')">
           <template #body="slotProps">
             <div class="md:hidden muted">
-              <UsernameEnriched :user="slotProps.data.edited_by" /> · {{ slotProps.data.item_type }}
+              <UsernameEnriched :user="slotProps.data.edited_by" /> ·
+              {{ slotProps.data.item_type === 'torrent_request' ? t('torrent_request.request') : slotProps.data.item_type }}
               <RouterLink
                 v-if="getItemLink(slotProps.data.item_type, slotProps.data.item_id)"
                 :to="getItemLink(slotProps.data.item_type, slotProps.data.item_id)!"
@@ -121,7 +123,7 @@ const getItemLink = (itemType: string, itemId: number): string | null => {
     series: `/series/${itemId}`,
     forum_thread: `/forum/thread/${itemId}`,
     forum_sub_category: `/forum/sub-category/${itemId}`,
-    torrent_request: `/torrent-request/${itemId}`,
+    torrent_request: `/requests/${itemId}`,
     wiki_article: `/wiki/article/${itemId}`,
     collage: `/collage/${itemId}`,
   }

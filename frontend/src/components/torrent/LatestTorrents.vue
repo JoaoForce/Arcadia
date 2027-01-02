@@ -16,6 +16,7 @@
         v-for="titleGroup in titleGroups"
         :key="titleGroup.id"
         :titleGroup="titleGroup"
+        :nzbReleases="nzbByTitleGroup?.[titleGroup.id]"
         :showUploader
         :loading="priority ? 'eager' : 'lazy'"
         :priority="priority"
@@ -30,6 +31,7 @@
 
 <script setup lang="ts">
 import type { TitleGroupHierarchyLite } from '@/services/api-schema'
+import type { NzbReleaseSummary } from '@/services/api/nzbService'
 import ContentContainer from '../ContentContainer.vue'
 import TitleGroupPreviewCoverOnly from '../title_group/TitleGroupPreviewCoverOnly.vue'
 import CoverSkeleton from '@/components/CoverSkeleton.vue'
@@ -39,6 +41,7 @@ const { t } = useI18n()
 
 const props = defineProps<{
   titleGroups: TitleGroupHierarchyLite[]
+  nzbByTitleGroup?: Record<number, NzbReleaseSummary[]>
   containerTitleLink: string
   containerTitle: string
   type?: 'snatches' | 'uploads'

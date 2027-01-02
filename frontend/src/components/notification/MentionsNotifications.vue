@@ -10,7 +10,10 @@
         <div @click="markParentAsRead(parentPath(slotProps.data))">
           <RouterLink :to="mentionLink(slotProps.data)">{{ slotProps.data.parent_name }}</RouterLink>
         </div>
-        <div class="md:hidden muted"><UsernameEnriched :user="slotProps.data.mentioned_by" /> · <TimeAgo :date="slotProps.data.created_at" /></div>
+        <div class="md:hidden muted">
+          <UsernameEnriched :user="slotProps.data.mentioned_by" /> ·
+          <TimeAgo :date="slotProps.data.created_at" />
+        </div>
       </template>
     </Column>
     <Column class="desktop-only" :header="t('notification.notified_at')" field="created_at" sortable style="width: 9em">
@@ -51,7 +54,7 @@ const { sortField, sortOrder, onSort } = useSortQuery(
 const parentPath = (mention: NotificationMention): string => {
   if (mention.forum_thread_id) return `/forum/thread/${mention.forum_thread_id}`
   if (mention.title_group_id) return `/title-group/${mention.title_group_id}`
-  return `/torrent-request/${mention.torrent_request_id}`
+  return `/requests/${mention.torrent_request_id}`
 }
 
 const mentionLink = (mention: NotificationMention): string => {

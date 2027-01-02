@@ -140,6 +140,24 @@ pub struct ApiConfig {
     pub tmdb_api_key: Option<String>,
     #[serde(default)]
     pub comic_vine_api_key: Option<String>,
+    #[serde(default)]
+    pub mal_client_id: Option<String>,
+    #[serde(default)]
+    pub jikan_base_url: Option<String>,
+    #[serde(default)]
+    pub anidb_client: Option<String>,
+    #[serde(default)]
+    pub anidb_client_version: Option<u32>,
+    #[serde(default)]
+    pub anidb_http_base_url: Option<String>,
+    #[serde(default)]
+    pub anidb_titles_url: Option<String>,
+    #[serde(default)]
+    pub anime_lists_url: Option<String>,
+    #[serde(default)]
+    pub anilist_graphql_url: Option<String>,
+    #[serde(default)]
+    pub anime_cache_dir: Option<String>,
     /// When set, outgoing requests to external services are routed through this proxy.
     /// Internal requests (tracker, irc, image host, etc.) are not affected.
     #[serde(default)]

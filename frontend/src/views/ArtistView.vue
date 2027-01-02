@@ -11,7 +11,7 @@
       <TorrentSearchInputs ref="searchInputsRef" class="mb-2" :loading :initialForm :totalResults="totalItems" />
       <TitleGroupPreviewModeSelect />
       <PaginatedResults :totalItems :pageSize :totalPages :initialPage="initialForm.page" @changePage="searchInputsRef?.changePage($event.page)">
-        <TitleGroupList :titleGroups :skeletonCount="loading ? pageSize : 0" />
+        <TitleGroupList :titleGroups :nzbByTitleGroup :skeletonCount="loading ? pageSize : 0" />
       </PaginatedResults>
     </div>
     <ArtistSidebar :artist :tags :titleGroupStats v-model:relatedThreads="relatedThreads" class="sidebar" />
@@ -44,7 +44,7 @@ const titleGroupStats = ref<TitleGroupStatsResponse>()
 const relatedThreads = ref<RelatedForumThread[]>([])
 const isSubscribedToTitleGroups = ref(false)
 const PAGE_SIZE = 50
-const { titleGroups, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(PAGE_SIZE)
+const { titleGroups, nzbByTitleGroup, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(PAGE_SIZE)
 const searchInputsRef = ref<InstanceType<typeof TorrentSearchInputs>>()
 const initialForm = computed(() =>
   torrentSearchFromQuery(route.query, { page_size: PAGE_SIZE, order_by_column: TorrentSearchOrderByColumn.TitleGroupOriginalReleaseDate }),

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT daily_download_limit, daily_search_limit\n            FROM api_keys\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "daily_download_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "daily_download_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "daily_search_limit",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "daily_search_limit"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "2a2f2b913f520cf2955e23bc88d02cf002f354d83998c13eac02bf6a5a92edac"
+}

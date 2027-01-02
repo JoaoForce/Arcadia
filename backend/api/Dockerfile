@@ -83,8 +83,12 @@ FROM debian:trixie-slim AS runtime
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y libssl-dev openssl curl pkg-config ca-certificates
+RUN apt-get update && apt-get install -y --no-install-recommends libssl-dev openssl curl pkg-config ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home arcadia
 
 COPY --from=builder /usr/local/bin/arcadia-api /usr/local/bin
+
+USER arcadia
 
 ENTRYPOINT ["/usr/local/bin/arcadia-api"]

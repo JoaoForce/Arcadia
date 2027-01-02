@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { UserPermission } from '../api-schema'
-import { staffDashboardTabs, visibleStaffDashboardTabs } from '../staffDashboard'
+import { staffConversationSubject, staffDashboardTabs, visibleStaffDashboardTabs } from '../staffDashboard'
 
 vi.mock('@/main', () => ({}))
 
@@ -23,4 +23,14 @@ it.each<[UserPermission[], string[]]>([
 
 it('shows every tab to a user with all the permissions', () => {
   expect(visibleStaffDashboardTabs(staffDashboardTabs.flatMap(({ permissions }) => permissions))).toEqual(staffDashboardTabs)
+})
+
+it('localizes only known request notices from the system account', () => {
+  const subject = 'A torrent request you voted on has been deleted'
+  const translate = (key: string) => key
+  expect(staffConversationSubject(1, subject, translate)).toBe('conversation.request_deleted')
+  expect(staffConversationSubject(1, 'Your request has been filled', translate)).toBe('conversation.request_filled')
+  expect(staffConversationSubject(1, 'A request you filled has been reopened', translate)).toBe('conversation.request_reopened')
+  expect(staffConversationSubject(5, subject, translate)).toBe(subject)
+  expect(staffConversationSubject(1, subject + '?', translate)).toBe(subject + '?')
 })

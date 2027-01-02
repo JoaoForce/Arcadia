@@ -271,6 +271,8 @@ async fn test_inviting_an_applicant_accepts_their_application(pool: PgPool) {
     let created: Value =
         call_and_read_body_json_with_status(&service, request, StatusCode::CREATED).await;
 
+    assert_eq!(created["email_status"], "disabled");
+    assert!(created["invitation_key"].is_string());
     assert_eq!(created["user_application_id"], 3);
     assert_eq!(
         application_statuses(&pool).await,

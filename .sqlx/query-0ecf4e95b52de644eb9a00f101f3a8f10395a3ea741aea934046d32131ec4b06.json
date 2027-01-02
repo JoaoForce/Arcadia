@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\nWITH source AS (\n SELECT b.id,b.name,b.sort_order, b.description||' '||c.name AS extra,to_jsonb(b)||jsonb_build_object('category',c.name) AS item\n FROM user_badges b JOIN user_badge_categories c ON c.id=b.category_id\n WHERE $1='badges' AND ($6 OR NOT b.is_secret) AND b.badge_type<>'torrents_uploaded'\n UNION ALL\n SELECT c.id,c.name,0,'',to_jsonb(c) FROM user_badge_categories c WHERE $1='categories'\n UNION ALL\n SELECT e.id,e.name,e.sort_order,coalesce(e.unicode_character,''),jsonb_build_object(\n 'id',e.id,'name',e.name,'unicode_character',e.unicode_character,'enabled',e.enabled,'sort_order',e.sort_order,\n 'image_version',extract(epoch from e.updated_at)::bigint,'uses',(select count(*) from forum_post_reactions r where r.emoji_id=e.id))\n FROM emojis e WHERE $1='emojis'\n), filtered AS MATERIALIZED (\n SELECT id,item,sort_order FROM source WHERE $2='' OR strpos(\n translate(lower(name||' '||extra),'áàãâäéèêëíìîïóòõôöúùûüç','aaaaaeeeeiiiiooooouuuuc'),\n translate(lower($2),'áàãâäéèêëíìîïóòõôöúùûüç','aaaaaeeeeiiiiooooouuuuc'))>0\n), page AS (\n SELECT item FROM filtered ORDER BY\n CASE WHEN $3='uses' THEN (item->>'uses')::bigint * CASE WHEN $4 THEN -1 ELSE 1 END END,\n CASE WHEN $3='sort_order' THEN sort_order * CASE WHEN $4 THEN -1 ELSE 1 END END,\n CASE WHEN NOT $4 AND $3 NOT IN ('uses','sort_order') THEN lower(item->>$3) END,\n CASE WHEN $4 AND $3 NOT IN ('uses','sort_order') THEN lower(item->>$3) END DESC,id LIMIT 20 OFFSET $5\n)\nSELECT jsonb_build_object('total',(SELECT count(*) FROM filtered),'items',coalesce((SELECT jsonb_agg(item) FROM page),'[]')) AS \"result!\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "result!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0ecf4e95b52de644eb9a00f101f3a8f10395a3ea741aea934046d32131ec4b06"
+}

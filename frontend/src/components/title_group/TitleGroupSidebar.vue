@@ -67,7 +67,7 @@
     </ContentContainer>
     <ContentContainer :container-title="t('general.tags')">
       <div class="tags" v-for="tag in title_group.tags" :key="tag">
-        <RouterLink :to="{ path: '/torrents', query: { title_group_tags: tag } }">{{ tag }}</RouterLink>
+        <RouterLink :to="{ path: '/catalog', query: { title_group_tags: tag } }">{{ tag }}</RouterLink>
         <i class="pi pi-times" @click="confirmAction(t('title_group.remove_tag'), () => removeTag(tag))" v-tooltip.top="t('title_group.remove_tag')" />
       </div>
       <div>

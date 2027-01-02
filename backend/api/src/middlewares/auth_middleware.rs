@@ -22,6 +22,8 @@ pub struct Authdata {
     pub sub: i32,
     /// whether the session was opened with "remember me", always false with an API key
     pub remember_me: bool,
+    /// API key ID when authenticated via `api-key` header, `None` for JWT sessions
+    pub api_key_id: Option<i64>,
 }
 
 impl FromRequest for Authdata {
@@ -144,6 +146,7 @@ fn validate_token(token: &str, arc: &Data<Arcadia>) -> Result<Authdata, Error> {
     Ok(Authdata {
         sub: user_id,
         remember_me: token_data.claims.remember_me,
+        api_key_id: None,
     })
 }
 
@@ -174,8 +177,9 @@ async fn validate_user_api_key(
     #[expect(clippy::expect_used, reason = "registered on the app at startup")]
     let arc = req.app_data::<Data<Arcadia>>().expect("app data set");
 
-    let (user_id, scopes) = match arc.pool.find_user_id_and_scopes_with_api_key(api_key).await {
-        Ok(user_id_and_scopes) => user_id_and_scopes,
+    let (user_id, api_key_id, scopes) = match arc.pool.find_api_key_auth_for_newznab(api_key).await
+    {
+        Ok(auth) => auth,
         Err(e @ arcadia_common::error::Error::InvalidAPIKeyOrBanned) => {
             return Err((ErrorUnauthorized(e.to_string()), req));
         }
@@ -194,6 +198,7 @@ async fn validate_user_api_key(
     req.extensions_mut().insert(Authdata {
         sub: user_id,
         remember_me: false,
+        api_key_id: Some(api_key_id),
     });
 
     Ok(req)

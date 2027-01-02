@@ -18,6 +18,7 @@ pub mod invitation_repository;
 pub mod maintenance_repository;
 pub mod master_group_repository;
 pub mod notification_repository;
+pub mod nzb_repository;
 pub mod reactions_repository;
 pub mod series_repository;
 pub mod shop_repository;

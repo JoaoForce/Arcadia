@@ -211,6 +211,7 @@ pub struct TorrentRequest {
     pub created_by_id: i32,
     pub filled_by_user_id: Option<i32>,
     pub filled_by_torrent_id: Option<i32>,
+    pub filled_by_nzb_id: Option<i64>,
     #[schema(value_type = Option<String>, format = DateTime)]
     pub filled_at: Option<DateTime<Utc>>,
     pub edition_name: Option<String>,
@@ -310,7 +311,8 @@ pub struct TorrentRequestWithTitleGroupLite {
 #[derive(Debug, Serialize, Deserialize, FromRow, ToSchema)]
 pub struct TorrentRequestFill {
     pub torrent_request_id: i64,
-    pub torrent_id: i32,
+    pub torrent_id: Option<i32>,
+    pub nzb_id: Option<i64>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -341,7 +343,8 @@ pub struct TorrentRequestUnfillHierarchy {
     pub unfilled_at: DateTime<Utc>,
     pub reason: String,
     pub filled_by_user: UserLite,
-    pub filled_by_torrent_id: i32,
+    pub filled_by_torrent_id: Option<i32>,
+    pub filled_by_nzb_id: Option<i64>,
     #[schema(value_type = String, format = DateTime)]
     pub filled_at: DateTime<Utc>,
 }

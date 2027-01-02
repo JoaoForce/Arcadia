@@ -3,11 +3,11 @@
     <Column :header="t('torrent_request.request')" field="title_group_name" sortable>
       <template #body="slotProps">
         <div @click="slotProps.data.read_status ? null : (notificationsStore.torrent_request_comments -= 1)">
-          <RouterLink :to="`/torrent-request/${slotProps.data.torrent_request_id}`">
+          <RouterLink :to="`/requests/${slotProps.data.torrent_request_id}`">
             {{ slotProps.data.title_group_name }}
           </RouterLink>
           <RouterLink
-            :to="`/torrent-request/${slotProps.data.torrent_request_id}?post_id=${slotProps.data.torrent_request_comment_id}#post-${slotProps.data.torrent_request_comment_id}`"
+            :to="`/requests/${slotProps.data.torrent_request_id}?post_id=${slotProps.data.torrent_request_comment_id}#post-${slotProps.data.torrent_request_comment_id}`"
           >
             <i class="pi pi-arrow-right ml-1" style="color: var(--p-text-color); font-size: 0.7em" />
           </RouterLink>

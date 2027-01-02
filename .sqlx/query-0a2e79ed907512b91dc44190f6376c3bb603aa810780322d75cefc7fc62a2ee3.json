@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT tg.id\n            FROM title_groups tg\n            WHERE (tg.external_links && $1::TEXT[]\n                OR ((LOWER(tg.name) = ANY($2::TEXT[]) OR EXISTS (\n                    SELECT 1 FROM UNNEST(tg.name_aliases) a WHERE LOWER(a) = ANY($2::TEXT[])\n                )) AND NOT EXISTS (\n                    SELECT 1 FROM UNNEST(tg.external_links) l\n                    WHERE l ~* '(anidb.net|anilist.co|myanimelist.net)/anime/[0-9]+'\n                )))\n            ORDER BY (tg.external_links && $1::TEXT[]) DESC, tg.id ASC\n            LIMIT 2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0a2e79ed907512b91dc44190f6376c3bb603aa810780322d75cefc7fc62a2ee3"
+}

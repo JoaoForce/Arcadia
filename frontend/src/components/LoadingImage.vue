@@ -2,12 +2,12 @@
   <!-- Fixed size box (5em wide and 2:3 unless the caller overrides them) so the layout does not move
        while the image loads, images with another ratio are centered in it without being cropped. -->
   <div class="loading-image" :class="{ loading: !loaded }">
-    <template v-if="imageLink">
+    <template v-if="imageLink && !failed">
       <Skeleton v-if="!loaded" class="image-skeleton" width="100%" height="100%" borderRadius="7px" />
-      <img v-if="noPreview" :src="imageLink" :alt loading="lazy" @load="loaded = true" @error="loaded = true" />
-      <ImagePreview v-else :imageLink :alt @load="loaded = true" @error="loaded = true" />
+      <img v-if="noPreview" :key="imageLink" :src="imageLink" :alt loading="lazy" @load="loaded = true" @error="failed = loaded = true" />
+      <ImagePreview v-else :key="imageLink" :imageLink :alt @load="loaded = true" @error="failed = loaded = true" />
     </template>
-    <img v-else :src="fallback" :alt />
+    <img v-else-if="fallback && !fallbackFailed" :src="fallback" :alt @error="fallbackFailed = true" /><span v-else>{{ alt }}</span>
   </div>
 </template>
 <script setup lang="ts">
@@ -24,12 +24,24 @@ const props = defineProps<{
 }>()
 
 // Without an image there is nothing to wait for (no load/error event would ever fire)
+const failed = ref(false)
+const fallbackFailed = ref(false)
+watch(
+  () => props.fallback,
+  () => {
+    fallbackFailed.value = false
+  },
+)
 const loaded = ref(!props.imageLink)
 // Lists reuse the component for another entry (pagination, sorting), the previous image must not
 // stay visible while the new one loads
 watch(
   () => props.imageLink,
-  (link) => (loaded.value = !link),
+  (link) => {
+    failed.value = false
+    fallbackFailed.value = false
+    loaded.value = !link
+  },
 )
 </script>
 <style>

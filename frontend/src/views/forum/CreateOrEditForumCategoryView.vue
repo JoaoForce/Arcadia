@@ -2,8 +2,8 @@
   <ContentContainer :title="isEditMode ? t('forum.edit_category') : t('forum.create_category')">
     <Form v-if="!isEditMode || formData.id !== undefined" v-slot="$form" :initialValues="formData" :resolver @submit="onFormSubmit">
       <FloatLabel>
-        <InputText v-model="formData.name" name="name" :class="{ 'p-invalid': $form.name?.invalid }" />
-        <label for="name">{{ t('forum.category_name') }}</label>
+        <InputText id="CreateOrEditForumCategoryView-name" v-model="formData.name" name="name" :class="{ 'p-invalid': $form.name?.invalid }" />
+        <label for="CreateOrEditForumCategoryView-name">{{ t('forum.category_name') }}</label>
       </FloatLabel>
       <Message v-if="$form.name?.invalid" severity="error" size="small" variant="simple">
         {{ $form.name.error?.message }}

@@ -1,11 +1,20 @@
-/* app colors are derived from the PrimeVue theme tokens (see main.ts) */
+/* PrimeFlex also uses light-dark(). Keep native controls on the same scheme. */
 :root {
+  color-scheme: light;
   --color-primary: var(--p-primary-color);
-  /* stylelint-disable-next-line function-disallowed-list -- the secondary color is not part of the PrimeVue preset */
-  --color-secondary: rgb(135, 110, 208);
-  --color-background-primary: var(--p-surface-800);
-  --color-background-secondary: var(--p-surface-900);
-  /* for blocks inside primevue components, which share the secondary background */
-  --color-background-inset: color-mix(in srgb, var(--p-surface-800) 50%, var(--p-surface-900));
+  --color-secondary: light-dark(var(--p-purple-800), var(--p-purple-300));
+  --color-background-primary: light-dark(var(--p-surface-50), var(--p-surface-800));
+  --color-background-secondary: var(--p-content-background);
+  --color-background-inset: color-mix(in srgb, var(--color-background-primary) 50%, var(--color-background-secondary));
+  --color-header: light-dark(var(--p-surface-0), var(--p-surface-950));
+  --color-hover: var(--p-content-hover-background);
   --color-border: var(--p-content-border-color);
+  --color-success: var(--color-primary);
+  --color-danger: light-dark(var(--p-red-800), var(--p-red-400));
+  --color-warning: light-dark(var(--p-amber-800), var(--p-amber-400));
+  --color-info: light-dark(var(--p-blue-800), var(--p-blue-400));
+}
+
+:root.dark-theme {
+  color-scheme: dark;
 }

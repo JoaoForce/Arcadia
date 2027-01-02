@@ -4,7 +4,7 @@
       <DataTable v-if="results.length > 0" :value="results" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort">
         <Column :header="t('torrent_request.request')" sortField="name" sortable>
           <template #body="{ data }">
-            <RouterLink class="request-link" :to="`/torrent-request/${data.torrent_request.torrent_request.id}`">
+            <RouterLink class="request-link" :to="`/requests/${data.torrent_request.torrent_request.id}`">
               <TitleGroupSlimHeader :titleGroup="data.title_group" :series="data.series" :affiliatedArtists="data.affiliated_artists" />
             </RouterLink>
           </template>

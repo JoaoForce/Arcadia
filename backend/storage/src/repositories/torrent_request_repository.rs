@@ -126,25 +126,12 @@ impl ConnectionPool {
     /// returns false if the filler is not the uploader of the torrent (which then receives half of the bounty)
     pub async fn fill_torrent_request(
         &self,
-        torrent_id: i32,
+        torrent_id: Option<i32>,
+        nzb_id: Option<i64>,
         torrent_request_id: i64,
         current_user_id: i32,
     ) -> Result<bool> {
         const REQUEST_FILL_UPLOADER_ONLY_GRACE_PERIOD_HOURS: i64 = 1;
-
-        let torrent_upload_info = sqlx::query!(
-            r#"
-            SELECT
-                created_by_id,
-                created_at
-            FROM torrents
-            WHERE id = $1 AND deleted_at IS NULL
-            "#,
-            torrent_id
-        )
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(Error::TorrentNotFound)?;
 
         let mut tx = self.pool.begin().await?;
 
@@ -167,8 +154,100 @@ impl ConnectionPool {
             return Err(Error::TorrentRequestAlreadyFilled);
         }
 
-        // an empty criterion on the request accepts any value
-        let does_torrent_match_request = sqlx::query_scalar!(
+        let (uploader_id, uploaded_at, release_path) = match (torrent_id, nzb_id) {
+            (None, Some(id)) => {
+                let release = sqlx::query!(
+                    r#"
+                    SELECT uploaded_by_id, created_at FROM nzb_releases
+                    WHERE id = $1 AND deleted_at IS NULL AND status = 'approved'
+                    FOR SHARE
+                    "#,
+                    id
+                )
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(Error::NzbNotFound)?;
+
+                // Unspecified criteria are wildcards. Missing metadata cannot satisfy a requirement.
+                let matches = sqlx::query_scalar!(
+                    r#"
+                    SELECT EXISTS (
+                        SELECT 1 FROM nzb_releases n
+                        LEFT JOIN edition_groups e ON e.id = n.edition_group_id
+                        JOIN torrent_requests r ON r.id = $2
+                        WHERE n.id = $1
+                        AND COALESCE(n.title_group_id, e.title_group_id) = r.title_group_id
+                        AND (e.id IS NULL OR e.title_group_id = r.title_group_id)
+                        AND (COALESCE(r.edition_name, '') = '' OR LOWER(r.edition_name) = LOWER(e.name))
+                        AND (r.book_format IS NULL OR r.book_format = e.book_format)
+                        AND (COALESCE(r.release_group, '') = '' OR LOWER(r.release_group) = LOWER(n.release_group))
+                        AND (CARDINALITY(r.source) = 0 OR EXISTS (
+                            SELECT FROM UNNEST(r.source) s WHERE LOWER(s::text) =
+                            CASE LOWER(COALESCE(n.verified_media->>'source', n.source, e.source::text))
+                                WHEN 'web-dl' THEN 'web' WHEN 'webrip' THEN 'web'
+                                WHEN 'bluray' THEN 'blu-ray' ELSE LOWER(COALESCE(n.verified_media->>'source', n.source, e.source::text)) END))
+                        AND (CARDINALITY(r.video_codec) = 0 OR EXISTS (
+                            SELECT FROM UNNEST(r.video_codec) c WHERE LOWER(c::text) =
+                            CASE LOWER(n.video_codec) WHEN 'hevc' THEN 'h265' WHEN 'avc' THEN 'h264'
+                                ELSE LOWER(REPLACE(n.video_codec, '.', '')) END))
+                        AND (CARDINALITY(r.video_resolution) = 0 OR n.resolution = ANY(r.video_resolution::text[])
+                            OR ('Other' = ANY(r.video_resolution) AND n.verified_media->>'width' IS NOT NULL
+                                AND r.video_resolution_other_x IS NOT NULL AND r.video_resolution_other_y IS NOT NULL))
+                        AND (CARDINALITY(r.audio_codec) = 0 OR CASE WHEN jsonb_array_length(n.verified_media->'audio_codec') > 0
+                            THEN (n.verified_media->'audio_codec') ?| r.audio_codec::text[]
+                            ELSE EXISTS (SELECT FROM UNNEST(n.audio_codecs) c WHERE LOWER(c) = ANY(r.audio_codec::text[])) END)
+                        AND (CARDINALITY(r.container) = 0 OR EXISTS (
+                            SELECT FROM UNNEST(r.container) c WHERE CASE WHEN n.verified_media->>'container' IS NOT NULL
+                            THEN LOWER(n.verified_media->>'container') = LOWER(c)
+                            ELSE EXISTS (SELECT FROM nzb_release_files f WHERE f.nzb_release_id = n.id
+                                AND LOWER(RIGHT(f.filename, LENGTH(c)+1)) = '.' || LOWER(c)) END))
+                        AND (CARDINALITY(r.features) = 0 OR (n.verified_media->'features') ?| r.features::text[] OR EXISTS (
+                            SELECT FROM UNNEST(r.features) feature, UNNEST(n.dynamic_range) dr
+                            WHERE LOWER(REPLACE(feature::text, ' ', '')) = LOWER(REPLACE(dr, ' ', ''))))
+                        AND NOT EXISTS (
+                            SELECT FROM (VALUES (r.languages, n.languages, n.verified_media->'languages'),
+                                                (r.subtitle_languages, n.subtitle_languages, n.verified_media->'subtitle_languages')) lang(wanted, actual, verified)
+                            WHERE CARDINALITY(wanted) > 0 AND CASE WHEN jsonb_array_length(verified) > 0
+                              THEN NOT (verified ?| wanted::text[]) ELSE NOT EXISTS (
+                                SELECT FROM UNNEST(actual) code, UNNEST(wanted) requested
+                                WHERE LOWER(requested::text) = CASE UPPER(code)
+                                    WHEN 'JPN' THEN 'japanese' WHEN 'JA' THEN 'japanese'
+                                    WHEN 'PT-BR' THEN 'portuguese' WHEN 'POR' THEN 'portuguese' WHEN 'PT' THEN 'portuguese'
+                                    WHEN 'ENG' THEN 'english' WHEN 'EN' THEN 'english' ELSE LOWER(code) END) END)
+                        AND (CARDINALITY(r.audio_channels) = 0 OR (n.verified_media->'audio_channels') ?| r.audio_channels::text[])
+                        AND (CARDINALITY(r.audio_bitrate_sampling) = 0 OR (n.verified_media->'audio_bitrate_sampling') ?| r.audio_bitrate_sampling::text[])
+                        AND (r.video_resolution_other_x IS NULL OR r.video_resolution_other_x = (n.verified_media->>'width')::int)
+                        AND (r.video_resolution_other_y IS NULL OR r.video_resolution_other_y = (n.verified_media->>'height')::int)
+                        AND (r.minimum_log_score IS NULL OR (n.verified_media->>'log_score')::int >= r.minimum_log_score)
+                    )
+                    "#, id, torrent_request_id
+                ).fetch_one(&mut *tx).await?;
+                if matches != Some(true) {
+                    return Err(Error::TorrentNotMatchingRequest);
+                }
+                (
+                    release.uploaded_by_id,
+                    release.created_at,
+                    format!("/nzb/{id}"),
+                )
+            }
+            (Some(torrent_id), None) => {
+                let torrent_upload_info = sqlx::query!(
+                    r#"
+            SELECT
+                created_by_id,
+                created_at
+            FROM torrents
+            WHERE id = $1 AND deleted_at IS NULL FOR SHARE
+            "#,
+                    torrent_id
+                )
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(Error::TorrentNotFound)?;
+
+                // an empty criterion on the request accepts any value
+                let does_torrent_match_request = sqlx::query_scalar!(
             r#"
             SELECT EXISTS (
                 SELECT 1
@@ -201,22 +280,30 @@ impl ConnectionPool {
         .fetch_one(&mut *tx)
         .await?;
 
-        if does_torrent_match_request != Some(true) {
-            return Err(Error::TorrentNotMatchingRequest);
-        }
+                if does_torrent_match_request != Some(true) {
+                    return Err(Error::TorrentNotMatchingRequest);
+                }
 
-        let grace_period_ends_at = torrent_upload_info.created_at
-            + Duration::hours(REQUEST_FILL_UPLOADER_ONLY_GRACE_PERIOD_HOURS);
+                (
+                    torrent_upload_info.created_by_id,
+                    torrent_upload_info.created_at,
+                    format!("/torrent/{torrent_id}"),
+                )
+            }
+            _ => return Err(Error::InvalidRequestRelease),
+        };
 
-        if current_user_id != torrent_upload_info.created_by_id && Utc::now() < grace_period_ends_at
-        {
+        let grace_period_ends_at =
+            uploaded_at + Duration::hours(REQUEST_FILL_UPLOADER_ONLY_GRACE_PERIOD_HOURS);
+
+        if current_user_id != uploader_id && Utc::now() < grace_period_ends_at {
             return Err(Error::TorrentRequestFillUploaderOnlyWithinFirstHour);
         }
 
         Self::transfer_fill_bounty_tx(
             &mut tx,
             torrent_request_id,
-            torrent_upload_info.created_by_id,
+            uploader_id,
             current_user_id,
             false,
         )
@@ -227,6 +314,7 @@ impl ConnectionPool {
             UPDATE torrent_requests tr
             SET
                 filled_by_torrent_id = $1,
+                filled_by_nzb_id = $4,
                 filled_by_user_id = $2,
                 filled_at = NOW()
             WHERE
@@ -234,7 +322,8 @@ impl ConnectionPool {
                 "#,
             torrent_id,
             current_user_id,
-            torrent_request_id
+            torrent_request_id,
+            nzb_id
         )
         .execute(&mut *tx)
         .await?;
@@ -256,17 +345,14 @@ impl ConnectionPool {
 
         // Send notification messages to all recipients from user id 1
         let message_content = format!(
-            "Your [url=/torrent-request/{}]torrent request[/url] has been filled!
-
-            You can see the torrent that filled it [url=/torrent/{}]here[/url]",
-            torrent_request_id, torrent_id
+            "Your [url=/requests/{torrent_request_id}]request[/url] has been filled. [url={release_path}]View release[/url]."
         );
 
         Self::send_batch_messages_tx(
             &mut tx,
             1,
             &recipients,
-            "Your torrent request has been filled",
+            "Your request has been filled",
             &message_content,
             true,
         )
@@ -274,7 +360,7 @@ impl ConnectionPool {
 
         tx.commit().await?;
 
-        Ok(torrent_upload_info.created_by_id == current_user_id)
+        Ok(uploader_id == current_user_id)
     }
 
     /// Pays the request's bounty to the uploader of the filling torrent and to the filler (the full
@@ -370,10 +456,12 @@ impl ConnectionPool {
             SELECT
                 tr.filled_by_user_id,
                 tr.filled_by_torrent_id,
+                tr.filled_by_nzb_id,
                 tr.filled_at,
-                t.created_by_id AS "torrent_uploader_id?"
+                COALESCE(n.uploaded_by_id, t.created_by_id) AS "torrent_uploader_id?"
             FROM torrent_requests tr
             LEFT JOIN torrents t ON t.id = tr.filled_by_torrent_id
+            LEFT JOIN nzb_releases n ON n.id = tr.filled_by_nzb_id
             WHERE tr.id = $1
             FOR UPDATE OF tr
             "#,
@@ -383,9 +471,10 @@ impl ConnectionPool {
         .await?
         .ok_or(Error::TorrentRequestNotFound)?;
 
-        let (Some(filler_id), Some(torrent_id), Some(filled_at), Some(torrent_uploader_id)) = (
+        let torrent_id = locked_torrent_request.filled_by_torrent_id;
+        let nzb_id = locked_torrent_request.filled_by_nzb_id;
+        let (Some(filler_id), Some(filled_at), Some(torrent_uploader_id)) = (
             locked_torrent_request.filled_by_user_id,
-            locked_torrent_request.filled_by_torrent_id,
             locked_torrent_request.filled_at,
             locked_torrent_request.torrent_uploader_id,
         ) else {
@@ -405,14 +494,15 @@ impl ConnectionPool {
         sqlx::query!(
             r#"
             INSERT INTO torrent_request_unfills
-                (torrent_request_id, unfilled_by_id, reason, filled_by_user_id, filled_by_torrent_id, filled_at)
-            VALUES ($1, $2, $3, $4, $5, $6)
+                (torrent_request_id, unfilled_by_id, reason, filled_by_user_id, filled_by_torrent_id, filled_by_nzb_id, filled_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             "#,
             torrent_request_id,
             current_user_id,
             reason,
             filler_id,
             torrent_id,
+            nzb_id,
             filled_at
         )
         .execute(&mut *tx)
@@ -421,7 +511,7 @@ impl ConnectionPool {
         sqlx::query!(
             r#"
             UPDATE torrent_requests
-            SET filled_by_user_id = NULL, filled_by_torrent_id = NULL, filled_at = NULL
+            SET filled_by_user_id = NULL, filled_by_torrent_id = NULL, filled_by_nzb_id = NULL, filled_at = NULL
             WHERE id = $1
             "#,
             torrent_request_id
@@ -429,21 +519,13 @@ impl ConnectionPool {
         .execute(&mut *tx)
         .await?;
 
+        let subject = "A request you filled has been reopened";
         let message_content = format!(
-            "The fill of [url=/torrent-request/{torrent_request_id}]this torrent request[/url] with [url=/torrent/{torrent_id}]this torrent[/url] has been undone, and the bounty you received from it has been taken back.
-
-            Reason: {reason}"
+            "[url=/requests/{torrent_request_id}]This request[/url] was reopened and the reward was reversed.\n\nReason: {reason}"
         );
 
-        Self::send_batch_messages_tx(
-            &mut tx,
-            1,
-            &recipient_ids,
-            "A torrent request you filled has been unfilled",
-            &message_content,
-            true,
-        )
-        .await?;
+        Self::send_batch_messages_tx(&mut tx, 1, &recipient_ids, subject, &message_content, true)
+            .await?;
 
         tx.commit().await?;
 
@@ -626,7 +708,7 @@ impl ConnectionPool {
                 None => String::new(),
             };
             let message_content = format!(
-                "The torrent request for [b]{}[/b] you voted on has been deleted.\n\n{}{}",
+                "The request for [b]{}[/b] you voted on has been deleted.\n\n{}{}",
                 title_group_name, bounty_information, deletor_message
             );
 
@@ -634,7 +716,7 @@ impl ConnectionPool {
                 &mut tx,
                 1,
                 &recipients,
-                "A torrent request you voted on has been deleted",
+                "A request you voted on has been deleted",
                 &message_content,
                 true,
             )
@@ -657,7 +739,7 @@ impl ConnectionPool {
                 (SELECT to_jsonb(m) FROM torrent_request_media_columns m WHERE m.id = torrent_requests.id)
                     AS "media!: TorrentRequestMedia",
                 source AS "source!: _",
-                filled_by_user_id, filled_by_torrent_id, filled_at
+                filled_by_user_id, filled_by_torrent_id, filled_by_nzb_id, filled_at
             FROM torrent_requests
             WHERE id = $1
             "#,
@@ -725,6 +807,7 @@ impl ConnectionPool {
             tr_created_by_id: i32,
             tr_filled_by_user_id: Option<i32>,
             tr_filled_by_torrent_id: Option<i32>,
+            tr_filled_by_nzb_id: Option<i64>,
             tr_filled_at: Option<chrono::DateTime<chrono::Utc>>,
             tr_edition_name: Option<String>,
             tr_book_format: Option<BookFormat>,
@@ -774,6 +857,7 @@ impl ConnectionPool {
                 tr.created_by_id AS tr_created_by_id,
                 tr.filled_by_user_id AS tr_filled_by_user_id,
                 tr.filled_by_torrent_id AS tr_filled_by_torrent_id,
+                tr.filled_by_nzb_id AS tr_filled_by_nzb_id,
                 tr.filled_at AS tr_filled_at,
                 tr.edition_name AS tr_edition_name,
                 tr.book_format AS "tr_book_format: _",
@@ -915,6 +999,7 @@ impl ConnectionPool {
                             created_by_id: row.tr_created_by_id,
                             filled_by_user_id: row.tr_filled_by_user_id,
                             filled_by_torrent_id: row.tr_filled_by_torrent_id,
+                            filled_by_nzb_id: row.tr_filled_by_nzb_id,
                             filled_at: row.tr_filled_at,
                             edition_name: row.tr_edition_name,
                             book_format: row.tr_book_format,
@@ -1106,6 +1191,7 @@ impl ConnectionPool {
                                     'banned', filler.banned
                                 ),
                                 'filled_by_torrent_id', tru.filled_by_torrent_id,
+                                'filled_by_nzb_id', tru.filled_by_nzb_id,
                                 'filled_at', tru.filled_at
                             )
                             ORDER BY tru.unfilled_at DESC

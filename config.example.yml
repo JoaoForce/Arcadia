@@ -76,6 +76,21 @@ api:
   # Optional: Comic Vine API. Signup on comicvine.gamespot.com/api/
   # comic_vine_api_key: your_comic_vine_api_key
 
+  # Optional: MyAnimeList API v2 Client ID, for direct official MAL rankings and metadata.
+  # mal_client_id: your_mal_client_id
+
+  # Optional: Jikan v4 base URL (self-hosted or mirror) for MyAnimeList rankings and metadata.
+  # jikan_base_url: http://jikan:8080/v4
+
+  # Optional: AniDB registered HTTP API client name & version (enables live AniDB XML episode/detail lookups).
+  # anidb_client: your_anidb_client
+  # anidb_client_version: 1
+  # anidb_http_base_url: http://api.anidb.net:9001/httpapi
+  # anidb_titles_url: https://raw.githubusercontent.com/ScudLee/anime-lists/master/animetitles.xml
+  # anime_lists_url: https://raw.githubusercontent.com/Fribb/anime-lists/master/anime-list-mini.json
+  # anilist_graphql_url: https://graphql.anilist.co
+  # anime_cache_dir: /tmp/arcadia-anime-cache
+
   # Optional: proxy for the requests made to external services (TMDB, MusicBrainz, etc.).
   # Internal requests (tracker, irc, image host, etc.) are not affected.
   # http_proxy: socks5://127.0.0.1:9050

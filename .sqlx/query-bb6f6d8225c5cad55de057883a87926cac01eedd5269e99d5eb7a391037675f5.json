@@ -30,7 +30,8 @@
                       "torrents",
                       "requests",
                       "forum",
-                      "wiki"
+                      "wiki",
+                      "nzb"
                     ]
                   }
                 }

@@ -83,7 +83,7 @@
       <span v-tooltip.top="t('torrent.times_completed', 2)">{{ formatNumber(torrent.times_completed) }}</span>
     </div>
     <div class="cell cell-stat">
-      <span style="color: var(--p-green-400)" v-tooltip.top="t('torrent.seeders')">{{ formatNumber(torrent.seeders) }}</span>
+      <span style="color: var(--color-success)" v-tooltip.top="t('torrent.seeders')">{{ formatNumber(torrent.seeders) }}</span>
     </div>
     <div class="cell cell-stat">
       <span v-tooltip.top="t('torrent.leecher', 2)">{{ formatNumber(torrent.leechers) }}</span>
@@ -144,7 +144,7 @@ const publicArcadiaSettings = usePublicArcadiaSettingsStore()
 }
 
 .cell-bp {
-  color: var(--p-yellow-400);
+  color: var(--color-warning);
 }
 
 .cell-actions {

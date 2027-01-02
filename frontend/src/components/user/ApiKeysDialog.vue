@@ -40,13 +40,25 @@
           ><TimeAgo v-if="data.last_used_at" :date="data.last_used_at" /><template v-else>{{ t('user_settings.api_key_never_used') }}</template></template
         >
       </Column>
-      <Column style="width: 4em">
+      <Column class="desktop-only" :header="t('user_settings.api_key_limits')" style="width: 8em">
+        <template #body="{ data }">{{ formatLimits(data) }}</template>
+      </Column>
+      <Column style="width: 6em">
         <template #body="{ data }">
+          <Button
+            icon="pi pi-refresh"
+            size="small"
+            severity="secondary"
+            text
+            :aria-label="t('user_settings.rotate_api_key')"
+            :loading="rotatingId === data.id"
+            @click="apiKeyToRotate = data"
+          />
           <Button icon="pi pi-trash" size="small" severity="danger" text @click="apiKeyToDelete = data" />
         </template>
       </Column>
     </DataTable>
-    <div class="creation">
+    <div class="creation flex-wrap">
       <InputText v-model="newApiKeyName" size="small" maxlength="30" :placeholder="t('user_settings.api_key_name')" />
       <MultiSelect
         v-model="newApiKeyScopes"
@@ -55,6 +67,14 @@
         optionLabel="label"
         optionValue="scope"
         :placeholder="t('user_settings.api_key_scopes')"
+      />
+      <InputNumber v-model="newDailySearchLimit" size="small" :min="1" :placeholder="t('user_settings.daily_search_limit')" :inputStyle="{ width: '8rem' }" />
+      <InputNumber
+        v-model="newDailyDownloadLimit"
+        size="small"
+        :min="1"
+        :placeholder="t('user_settings.daily_download_limit')"
+        :inputStyle="{ width: '8rem' }"
       />
       <Button
         :label="t('user_settings.create_api_key')"
@@ -65,6 +85,13 @@
       />
     </div>
   </div>
+  <Dialog closeOnEscape modal :header="t('user_settings.rotate_api_key')" :visible="apiKeyToRotate !== null" @update:visible="apiKeyToRotate = null">
+    <p>{{ t('user_settings.rotate_api_key_confirm', { name: apiKeyToRotate?.name }) }}</p>
+    <template #footer>
+      <Button :label="t('general.cancel')" severity="secondary" size="small" @click="apiKeyToRotate = null" />
+      <Button :label="t('general.confirm')" severity="warn" size="small" :loading="rotatingId !== null" @click="apiKeyToRotate && rotateKey(apiKeyToRotate)" />
+    </template>
+  </Dialog>
   <Dialog closeOnEscape modal :header="t('user_settings.delete_api_key')" :visible="apiKeyToDelete !== null" @update:visible="apiKeyToDelete = null">
     <p>{{ t('user_settings.delete_api_key_confirm', { name: apiKeyToDelete?.name }) }}</p>
     <template #footer>
@@ -77,23 +104,34 @@
 import TimeAgo from '@/components/TimeAgo.vue'
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Column, DataTable, Dialog, InputText, Message, MultiSelect, Tag } from 'primevue'
-import { APIKeyScope, createAPIKey, deleteAPIKey, getAPIKeys, OrderByDirection, type APIKey, type CreatedAPIKey } from '@/services/api-schema'
+import { Button, Column, DataTable, Dialog, InputNumber, InputText, Message, MultiSelect, Tag } from 'primevue'
+import { APIKeyScope, deleteAPIKey, getAPIKeys, OrderByDirection } from '@/services/api-schema'
+import { createApiKeyWithLimits, rotateApiKey, type ApiKeyWithLimits, type CreatedApiKeyWithLimits } from '@/services/api/nzbService'
 import { useSortQuery } from '@/composables/useSortQuery'
 import { showToast } from '@/main'
 
 const { t } = useI18n()
 const { sortField, sortOrder, onSort } = useSortQuery(['name', 'created_at', 'last_used_at'] as const, null, OrderByDirection.Asc, 'api_keys_')
 
-const apiKeys = ref<APIKey[]>([])
-const createdApiKey = ref<CreatedAPIKey | null>(null)
+const apiKeys = ref<ApiKeyWithLimits[]>([])
+const createdApiKey = ref<CreatedApiKeyWithLimits | null>(null)
 const newApiKeyName = ref('')
 const newApiKeyScopes = ref<APIKeyScope[]>([])
+const newDailySearchLimit = ref<number | null>(null)
+const newDailyDownloadLimit = ref<number | null>(null)
 const loading = ref(true)
 const creating = ref(false)
+const rotatingId = ref<number | null>(null)
 // the API key awaiting the user's confirmation, `null` when the confirmation dialog is closed
-const apiKeyToDelete = ref<APIKey | null>(null)
+const apiKeyToDelete = ref<ApiKeyWithLimits | null>(null)
+const apiKeyToRotate = ref<ApiKeyWithLimits | null>(null)
 const deleting = ref(false)
+
+function formatLimits(key: ApiKeyWithLimits): string {
+  const s = key.daily_search_limit ?? '∞'
+  const d = key.daily_download_limit ?? '∞'
+  return `S:${s} / D:${d}`
+}
 
 onMounted(() => {
   getAPIKeys()
@@ -107,15 +145,36 @@ onMounted(() => {
 
 const create = () => {
   creating.value = true
-  createAPIKey({ name: newApiKeyName.value, scopes: newApiKeyScopes.value })
+  createApiKeyWithLimits({
+    name: newApiKeyName.value,
+    scopes: newApiKeyScopes.value,
+    daily_search_limit: newDailySearchLimit.value,
+    daily_download_limit: newDailyDownloadLimit.value,
+  })
     .then((created) => {
       createdApiKey.value = created
       apiKeys.value.unshift(created.api_key)
       newApiKeyName.value = ''
       newApiKeyScopes.value = []
+      newDailySearchLimit.value = null
+      newDailyDownloadLimit.value = null
     })
     .finally(() => {
       creating.value = false
+    })
+}
+
+const rotateKey = (key: ApiKeyWithLimits) => {
+  rotatingId.value = key.id
+  rotateApiKey(key.id)
+    .then((rotated) => {
+      createdApiKey.value = rotated
+      apiKeys.value = apiKeys.value.map((k) => (k.id === key.id ? rotated.api_key : k))
+      apiKeyToRotate.value = null
+      showToast('', t('user_settings.api_key_rotated'), 'success', 3000)
+    })
+    .finally(() => {
+      rotatingId.value = null
     })
 }
 

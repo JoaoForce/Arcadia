@@ -1,26 +1,29 @@
 <template>
-  <Toast position="bottom-right" group="bottom-right">
+  <Toast position="bottom-right" group="bottom-right" @mouse-enter="stopToastTimer" @mouse-leave="startToastTimer">
     <template #message="slotProps">
       <div class="p-toast-detail notification">
-        {{ slotProps.message.detail }}
-        <div class="actions">
-          <RouterLink :to="viewRoutes[slotProps.message.summary!]"><i v-tooltip.top="t('general.view')" class="pi pi-eye" /></RouterLink>
-          <i v-tooltip.top="t('notification.hide_until_page_reload')" class="pi pi-times cursor-pointer" @click="dismiss(slotProps.message)" />
-        </div>
+        <RouterLink class="notice-link" :to="viewRoutes[slotProps.message.summary!]">
+          <i class="pi pi-bell" aria-hidden="true" />
+          <span>{{ slotProps.message.detail }}</span>
+        </RouterLink>
+        <button type="button" :aria-label="t('notification.hide_until_page_reload')" @click="dismiss(slotProps.message)">
+          <i class="pi pi-times" aria-hidden="true" />
+        </button>
       </div>
     </template>
   </Toast>
 </template>
 
 <script setup lang="ts">
-import { removeToastGroup, showToast } from '@/main'
+import { removeToastGroup, showToast, startToastTimer, stopToastTimer } from '@/main'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useUserStore } from '@/stores/user'
 import { Toast, useToast } from 'primevue'
 import type { ToastMessageOptions } from 'primevue/toast'
 import { computed, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
+const route = useRoute()
 
 const notificationsStore = useNotificationsStore()
 const userStore = useUserStore()
@@ -35,7 +38,7 @@ const dismiss = (message: ToastMessageOptions) => {
 }
 
 const show = (category: string, detail: string, severity: string = 'info') => {
-  if (!dismissedCategories.has(category)) showToast(category, detail, severity, undefined, false, 'bottom-right')
+  if (!dismissedCategories.has(category)) showToast(category, detail, severity, severity === 'info' ? 4000 : undefined, false, 'bottom-right')
 }
 
 const viewRoutes = computed<Record<string, string>>(() => ({
@@ -93,7 +96,7 @@ watch(
   ]) => {
     removeToastGroup('bottom-right')
     nextTick().then(() => {
-      if (newAnnouncements > 0) {
+      if (newAnnouncements > 0 && route.path !== '/') {
         show('announcement', t('user.announcements', [newAnnouncements]))
       }
 
@@ -158,17 +161,32 @@ watch(
 )
 </script>
 <style scoped>
-.notification {
-  flex: 1;
-  margin-bottom: -0.25rem;
-  text-align: center;
-}
-.actions {
+.notification,
+.notice-link {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  margin-top: 0.25rem;
-  color: var(--color-secondary);
+  gap: 0.5rem;
+}
+.notification {
+  width: 100%;
+  justify-content: space-between;
+}
+.notice-link {
+  color: inherit;
+  text-decoration: none;
+  text-align: left;
+}
+.notice-link i {
+  color: var(--color-primary);
+}
+.notice-link:hover span {
+  text-decoration: underline;
+}
+button {
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  padding: 0.5rem;
 }
 </style>

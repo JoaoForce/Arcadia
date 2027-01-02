@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                tg.id,\n                tg.name,\n                COALESCE(tg.name_aliases, ARRAY[]::text[]) AS \"name_aliases!\",\n                COALESCE(tg.external_links, ARRAY[]::text[]) AS \"external_links!\",\n                EXISTS (\n                    SELECT 1 FROM affiliated_artists aa WHERE aa.title_group_id = tg.id\n                ) AS \"has_affiliated_artists!\"\n            FROM title_groups tg\n            WHERE EXISTS (\n                SELECT 1 FROM unnest(tg.external_links) AS l(url)\n                WHERE l.url ILIKE '%anilist.co/anime/%'\n                   OR l.url ILIKE '%myanimelist.net/anime/%'\n                   OR l.url ILIKE '%anidb.net/anime/%'\n            )\n            OR EXISTS (\n                SELECT 1 FROM title_group_applied_tags at\n                JOIN title_group_tags t ON t.id = at.tag_id\n                WHERE at.title_group_id = tg.id AND t.name IN ('anime', 'myanimelist')\n            )\n            ORDER BY tg.id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name_aliases!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "external_links!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "has_affiliated_artists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "dbae88b81fa347cd18f36faa357cd3f9ea875e8d3f18868c7e47c9e966aa6dfd"
+}

@@ -10,7 +10,7 @@
       :pageSize
       @changePage="searchInputsRef.changePage($event.page)"
     >
-      <TitleGroupList :titleGroups :skeletonCount="loading ? pageSize : 0" />
+      <TitleGroupList :titleGroups :nzbByTitleGroup :skeletonCount="loading ? pageSize : 0" />
     </PaginatedResults>
   </div>
 </template>
@@ -33,7 +33,7 @@ const searchInputsRef = ref<VNodeRef | null>(null)
 const PAGE_SIZE = 50
 
 const initialForm = ref<TorrentSearch | null>(null)
-const { titleGroups, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(PAGE_SIZE)
+const { titleGroups, nzbByTitleGroup, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(PAGE_SIZE)
 
 const loadFormFromUrl = () => {
   const form = torrentSearchFromQuery(route.query, { page_size: PAGE_SIZE, order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt })

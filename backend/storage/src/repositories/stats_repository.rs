@@ -12,13 +12,28 @@ impl ConnectionPool {
                 (SELECT COUNT(*) FROM users WHERE last_seen >= NOW() - INTERVAL '7 days')::BIGINT AS "users_active_this_week!",
                 (SELECT COUNT(*) FROM users WHERE last_seen >= NOW() - INTERVAL '30 days')::BIGINT AS "users_active_this_month!",
                 (SELECT COUNT(*) FROM torrents WHERE deleted_at IS NULL)::BIGINT AS "torrents!",
-                (SELECT COUNT(DISTINCT eg.title_group_id) FROM edition_groups eg INNER JOIN torrents t ON t.edition_group_id = eg.id)::BIGINT AS "titles!",
+                (
+                    SELECT COUNT(DISTINCT tg_id)
+                    FROM (
+                        SELECT eg.title_group_id AS tg_id
+                        FROM edition_groups eg
+                        INNER JOIN torrents t ON t.edition_group_id = eg.id
+                        WHERE t.deleted_at IS NULL
+                        UNION
+                        SELECT COALESCE(nr.title_group_id, eg.title_group_id) AS tg_id
+                        FROM nzb_releases nr
+                        LEFT JOIN edition_groups eg ON eg.id = nr.edition_group_id
+                        WHERE nr.deleted_at IS NULL
+                          AND nr.status = 'approved'
+                          AND COALESCE(nr.title_group_id, eg.title_group_id) IS NOT NULL
+                    ) active_titles
+                )::BIGINT AS "titles!",
                 (SELECT COUNT(*) FROM artists)::BIGINT AS "artists!",
                 (SELECT COUNT(*) FROM peers WHERE active = TRUE)::BIGINT AS "peers!",
                 (SELECT COUNT(*) FROM peers WHERE active = TRUE AND seeder = TRUE)::BIGINT AS "seeders!",
                 (SELECT COUNT(*) FROM peers WHERE active = TRUE AND seeder = FALSE)::BIGINT AS "leechers!",
                 (SELECT COUNT(*) FROM torrent_requests)::BIGINT AS "torrent_requests!",
-                (SELECT COUNT(*) FROM torrent_requests WHERE filled_by_torrent_id IS NOT NULL)::BIGINT AS "torrent_requests_filled!",
+                (SELECT COUNT(*) FROM torrent_requests WHERE filled_at IS NOT NULL)::BIGINT AS "torrent_requests_filled!",
                 (SELECT COUNT(*) FROM torrent_activities WHERE completed_at IS NOT NULL)::BIGINT AS "snatches!",
                 (SELECT COUNT(*) FROM series)::BIGINT AS "series!",
                 (SELECT COUNT(*) FROM collage)::BIGINT AS "collages!",

@@ -1,6 +1,7 @@
 <template>
+  <button v-if="isAppReady" class="skip-content" @click="focusContent">{{ t('general.skip_content') }}</button>
   <PageProgressBar />
-  <div v-if="appLoadingFailed" class="app-loading-failed">
+  <div v-if="appLoadingFailed" class="app-loading-failed" role="alert">
     <p>{{ t('general.site_loading_failed') }}</p>
     <Button :label="t('general.retry')" icon="pi pi-refresh" size="small" @click="getAppReady(true)" />
   </div>
@@ -8,29 +9,33 @@
     <Toast position="top-right" group="tr" :pt="toastPt" @mouse-enter="stopToastTimer" @mouse-leave="startToastTimer" />
     <div class="navbars-container" v-if="isRouteProtected(route.path) && !route.meta.hideNavigation">
       <TopBar />
-      <!-- on mobile, the menu and the search bars are in the drawer of MobileNavMenu.vue -->
-      <MenuBar class="hidden md:flex" />
-      <SearchBars class="hidden md:flex" />
     </div>
-    <div id="view-container">
-      <router-view></router-view>
+    <div id="view-container" tabindex="-1">
+      <section v-if="page" class="community-page">
+        <header>
+          <h1>{{ page[0] }}</h1>
+          <p>{{ page[1] }}</p>
+        </header>
+        <div class="community-panel"><router-view /></div>
+      </section>
+      <router-view v-else />
     </div>
     <NotificationToasts />
     <ConfirmDialog />
     <FooterBar />
   </div>
+  <div v-else role="status" class="app-loading-failed">{{ t('general.loading') }}</div>
 </template>
 
 <script setup lang="ts">
 import { config } from '@/config'
 import { useRouter } from 'vue-router'
-import MenuBar from './components/MenuBar.vue'
 import TopBar from './components/TopBar.vue'
-import SearchBars from './components/SearchBars.vue'
 import NotificationToasts from './components/NotificationToasts.vue'
 import { Button, ConfirmDialog, Toast, type ToastPassThroughOptions } from 'primevue'
 import { useUserStore } from './stores/user'
-import { ref } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
+import { communityPages } from './services/communityPages'
 import { useI18n } from 'vue-i18n'
 import { useRoute, type RouteLocationNormalizedLoadedGeneric } from 'vue-router'
 import FooterBar from './components/FooterBar.vue'
@@ -41,10 +46,23 @@ import { usePublicArcadiaSettingsStore } from './stores/publicArcadiaSettings'
 import { startNotificationPolling } from './services/notificationPolling'
 import { startToastTimer, stopToastTimer } from './main'
 
-// enable dark mode by default
-document.documentElement.classList.add('dark-theme')
+// persist dark/light mode preference (dark by default)
+if (localStorage.getItem('arcadia_theme') !== 'light') {
+  document.documentElement.classList.add('dark-theme')
+} else {
+  document.documentElement.classList.remove('dark-theme')
+}
 
-const { t } = useI18n()
+const { t, te, locale } = useI18n()
+watchEffect(() => {
+  document.documentElement.lang = locale.value
+})
+const focusContent = () => document.getElementById('view-container')?.focus()
+function getPage(name: unknown) {
+  const labels = communityPages[String(name)]
+  return labels?.[locale.value === 'pt-BR' ? 0 : 1]
+}
+const page = computed(() => getPage(route.name))
 
 const isAppReady = ref(false)
 const appLoadingFailed = ref(false)
@@ -75,19 +93,12 @@ router.beforeEach((to, from, next) => {
     if (isTwoFactorAuthenticationSetupNeeded(to)) {
       return next({ path: TWO_FACTOR_AUTHENTICATION_SETUP_PATH, query: { redirect: to.fullPath } })
     }
-    if (to.meta.dynamicDocumentTitle) {
-      /*
-        The View for this route handles it's own
-        document title because it's dynamic.
-      */
-      return next()
-    }
+    // Keep a resolved entity title during pagination, but never inherit it on a different path.
+    if (to.meta.dynamicDocumentTitle && to.path === from.path && to.name === from.name) return next()
 
-    /*
-      Favour a custom document title if is defined, otherwise,
-      fall back to use the route name at least.
-    */
-    document.title = `${to.meta.documentTitle || to.name} - ${siteName}`
+    const titleKey = 'page_titles.' + String(to.name)
+    const title = getPage(to.name)?.[0] || (te(titleKey) ? t(titleKey) : to.meta.documentTitle || to.name)
+    document.title = `${title} - ${siteName}`
 
     return next()
   })
@@ -198,6 +209,36 @@ router.isReady().then(() => {
 </script>
 
 <style>
+.skip-content {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 9999;
+  transform: translateY(-200%);
+  padding: 0.75rem 1rem;
+  background: var(--p-primary-color);
+  color: var(--p-primary-contrast-color);
+  border-radius: 0.5rem;
+}
+.skip-content:focus {
+  transform: none;
+}
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--p-primary-color);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--p-primary-contrast-color);
+}
+@media (prefers-reduced-motion: reduce) {
+  .p-skeleton::after,
+  .pi-spin {
+    animation: none;
+  }
+}
+/* Keep both 20px insets on screens narrower than the default toast. */
+.p-toast {
+  max-width: calc(100vw - 40px);
+}
+
 /* PrimeVue renders the summary even when empty, and the text gap then pushes
    the detail below the icon. */
 .p-toast-summary:empty {

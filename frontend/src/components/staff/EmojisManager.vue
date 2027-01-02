@@ -1,7 +1,16 @@
 <template>
   <div class="emojis-manager">
     <p>{{ t('emoji_management.description') }}</p>
+    <StaffFilter v-model="emojisQuery" :count="emojisPage.total.value" />
+    <button v-if="emojisPage.failed.value" @click="emojisPage.load()">{{ locale === 'pt-BR' ? 'Tentar novamente' : 'Retry' }}</button>
     <DataTable
+      lazy
+      :first="emojisPage.first.value"
+      :totalRecords="emojisPage.total.value"
+      @page="emojisPage.page"
+      :loading="emojisPage.loading.value"
+      v-bind="pageProps"
+      :paginator="emojisPage.total.value > 20"
       :value="emojis"
       size="small"
       dataKey="id"
@@ -11,7 +20,8 @@
       :rowClass="(emoji) => (emoji.enabled ? '' : 'emoji-disabled')"
       tableStyle="table-layout: fixed"
     >
-      <Column :header="t('arcadia_settings.emoji_preview')" style="width: 6em">
+      <template #empty>{{ t('stats.no_data') }}</template>
+      <Column :pt="{ bodyCell: { 'data-label': t('arcadia_settings.emoji_preview') } }" :header="t('arcadia_settings.emoji_preview')" style="width: 6em">
         <template #body="slotProps">
           <img
             v-if="!slotProps.data.unicode_character"
@@ -22,11 +32,17 @@
           <span v-else>{{ slotProps.data.unicode_character }}</span>
         </template>
       </Column>
-      <Column :header="t('arcadia_settings.emoji_name')" field="name" sortable />
-      <Column :header="t('general.uses')" :sortField="usesOf" sortable style="width: 6em">
+      <Column :pt="{ bodyCell: { 'data-label': t('arcadia_settings.emoji_name') } }" :header="t('arcadia_settings.emoji_name')" field="name" sortable />
+      <Column :pt="{ bodyCell: { 'data-label': t('general.uses') } }" :header="t('general.uses')" :sortField="usesOf" sortable style="width: 6em">
         <template #body="slotProps">{{ reactionsAmountOf(slotProps.data.id) }}</template>
       </Column>
-      <Column :header="t('emoji_management.enabled')" field="enabled" sortable style="width: 7em">
+      <Column
+        :pt="{ bodyCell: { 'data-label': t('emoji_management.enabled') } }"
+        :header="t('emoji_management.enabled')"
+        field="enabled"
+        sortable
+        style="width: 7em"
+      >
         <template #body="slotProps">
           <ToggleSwitch
             :modelValue="slotProps.data.enabled"
@@ -36,14 +52,20 @@
           />
         </template>
       </Column>
-      <Column :header="t('emoji_management.order')" field="sort_order" sortable style="width: 7em">
+      <Column
+        :pt="{ bodyCell: { 'data-label': t('emoji_management.order') } }"
+        :header="t('emoji_management.order')"
+        field="sort_order"
+        sortable
+        style="width: 7em"
+      >
         <template #body="slotProps">
           <Button
             icon="pi pi-arrow-up"
             size="small"
             text
             rounded
-            :disabled="reordering || !manualOrderShown || isFirst(slotProps.data)"
+            :disabled="reordering || !!emojisQuery.trim() || !manualOrderShown || isFirst(slotProps.data)"
             v-tooltip.top="t('emoji_management.move_up')"
             @click="moveUp(slotProps.data)"
           />
@@ -52,13 +74,13 @@
             size="small"
             text
             rounded
-            :disabled="reordering || !manualOrderShown || isLast(slotProps.data)"
+            :disabled="reordering || !!emojisQuery.trim() || !manualOrderShown || isLast(slotProps.data)"
             v-tooltip.top="t('emoji_management.move_down')"
             @click="moveDown(slotProps.data)"
           />
         </template>
       </Column>
-      <Column :header="t('general.action', 2)" style="width: 6em">
+      <Column :pt="{ bodyCell: { 'data-label': t('general.action', 2) } }" :header="t('general.action', 2)" style="width: 6em">
         <template #body="slotProps">
           <i class="pi pi-pen-to-square cursor-pointer mr-2" v-tooltip.top="t('general.edit')" @click="startEditing(slotProps.data)" />
           <i class="pi pi-trash cursor-pointer" v-tooltip.top="t('general.delete')" @click="openDeleteDialog(slotProps.data)" />
@@ -79,7 +101,11 @@
         :chooseLabel="t('arcadia_settings.emoji_image')"
         :chooseButtonProps="{ size: 'small' }"
         @select="onImageSelected"
-      />
+      >
+        <template #filelabel="{ files }"
+          ><span>{{ files?.[0]?.name ?? t('emoji_management.no_image_selected') }}</span></template
+        >
+      </FileUpload>
       <Button
         v-if="unicodeCharacter.trim() || image"
         icon="pi pi-times"
@@ -105,14 +131,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import StaffFilter from './StaffFilter.vue'
+import { moveStaffEmoji, staffEmojiUsage } from '@/services/animeFeed'
+import { useStaffPage } from './useStaffPage'
+import { pageProps } from './tableSearch'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { Button, Dialog, FileUpload, InputText } from 'primevue'
 import type { FileUploadSelectEvent } from 'primevue/fileupload'
-import { deleteEmoji, getEmojis, getEmojisUsage, OrderByDirection, reorderEmojis, setEmojiEnabled, type Emoji, type EmojiUsage } from '@/services/api-schema'
+import { deleteEmoji, OrderByDirection, setEmojiEnabled, type Emoji } from '@/services/api-schema'
 import { useSortQuery } from '@/composables/useSortQuery'
 import { createEmoji, editEmoji } from '@/services/api/emojiService'
 import { emojiImageUrl } from '@/services/emojis'
@@ -120,11 +150,11 @@ import { useEmojisStore } from '@/stores/emojis'
 import { showToast } from '@/main'
 import DeleteDialog from '@/components/DeleteDialog.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const emojisStore = useEmojisStore()
 
-const emojis = ref<Emoji[]>([])
-const usage = ref<EmojiUsage[]>([])
+const emojis = ref<(Emoji & { uses?: number })[]>([])
+const usage = ref<{ id: number; count: number }>()
 const emojiBeingEdited = ref<Emoji | null>(null)
 const name = ref('')
 const unicodeCharacter = ref('')
@@ -138,7 +168,7 @@ const fileUploadKey = ref(0)
 const deleteDialogVisible = ref(false)
 const emojiPendingDeletion = ref<Emoji | null>(null)
 
-const reactionsAmountOf = (emojiId: number) => usage.value.find((entry) => entry.emoji_id === emojiId)?.reactions_amount ?? 0
+const reactionsAmountOf = (emojiId: number) => (usage.value?.id === emojiId ? usage.value.count : (emojis.value.find((item) => item.id === emojiId)?.uses ?? 0))
 // the uses are not part of the emoji, so their column sorts with `usesOf`, which stands for `uses` in the url.
 // the table compares strings numerically, so the amount can be returned as one
 const usesOf = (emoji: Emoji) => String(reactionsAmountOf(emoji.id))
@@ -162,21 +192,21 @@ const deleteConfirmMessage = computed(() =>
   emojiPendingDeletion.value ? t('arcadia_settings.confirm_delete_emoji', { n: reactionsAmountOf(emojiPendingDeletion.value.id) }) : '',
 )
 
-const isFirst = (emoji: Emoji) => emojis.value[0]?.id === emoji.id
-const isLast = (emoji: Emoji) => emojis.value[emojis.value.length - 1]?.id === emoji.id
+const isFirst = (emoji: Emoji) => emojisPage.first.value === 0 && emojis.value[0]?.id === emoji.id
+const isLast = (emoji: Emoji) =>
+  emojisPage.first.value + emojis.value.length >= emojisPage.total.value && emojis.value[emojis.value.length - 1]?.id === emoji.id
 
+const emojisPage = useStaffPage(
+  'emojis',
+  emojis,
+  () => sortColumn.value,
+  () => sortOrder.value === -1,
+)
+const emojisQuery = emojisPage.filter
 const loadCatalogue = () => {
-  Promise.all([getEmojis(), getEmojisUsage()])
-    .then(([emojisData, usageData]) => {
-      emojis.value = emojisData
-      usage.value = usageData
-    })
-    // The axios interceptor already reports the failure; caught only so it is not an unhandled
-    // rejection. Same reasoning for the other .catch(() => {}) below.
-    .catch(() => {})
+  usage.value = undefined
+  void emojisPage.load()
 }
-
-onMounted(loadCatalogue)
 
 const onImageSelected = (event: FileUploadSelectEvent) => {
   const files = Array.isArray(event.files) ? event.files : [event.files]
@@ -231,56 +261,22 @@ const saveEmoji = () => {
     })
 }
 
-// Swaps the emoji at `index` with its neighbour, reflects the new order immediately, then
-// persists the whole ordered list so the server always receives a consistent set. On failure
-// the previous order is restored and the error is surfaced.
-const swapWithNeighbour = (index: number, neighbourIndex: number) => {
-  const previousOrder = emojis.value
-  const reordered = [...emojis.value]
-  ;[reordered[index], reordered[neighbourIndex]] = [reordered[neighbourIndex], reordered[index]]
-  emojis.value = reordered
+const move = (emoji: Emoji, step: number) => {
   reordering.value = true
-  reorderEmojis({
-    emojis: reordered.map((emoji, position) => ({ id: emoji.id, sort_order: position })),
-  })
-    .then(() =>
-      // Reconcile with the server's own ordering rather than assuming ours matches exactly.
-      // The reorder itself already succeeded at this point, so a failure here just keeps the
-      // optimistic order shown instead of rolling it back to what came before this swap.
-      getEmojis()
-        .then((emojisData) => {
-          emojis.value = emojisData
-        })
-        .catch(() => {}),
-    )
+  moveStaffEmoji(emoji.id, step)
     .then(() => {
-      // The picker orders its emojis, and places newly added reaction chips, from this same
-      // catalogue: left cached, it would keep the order from before the swap.
       emojisStore.invalidate()
+      loadCatalogue()
     })
     .catch(() => {
-      emojis.value = previousOrder
       showToast('', t('emoji_management.reorder_failed'), 'error', 3000)
     })
     .finally(() => {
       reordering.value = false
     })
 }
-
-const moveUp = (emoji: Emoji) => {
-  const index = emojis.value.findIndex((entry) => entry.id === emoji.id)
-  if (index > 0) {
-    swapWithNeighbour(index, index - 1)
-  }
-}
-
-const moveDown = (emoji: Emoji) => {
-  const index = emojis.value.findIndex((entry) => entry.id === emoji.id)
-  if (index >= 0 && index < emojis.value.length - 1) {
-    swapWithNeighbour(index, index + 1)
-  }
-}
-
+const moveUp = (emoji: Emoji) => move(emoji, -1)
+const moveDown = (emoji: Emoji) => move(emoji, 1)
 // Flips the emoji's enabled state immediately, then persists it, reverting and surfacing an
 // error on failure, the same way the reorder controls above handle it.
 const toggleEnabled = (emoji: Emoji, enabled: boolean) => {
@@ -307,9 +303,10 @@ const openDeleteDialog = (emoji: Emoji) => {
   deleteDialogVisible.value = true
   // Reactions may have accumulated since the catalogue was last loaded, so refresh the usage
   // count shown in the confirmation message rather than risking a stale one.
-  getEmojisUsage()
+  usage.value = undefined
+  staffEmojiUsage(emoji.id)
     .then((usageData) => {
-      usage.value = usageData
+      if (emojiPendingDeletion.value?.id === emoji.id) usage.value = { id: emoji.id, count: usageData }
     })
     .catch(() => {})
 }
@@ -346,6 +343,6 @@ const onEmojiDeleted = () => {
   width: auto;
 }
 :deep(tr.emoji-disabled) {
-  opacity: 0.5;
+  background: var(--p-surface-900);
 }
 </style>

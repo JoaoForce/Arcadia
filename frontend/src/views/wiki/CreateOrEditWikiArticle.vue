@@ -1,8 +1,8 @@
 <template>
   <div v-if="isPageReady">
     <FloatLabel class="wiki-title" variant="in">
-      <InputText v-model="wikiArticle.title" name="title" :format="false" />
-      <label for="title">{{ t('general.title') }}</label>
+      <InputText id="CreateOrEditWikiArticle-title" v-model="wikiArticle.title" name="title" :format="false" />
+      <label for="CreateOrEditWikiArticle-title">{{ t('general.title') }}</label>
     </FloatLabel>
     <BBCodeEditor ref="bbcodeEditor" :rows="30" :initial-value="wikiArticle.body" :label="t('wiki.article_body')" @value-change="wikiArticle.body = $event">
       <template #buttons>

@@ -1,0 +1,218 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO nzb_integrations (\n                slug, display_name, kind, base_url, enabled, allow_private_lan,\n                timeout_seconds, max_retries, secret_env_key, options, created_by_id\n            )\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10, '{}'::jsonb), $11)\n            ON CONFLICT (slug) DO UPDATE SET\n                display_name = EXCLUDED.display_name,\n                kind = EXCLUDED.kind,\n                base_url = EXCLUDED.base_url,\n                enabled = EXCLUDED.enabled,\n                allow_private_lan = EXCLUDED.allow_private_lan,\n                timeout_seconds = EXCLUDED.timeout_seconds,\n                max_retries = EXCLUDED.max_retries,\n                secret_env_key = EXCLUDED.secret_env_key,\n                options = COALESCE($10, nzb_integrations.options),\n                updated_at = NOW()\n            RETURNING id, slug, display_name, kind, base_url, enabled, allow_private_lan,\n                      timeout_seconds, max_retries, secret_env_key,\n                      options AS \"options: sqlx::types::Json<Value>\",\n                      last_health_status, last_health_error, last_health_checked_at,\n                      created_at, updated_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "slug",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "base_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "base_url"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "allow_private_lan",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "allow_private_lan"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "timeout_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "timeout_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "max_retries",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "max_retries"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "secret_env_key",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "secret_env_key"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "options: sqlx::types::Json<Value>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "options"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "last_health_status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "last_health_status"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "last_health_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "last_health_error"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "last_health_checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "last_health_checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_integrations",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Bool",
+        "Bool",
+        "Int4",
+        "Int2",
+        "Varchar",
+        "Jsonb",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "960174c33b4db00361abe1bcfbf0a94d6126753d6d1cecc26ea7fd952c795fb3"
+}

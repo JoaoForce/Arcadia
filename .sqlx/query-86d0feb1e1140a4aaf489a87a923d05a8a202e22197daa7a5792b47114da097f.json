@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT uploaded_by_id FROM nzb_releases WHERE id = $1 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uploaded_by_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "uploaded_by_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "86d0feb1e1140a4aaf489a87a923d05a8a202e22197daa7a5792b47114da097f"
+}

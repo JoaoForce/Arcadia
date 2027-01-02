@@ -30,6 +30,8 @@ where
         .set_json(UserCreatedAPIKey {
             name: "test_key".into(),
             scopes,
+            daily_download_limit: None,
+            daily_search_limit: None,
         })
         .to_request();
 
@@ -119,6 +121,8 @@ async fn test_user_cannot_create_more_api_keys_than_the_maximum(pool: PgPool) {
         .set_json(UserCreatedAPIKey {
             name: "one_too_many".into(),
             scopes: vec![APIKeyScope::User],
+            daily_download_limit: None,
+            daily_search_limit: None,
         })
         .to_request();
     let response = test::call_service(&service, req).await;

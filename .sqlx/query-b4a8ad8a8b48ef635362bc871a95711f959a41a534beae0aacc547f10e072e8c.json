@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO nzb_release_newsgroups (nzb_release_id, newsgroup_id)\n                SELECT $1, gid FROM UNNEST($2::BIGINT[]) AS gid\n                ON CONFLICT DO NOTHING\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4a8ad8a8b48ef635362bc871a95711f959a41a534beae0aacc547f10e072e8c"
+}

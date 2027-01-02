@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO nzb_newsgroups (name)\n                SELECT DISTINCT g FROM UNNEST($1::TEXT[]) AS g\n                ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name\n                RETURNING id\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_newsgroups",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5b7e06087e117455be0516e95023f2f1e2e241dbfe198ba7b8960245e019be1e"
+}

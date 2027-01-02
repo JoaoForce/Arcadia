@@ -2,25 +2,24 @@
   <div class="invitation-dialog">
     <div class="form" v-if="!createdInvitation">
       <FloatLabel>
-        <InputText class="input" name="email" v-model="invitation.receiver_email" />
-        <label for="email">{{ t('user.email') }}</label>
+        <InputText class="input" id="invite-email" name="email" v-model="invitation.receiver_email" />
+        <label for="invite-email">{{ t('user.email') }}</label>
       </FloatLabel>
       <FloatLabel v-if="publicArcadiaSettings.emails_enabled">
-        <Textarea class="input" name="body" type="text" rows="7" v-model="invitation.message" />
-        <label for="body">{{ t('user.invitation_message') }}</label>
+        <Textarea class="input" id="invite-body" name="body" type="text" rows="7" v-model="invitation.message" />
+        <label for="invite-body">{{ t('user.invitation_message') }}</label>
       </FloatLabel>
       <FloatLabel>
-        <Textarea class="input" name="inviter_notes" type="text" rows="3" v-model="invitation.inviter_notes" />
-        <label for="inviter_notes">{{ t('invitation.inviter_notes') }}</label>
+        <Textarea class="input" id="invite-inviter_notes" name="inviter_notes" type="text" rows="3" v-model="invitation.inviter_notes" />
+        <label for="invite-inviter_notes">{{ t('invitation.inviter_notes') }}</label>
       </FloatLabel>
       <div class="text-center">
         <Button :label="t('user.send_invitation')" size="small" severity="success" @click="sendNewInvitation" :loading />
       </div>
     </div>
     <div v-else class="invitation-sent">
-      <template v-if="publicArcadiaSettings.emails_enabled">Invitation sent!</template>
-      <template v-else>Emails aren't enabled, you need to give the registration link to the on your own.</template>
-      Registration link:
+      <p role="status">{{ t('user.invitation_' + (createdInvitation.email_status ?? 'unknown')) }}</p>
+      {{ t('user.registration_link') }}
       <br />
       <span class="link">
         {{ `${domain}/register?invitation_key=${createdInvitation?.invitation_key}` }}
@@ -57,9 +56,9 @@ const invitation = ref<SentInvitation>({
   receiver_email: '',
 })
 
-const domain = window.location.hostname
+const domain = window.location.origin
 
-const createdInvitation = ref<Invitation>()
+const createdInvitation = ref<Invitation & { email_status?: 'accepted' | 'disabled' | 'failed' }>()
 
 const sendNewInvitation = () => {
   loading.value = true

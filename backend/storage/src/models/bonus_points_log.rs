@@ -13,6 +13,7 @@ pub enum BonusPointsLogAction {
     SnatchCostReceivedAsUploader,
     SnatchCostReceivedAsSeeder,
     TorrentUploadReward,
+    NzbUploadReward,
     TorrentRequestVoteSpent,
     TorrentRequestFillReward,
     TorrentRequestVoteRefund,

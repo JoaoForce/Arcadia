@@ -3,14 +3,14 @@
     <Tabs :value="currentTab" @update:value="tabChanged">
       <TabList>
         <Tab value="shop">{{ t('shop.shop') }}</Tab>
-        <Tab value="activities">{{ t('shop.torrent_activities') }}</Tab>
+        <Tab v-if="legacyTracker" value="activities">{{ t('shop.torrent_activities') }}</Tab>
         <Tab value="bonus_points_log">{{ t('shop.bonus_points_log', { alias: publicArcadiaSettings.bonus_points_alias }) }}</Tab>
       </TabList>
       <TabPanels>
         <TabPanel value="shop" v-if="currentTab === 'shop'">
           <div class="shop-items" v-if="pricing">
             <ShopItemRow
-              v-if="pricing.freeleech_token_base_price != null && pricing.freeleech_token_discount_tiers"
+              v-if="legacyTracker && pricing.freeleech_token_base_price != null && pricing.freeleech_token_discount_tiers"
               :title="t('shop.buy_freeleech_tokens')"
               :basePrice="pricing.freeleech_token_base_price"
               :discountTiers="pricing.freeleech_token_discount_tiers"
@@ -23,7 +23,7 @@
               @buy="buyFreeleechTokensHandler"
             />
             <ShopItemRow
-              v-if="pricing.upload_base_price_per_gb != null && pricing.upload_discount_tiers"
+              v-if="legacyTracker && pricing.upload_base_price_per_gb != null && pricing.upload_discount_tiers"
               :title="t('shop.buy_upload')"
               :basePrice="pricing.upload_base_price_per_gb"
               :discountTiers="pricing.upload_discount_tiers"
@@ -35,6 +35,7 @@
               :userBalance="user.bonus_points"
               @buy="buyUploadHandler"
             />
+            <p v-if="!legacyTracker && !pricing.promotion">{{ t('shop.no_promotion') }}</p>
             <ShopPromotionItem v-if="pricing.promotion" :promotion="pricing.promotion" :userBalance="user.bonus_points" @buy="confirmPromotionPurchase" />
           </div>
           <div v-else class="loading">
@@ -62,7 +63,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { legacyTracker } from '@/services/legacy'
+import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUserStore } from '@/stores/user'
 import { usePublicArcadiaSettingsStore } from '@/stores/publicArcadiaSettings'
@@ -79,7 +81,6 @@ import TorrentActivities from '@/components/shop/TorrentActivities.vue'
 import BonusPointsLogTable from '@/components/shop/BonusPointsLogTable.vue'
 import { getShopPricing, buyFreeleechTokens, buyUpload, buyPromotion, getMe, type ShopPricing } from '@/services/api-schema'
 import { showToast } from '@/main'
-import { routeValue } from '@/services/helpers'
 
 const { t } = useI18n()
 const user = useUserStore()
@@ -87,7 +88,10 @@ const publicArcadiaSettings = usePublicArcadiaSettingsStore()
 const router = useRouter()
 
 const pricing = ref<ShopPricing | null>(null)
-const currentTab = ref('shop')
+const currentTab = computed(() => {
+  const tab = router.currentRoute.value.query.tab
+  return tab === 'bonus_points_log' || (legacyTracker && tab === 'activities') ? tab : 'shop'
+})
 const confirmDialogVisible = ref(false)
 const confirmMessage = ref('')
 const purchasing = ref(false)
@@ -95,7 +99,6 @@ const pendingPurchase = ref<{ type: 'freeleech' | 'upload' | 'promotion'; quanti
 
 const tabChanged = (tab: string | number) => {
   router.push({ query: { tab } })
-  currentTab.value = String(tab)
 }
 
 const buyFreeleechTokensHandler = (quantity: number) => {
@@ -172,9 +175,6 @@ const confirmPurchase = () => {
 }
 
 onMounted(() => {
-  if (router.currentRoute.value.query.tab) {
-    currentTab.value = routeValue(router.currentRoute.value.query.tab)
-  }
   getShopPricing().then((data) => {
     pricing.value = data
   })

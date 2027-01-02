@@ -9,22 +9,32 @@
       :pageSize
       @changePage="searchFormRef.changePage($event.page)"
     >
-      <DataTable :value="records" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort">
+      <DataTable :value="records" scrollable scrollHeight="70vh" size="small" tableStyle="table-layout: fixed" lazy :sortField :sortOrder @sort="onSort"
+        ><template #empty>{{ t('stats.no_data') }}</template>
         <Column field="user.username" sortField="username" :header="t('user.user')" sortable style="width: 12em">
           <template #body="slotProps">
             <UsernameEnriched :user="slotProps.data.user" />
             <div class="md:hidden muted">
-              {{ slotProps.data.missing_permission }} · <TimeAgo :date="slotProps.data.created_at" />
+              {{
+                isUserPermission(slotProps.data.missing_permission)
+                  ? t('user_permissions.' + slotProps.data.missing_permission)
+                  : slotProps.data.missing_permission
+              }}
+              · <TimeAgo :date="slotProps.data.created_at" />
               <div class="break-all">{{ slotProps.data.path }}</div>
             </div>
           </template>
         </Column>
         <Column class="desktop-only" field="missing_permission" :header="t('unauthorized_access.missing_permission')" sortable style="width: 14em">
           <template #body="slotProps">
-            {{ slotProps.data.missing_permission }}
+            {{
+              isUserPermission(slotProps.data.missing_permission)
+                ? t('user_permissions.' + slotProps.data.missing_permission)
+                : slotProps.data.missing_permission
+            }}
           </template>
         </Column>
-        <Column class="desktop-only" field="path" header="path" sortable>
+        <Column class="desktop-only" field="path" :header="t('unauthorized_access.path')" sortable>
           <template #body="slotProps">
             {{ slotProps.data.path }}
           </template>

@@ -32,6 +32,7 @@
       <PaginatedResults :totalPages :initialPage="initialForm.page" :totalItems :pageSize @changePage="searchInputsRef?.changePage($event.page)">
         <TitleGroupList
           :titleGroups
+          :nzbByTitleGroup
           :skeletonCount="loading ? pageSize : 0"
           :showDeleteBtn="userStore.permissions.includes('delete_collage_entry')"
           :deleteBtnTooltip="t('collage.remove_entry')"
@@ -121,7 +122,7 @@ const collage = ref<CollageWithSubscription>()
 const titleGroupStats = ref<TitleGroupStatsResponse>()
 const togglingSubscription = ref(false)
 const PAGE_SIZE = 50
-const { titleGroups, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(PAGE_SIZE)
+const { titleGroups, nzbByTitleGroup, totalItems, pageSize, loading, totalPages, search } = useTitleGroupSearch(PAGE_SIZE)
 const searchInputsRef = ref<InstanceType<typeof TorrentSearchInputs>>()
 const initialForm = computed(() => torrentSearchFromQuery(route.query, { page_size: PAGE_SIZE, order_by_column: TorrentSearchOrderByColumn.TorrentCreatedAt }))
 
@@ -185,7 +186,7 @@ const fetchCollage = () => {
       is_subscribed: collageResponse.is_subscribed,
     }
     titleGroupStats.value = collageResponse.title_group_stats
-    document.title = collage.value ? `${collage.value.name} - ${siteName}` : `Collage - ${siteName}`
+    if (collage.value) document.title = `${collage.value.name} - ${siteName}`
   })
 }
 
@@ -208,22 +209,24 @@ watch(
 <style scoped>
 .top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
-  position: relative;
-  z-index: 1;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
   margin-bottom: 1rem;
 }
 .title {
-  transform: translateY(14px);
+  color: var(--color-primary);
+  font-size: 1.45rem;
+  font-weight: 700;
 }
 .actions {
   display: flex;
   align-items: center;
-  transform: translateY(3px);
-  margin-right: 1rem;
-  i {
-    margin-left: 0.5rem;
-  }
+  gap: 0.5rem;
 }
 </style>

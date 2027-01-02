@@ -2,8 +2,8 @@
   <div class="title">{{ t('staff_pm.new') }}</div>
   <Form v-slot="$form" :initialValues="newStaffPM" :resolver @submit="sendStaffPm" validateOnSubmit :validateOnValueUpdate="false" validateOnBlur>
     <FloatLabel class="staff-pm-subject" variant="in">
-      <InputText v-model="newStaffPM.subject" name="subject" :format="false" />
-      <label for="master_group_id">{{ t('staff_pm.subject') }}</label>
+      <InputText id="NewStaffPMView-subject" v-model="newStaffPM.subject" name="subject" :format="false" />
+      <label for="NewStaffPMView-subject">{{ t('staff_pm.subject') }}</label>
     </FloatLabel>
     <Message v-if="$form.subject?.invalid" severity="error" size="small" variant="simple">
       {{ $form.subject.error.message }}
@@ -16,7 +16,7 @@
           </Message>
         </template>
         <template #buttons>
-          <Button type="submit" label="Post" icon="pi pi-send" :loading="sendingStaffPM" />
+          <Button type="submit" :label="t('communityUi.send')" icon="pi pi-send" :loading="sendingStaffPM" />
         </template>
       </BBCodeEditor>
     </div>

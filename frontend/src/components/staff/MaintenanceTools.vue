@@ -1,6 +1,6 @@
 <template>
   <div class="maintenance-tools">
-    <div class="tool">
+    <div v-if="legacyTracker" class="tool">
       <div class="tool-info">
         <h3>{{ t('maintenance_tools.rehash_torrents') }}</h3>
         <p>{{ t('maintenance_tools.rehash_torrents_description') }}</p>
@@ -75,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { legacyTracker } from '@/services/legacy'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button, Checkbox, DatePicker, Dialog } from 'primevue'
@@ -246,11 +247,11 @@ const deleteEmptyTitleGroupsTool = () =>
 }
 .empty-title-groups > * {
   cursor: pointer;
-  border: 2px solid var(--p-green-500);
+  border: 2px solid var(--color-success);
   border-radius: 12px;
 }
 .empty-title-groups .deselected {
-  border-color: var(--p-red-500);
+  border-color: var(--color-danger);
 }
 /* only the content is greyed out, so the red border stays visible */
 .empty-title-groups .deselected > * {

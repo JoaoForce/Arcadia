@@ -125,7 +125,7 @@ const handleMerge = () => {
   margin-bottom: 0.25rem;
 }
 .merge-warning {
-  color: var(--p-red-400);
+  color: var(--color-danger);
   font-weight: 500;
 }
 </style>

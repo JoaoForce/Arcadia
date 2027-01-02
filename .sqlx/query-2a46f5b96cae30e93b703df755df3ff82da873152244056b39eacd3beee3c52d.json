@@ -1,0 +1,714 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                r.id,\n                r.guid::TEXT AS \"guid!\",\n                r.title_group_id,\n                r.edition_group_id,\n                tg.name AS \"title_group_name?\",\n                NULLIF(tg.covers[1], '') AS \"cover_url?\",\n                CASE WHEN r.uploaded_as_anonymous THEN 0 ELSE r.uploaded_by_id END AS \"uploaded_by_id!\",\n                CASE WHEN r.uploaded_as_anonymous THEN 'anonymous' ELSE u.username END AS \"uploaded_by_username!\",\n                r.uploaded_as_anonymous,\n                r.status AS \"status: NzbReleaseStatus\",\n                r.newznab_category_id,\n                r.release_name,\n                r.clean_title,\n                r.release_group,\n                r.poster,\n                r.primary_group,\n                r.password_present,\n                encode(r.binary_sha256, 'hex') AS \"binary_sha256_hex!\",\n                encode(r.semantic_sha256, 'hex') AS \"semantic_sha256_hex!\",\n                r.is_semantic_duplicate,\n                r.total_size_bytes,\n                r.file_count,\n                r.segment_count,\n                r.grab_count,\n                r.earliest_posted_at,\n                r.year,\n                r.resolution,\n                r.video_codec,\n                r.bit_depth,\n                r.source,\n                r.dynamic_range,\n                r.audio_codecs,\n                r.dual_audio,\n                r.multi_audio,\n                r.languages,\n                r.subtitle_languages,\n                r.season,\n                r.episode,\n                r.episode_end,\n                r.absolute_episode,\n                r.special_kind,\n                r.is_batch,\n                r.revision,\n                r.proper_or_repack,\n                r.parse_ambiguous,\n                r.imdb_id,\n                r.tmdb_id,\n                r.tvdb_id,\n                r.anidb_id,\n                r.anilist_id,\n                r.mal_id,\n                r.kitsu_id,\n                r.created_at,\n                r.availability, r.availability_checked_at,\n                COALESCE(tg.name_aliases, ARRAY[]::text[]) AS \"title_aliases!\",\n                r.updated_at\n            FROM nzb_releases r\n            JOIN users u ON u.id = r.uploaded_by_id\n            LEFT JOIN title_groups tg ON tg.id = r.title_group_id\n            LEFT JOIN nzb_title_matches($2) m ON m.title_id = r.title_group_id\n            WHERE r.deleted_at IS NULL\n              AND ($1::nzb_release_status_enum IS NULL OR r.status = $1)\n              AND ($2::TEXT IS NULL OR (\n                    m.title_id IS NOT NULL OR r.search_vector @@ plainto_tsquery('simple', $2)\n                    OR r.release_name ILIKE $3 ESCAPE '\\'\n                    OR COALESCE(r.clean_title, '') ILIKE $3 ESCAPE '\\'\n              ))\n              AND ($4::INT[] IS NULL OR r.newznab_category_id = ANY($4) OR ((r.newznab_category_id / 1000) * 1000) = ANY($5))\n              AND ($6::TEXT IS NULL OR LOWER(COALESCE(r.primary_group, '')) = $6)\n              AND ($7::TEXT IS NULL OR LOWER(COALESCE(r.resolution, '')) = LOWER($7))\n              AND ($8::TEXT IS NULL OR LOWER(r.video_codec) = LOWER($8)\n                   OR (LOWER($8) IN ('h.265','hevc') AND LOWER(r.video_codec) IN ('h.265','hevc'))\n                   OR (LOWER($8) IN ('h.264','avc') AND LOWER(r.video_codec) IN ('h.264','avc')))\n              AND ($9::BOOL IS NULL OR r.dual_audio = $9)\n              AND ($10::TEXT IS NULL OR $10 = ANY(r.languages) OR $10 = ANY(r.subtitle_languages))\n              AND ($11::TEXT IS NULL OR LTRIM(LOWER(COALESCE(r.imdb_id, '')), 't') = LOWER($11))\n              AND ($12::TEXT IS NULL OR r.tmdb_id = $12)\n              AND ($13::TEXT IS NULL OR r.tvdb_id = $13)\n              AND ($14::TEXT IS NULL OR r.anilist_id = $14)\n              AND ($15::TEXT IS NULL OR r.mal_id = $15)\n              AND ($16::SMALLINT IS NULL OR r.season = $16)\n              AND ($17::SMALLINT IS NULL OR r.episode = $17 OR r.absolute_episode = $17 OR (r.is_batch = TRUE AND r.episode IS NULL))\n              AND ($18::INT IS NULL OR r.created_at >= NOW() - make_interval(days => $18))\n              AND ($19::INT IS NULL OR r.title_group_id = $19)\n              AND ($20::INT[] IS NULL OR r.title_group_id = ANY($20))\n              AND ($21::bool IS NULL OR r.is_batch = $21)\n              AND ($22::text IS NULL OR lower(r.release_group) = lower($22))\n              AND ($23::bool IS NOT TRUE OR r.parse_ambiguous OR r.is_semantic_duplicate\n                   OR r.title_group_id IS NULL OR r.edition_group_id IS NULL\n                   OR r.availability IN ('partial', 'unavailable')\n                   OR (r.segment_count = 1 AND r.total_size_bytes > 1000000000))\n              AND ($24::TEXT IS NULL OR r.anidb_id = $24)\n            ORDER BY CASE WHEN $2 IS NULL THEN 0\n                          WHEN lower(r.release_name) = lower($2) OR lower(r.clean_title) = lower($2) THEN 4\n                          WHEN m.relevance = 3 THEN 3\n                          WHEN r.search_vector @@ plainto_tsquery('simple', $2) THEN 2\n                          ELSE COALESCE(m.relevance, 1) END DESC,\n                     CASE WHEN $17 IS NOT NULL THEN r.is_batch END,\n                     r.created_at DESC, r.id DESC\n            LIMIT $25 OFFSET $26\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "guid!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "title_group_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "title_group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "edition_group_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "edition_group_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title_group_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "title_groups",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "cover_url?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "uploaded_by_id!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "uploaded_by_username!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "uploaded_as_anonymous",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "uploaded_as_anonymous"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "status: NzbReleaseStatus",
+        "type_info": {
+          "Custom": {
+            "name": "nzb_release_status_enum",
+            "kind": {
+              "Enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "flagged_duplicate"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "newznab_category_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "newznab_category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "release_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "release_name"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "clean_title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "clean_title"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "release_group",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "release_group"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "poster",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "poster"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "primary_group",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "primary_group"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "password_present",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "password_present"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "binary_sha256_hex!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "semantic_sha256_hex!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "is_semantic_duplicate",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "is_semantic_duplicate"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "total_size_bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "total_size_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "file_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "file_count"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "segment_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "segment_count"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "grab_count",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "grab_count"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "earliest_posted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "earliest_posted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "year",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "year"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "resolution",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "resolution"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "video_codec",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "video_codec"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "bit_depth",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "bit_depth"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "source",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "dynamic_range",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "dynamic_range"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "audio_codecs",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "audio_codecs"
+          }
+        }
+      },
+      {
+        "ordinal": 32,
+        "name": "dual_audio",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "dual_audio"
+          }
+        }
+      },
+      {
+        "ordinal": 33,
+        "name": "multi_audio",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "multi_audio"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "languages",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "languages"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "subtitle_languages",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "subtitle_languages"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "season",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "season"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "episode",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "episode"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "episode_end",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "episode_end"
+          }
+        }
+      },
+      {
+        "ordinal": 39,
+        "name": "absolute_episode",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "absolute_episode"
+          }
+        }
+      },
+      {
+        "ordinal": 40,
+        "name": "special_kind",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "special_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 41,
+        "name": "is_batch",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "is_batch"
+          }
+        }
+      },
+      {
+        "ordinal": 42,
+        "name": "revision",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 43,
+        "name": "proper_or_repack",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "proper_or_repack"
+          }
+        }
+      },
+      {
+        "ordinal": 44,
+        "name": "parse_ambiguous",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "parse_ambiguous"
+          }
+        }
+      },
+      {
+        "ordinal": 45,
+        "name": "imdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "imdb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 46,
+        "name": "tmdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "tmdb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 47,
+        "name": "tvdb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "tvdb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 48,
+        "name": "anidb_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "anidb_id"
+          }
+        }
+      },
+      {
+        "ordinal": 49,
+        "name": "anilist_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "anilist_id"
+          }
+        }
+      },
+      {
+        "ordinal": 50,
+        "name": "mal_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "mal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 51,
+        "name": "kitsu_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "kitsu_id"
+          }
+        }
+      },
+      {
+        "ordinal": 52,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 53,
+        "name": "availability",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "availability"
+          }
+        }
+      },
+      {
+        "ordinal": 54,
+        "name": "availability_checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "availability_checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 55,
+        "name": "title_aliases!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 56,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "nzb_releases",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "nzb_release_status_enum",
+            "kind": {
+              "Enum": [
+                "pending",
+                "approved",
+                "rejected",
+                "flagged_duplicate"
+              ]
+            }
+          }
+        },
+        "Text",
+        "Text",
+        "Int4Array",
+        "Int4Array",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int2",
+        "Int2",
+        "Int4",
+        "Int4",
+        "Int4Array",
+        "Bool",
+        "Text",
+        "Bool",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      true,
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "2a46f5b96cae30e93b703df755df3ff82da873152244056b39eacd3beee3c52d"
+}

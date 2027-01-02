@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM nzb_integrations WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6be3f0a2929adb9fc76aa4e9fcef357128ec918c2f4e000ab2c8c4fbad6b7ce1"
+}

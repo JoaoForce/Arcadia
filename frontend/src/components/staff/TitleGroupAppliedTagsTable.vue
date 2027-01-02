@@ -36,17 +36,19 @@
           size="small"
           @change="search"
         />
-        <span>{{ t('applied_tag.user_applied_tags_period') }}</span>
-        <Select
-          v-model="period"
-          :options="
-            ['last_day', 'last_week', 'last_month', 'last_year', 'all_time', 'custom_range'].map((value) => ({ label: t(`applied_tag.${value}`), value }))
-          "
-          optionLabel="label"
-          optionValue="value"
-          size="small"
-          @change="period !== 'custom_range' && search()"
-        />
+        <div class="flex align-items-center gap-2 flex-wrap">
+          <span>{{ t('applied_tag.user_applied_tags_period') }}</span>
+          <Select
+            v-model="period"
+            :options="
+              ['last_day', 'last_week', 'last_month', 'last_year', 'all_time', 'custom_range'].map((value) => ({ label: t(`applied_tag.${value}`), value }))
+            "
+            optionLabel="label"
+            optionValue="value"
+            size="small"
+            @change="period !== 'custom_range' && search()"
+          />
+        </div>
         <DatePicker
           v-if="period === 'custom_range'"
           v-model="customRange"
@@ -67,7 +69,9 @@
     </ContentContainer>
     <PaginatedResults :totalItems :pageSize :initialPage="page" :totalPages @changePage="onPageChange">
       <DataTable :value="appliedTags" :loading size="small" scrollable lazy :sortField :sortOrder @sort="onSort" tableStyle="table-layout: fixed">
-        <template #empty>{{ t('applied_tag.no_applied_tags') }}</template>
+        <template #empty
+          ><span v-if="!loading">{{ t('applied_tag.no_applied_tags') }}</span></template
+        >
         <Column class="desktop-only" field="tag_name" style="width: 12%" :header="t('applied_tag.tag')" sortable />
         <Column field="title_group_name" :header="t('general.title')" sortable>
           <template #body="slotProps">
@@ -101,13 +105,7 @@
             <TimeAgo :date="slotProps.data.created_at" />
           </template>
         </Column>
-        <Column
-          class="desktop-only"
-          field="user_applied_tags_amount"
-          style="width: 10%"
-          :header="t('applied_tag.user_applied_tags', { period: t(`applied_tag.${period}`) })"
-          sortable
-        />
+        <Column class="desktop-only" field="user_applied_tags_amount" style="width: 15%" :header="t('applied_tag.by_user')" sortable />
         <Column class="desktop-only" field="title_group_tags_amount" style="width: 7%" :header="t('applied_tag.tags_on_title')" sortable>
           <template #body="slotProps">
             <span v-tooltip.top="slotProps.data.title_group.tags.join(', ')">{{ slotProps.data.title_group.tags.length }}</span>
@@ -246,6 +244,8 @@ onMounted(fetchAppliedTags)
 
 <style scoped>
 .explanation {
+  color: var(--p-text-color);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-background-secondary));
   margin-bottom: 1rem;
 }
 .search-inputs {

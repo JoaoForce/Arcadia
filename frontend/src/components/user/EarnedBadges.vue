@@ -39,7 +39,7 @@ import { useUserStore } from '@/stores/user'
 import { showToast } from '@/main'
 import AwardUserBadgeDialog from '@/components/user/AwardUserBadgeDialog.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const userStore = useUserStore()
 
 defineProps<{
@@ -71,7 +71,7 @@ const escapeHtml = (text: string) => {
 const tooltip = (badge: UserEarnedBadgeWithDetails) => {
   const parts = [`<span class="font-bold">${escapeHtml(badge.badge_name)}</span>`]
   if (badge.badge_description) parts.push(escapeHtml(badge.badge_description))
-  parts.push(`<span style="opacity: 0.7">${escapeHtml(`${t('user_badge.awarded_at')} ${timeAgo(badge.awarded_at)}`)}</span>`)
+  parts.push(`<span style="opacity: 0.7">${escapeHtml(`${t('user_badge.awarded_at')} ${timeAgo(badge.awarded_at, locale.value)}`)}</span>`)
   if (badge.note) parts.push(escapeHtml(`${t('user_badge.note')}: ${badge.note}`))
   return parts.join('<br>')
 }
@@ -131,7 +131,7 @@ const revoke = () => {
   right: -6px;
   background-color: var(--color-background-secondary);
   border-radius: 50%;
-  color: var(--p-red-500);
+  color: var(--color-danger);
   cursor: pointer;
   font-size: 1.1rem;
   display: none;

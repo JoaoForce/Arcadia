@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE torrent_requests\n            SET filled_by_user_id = NULL, filled_by_torrent_id = NULL, filled_by_nzb_id = NULL, filled_at = NULL\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f4a5e47c8e8b649224a505fefea4fcf3daf6c402a9f91fb88d5360ed25b10d7e"
+}

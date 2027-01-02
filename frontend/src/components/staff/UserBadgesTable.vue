@@ -8,23 +8,34 @@
       <TabPanels>
         <TabPanel value="badges">
           <div class="actions" v-if="canCreateBadge">
-            <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('user_badge.create_user_badge')" @click="openBadgeDialog()" />
+            <button type="button" class="staff-create" @click="openBadgeDialog()">
+              <i class="pi pi-plus" aria-hidden="true" /> {{ t('user_badge.create_user_badge') }}
+            </button>
           </div>
+          <StaffFilter v-model="visibleBadgesQuery" :count="badgesPage.total.value" />
+          <button v-if="badgesPage.failed.value" @click="badgesPage.load()">{{ locale === 'pt-BR' ? 'Tentar novamente' : 'Retry' }}</button>
           <DataTable
+            lazy
+            :first="badgesPage.first.value"
+            :totalRecords="badgesPage.total.value"
+            @page="badgesPage.page"
+            :loading="badgesPage.loading.value"
+            v-bind="pageProps"
+            :paginator="badgesPage.total.value > 20"
             :value="visibleBadges"
-            :loading="loadingBadges"
             size="small"
             :sortField="badgesSort.sortField.value === 'category' ? categoryNameOf : badgesSort.sortField.value"
             :sortOrder="badgesSort.sortOrder.value"
             @sort="(event) => badgesSort.onSort({ ...event, sortField: event.sortField === categoryNameOf ? 'category' : event.sortField })"
             tableStyle="table-layout: fixed"
           >
-            <Column :header="t('user_badge.image_url')" style="width: 80px">
+            <template #empty>{{ t('stats.no_data') }}</template>
+            <Column :pt="{ bodyCell: { 'data-label': t('user_badge.image_url') } }" :header="t('user_badge.image_url')" style="width: 80px">
               <template #body="{ data }">
                 <img v-if="data.image_url" :src="data.image_url" class="badge-thumb" :alt="data.name" />
               </template>
             </Column>
-            <Column field="name" :header="t('general.name')" sortable class="badge-name">
+            <Column :pt="{ bodyCell: { 'data-label': t('general.name') } }" field="name" :header="t('general.name')" sortable class="badge-name">
               <template #body="{ data }">
                 {{ data.name }}
                 <div class="md:hidden muted">
@@ -34,21 +45,48 @@
                 </div>
               </template>
             </Column>
-            <Column class="desktop-only" field="description" :header="t('general.description')" sortable />
-            <Column class="desktop-only" :header="t('user_badge.category')" :sortField="categoryNameOf" sortable style="width: 10em">
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('general.description') } }"
+              class="desktop-only"
+              field="description"
+              :header="t('general.description')"
+              sortable
+            />
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('user_badge.category') } }"
+              class="desktop-only"
+              :header="t('user_badge.category')"
+              :sortField="categoryNameOf"
+              sortable
+              style="width: 10em"
+            >
               <template #body="{ data }">
                 {{ categoryNameOf(data) }}
               </template>
             </Column>
-            <Column class="desktop-only" :header="t('user_badge.badge_type')" field="badge_type" sortable style="width: 8em">
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('user_badge.badge_type') } }"
+              class="desktop-only"
+              :header="t('user_badge.badge_type')"
+              field="badge_type"
+              sortable
+              style="width: 8em"
+            >
               <template #body="{ data }">
                 {{ t(`user_badge.type_${data.badge_type}`) }}
               </template>
             </Column>
-            <Column class="desktop-only" :header="t('user_badge.is_secret')" field="is_secret" sortable style="width: 80px">
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('user_badge.is_secret') } }"
+              class="desktop-only"
+              :header="t('user_badge.is_secret')"
+              field="is_secret"
+              sortable
+              style="width: 80px"
+            >
               <template #body="{ data }">
-                <i v-if="data.is_secret" class="pi pi-check" style="color: var(--p-green-400)" />
-                <i v-else class="pi pi-times" style="color: var(--p-red-400)" />
+                <i v-if="data.is_secret" class="pi pi-check" style="color: var(--color-success)" />
+                <i v-else class="pi pi-times" style="color: var(--color-danger)" />
               </template>
             </Column>
             <Column style="width: 80px">
@@ -58,7 +96,7 @@
                   v-if="canDeleteBadge"
                   v-tooltip.top="t('general.delete')"
                   class="action pi pi-trash cursor-pointer ml-2"
-                  style="color: var(--p-red-500)"
+                  style="color: var(--color-danger)"
                   @click="confirmDeleteBadge(data)"
                 />
               </template>
@@ -68,20 +106,36 @@
 
         <TabPanel value="categories">
           <div class="actions" v-if="canCreateCategory">
-            <i class="pi pi-plus cursor-pointer" v-tooltip.top="t('user_badge.create_user_badge_category')" @click="openCategoryDialog()" />
+            <button type="button" class="staff-create" @click="openCategoryDialog()">
+              <i class="pi pi-plus" aria-hidden="true" /> {{ t('user_badge.create_user_badge_category') }}
+            </button>
           </div>
+          <StaffFilter v-model="categoriesQuery" :count="categoriesPage.total.value" />
+          <button v-if="categoriesPage.failed.value" @click="categoriesPage.load()">{{ locale === 'pt-BR' ? 'Tentar novamente' : 'Retry' }}</button>
           <DataTable
+            lazy
+            :first="categoriesPage.first.value"
+            :totalRecords="categoriesPage.total.value"
+            @page="categoriesPage.page"
+            :loading="categoriesPage.loading.value"
+            v-bind="pageProps"
+            :paginator="categoriesPage.total.value > 20"
             :value="categories"
-            :loading="loadingCategories"
             size="small"
             stripedRows
             :sortField="categoriesSort.sortField.value"
             :sortOrder="categoriesSort.sortOrder.value"
             @sort="categoriesSort.onSort"
             tableStyle="table-layout: fixed"
-          >
-            <Column field="name" :header="t('general.name')" sortable />
-            <Column field="created_at" :header="t('general.created_at')" sortable style="width: 8em">
+            ><template #empty>{{ t('stats.no_data') }}</template>
+            <Column :pt="{ bodyCell: { 'data-label': t('general.name') } }" field="name" :header="t('general.name')" sortable />
+            <Column
+              :pt="{ bodyCell: { 'data-label': t('general.created_at') } }"
+              field="created_at"
+              :header="t('general.created_at')"
+              sortable
+              style="width: 8em"
+            >
               <template #body="{ data }"><TimeAgo :date="data.created_at" /></template>
             </Column>
             <Column style="width: 80px">
@@ -96,7 +150,7 @@
                   v-if="canDeleteCategory"
                   v-tooltip.top="t('general.delete')"
                   class="action pi pi-trash cursor-pointer ml-2"
-                  style="color: var(--p-red-500)"
+                  style="color: var(--color-danger)"
                   @click="confirmDeleteCategory(data)"
                 />
               </template>
@@ -112,7 +166,12 @@
       :header="badgeBeingEdited ? t('user_badge.edit_user_badge') : t('user_badge.create_user_badge')"
       v-model:visible="badgeDialogVisible"
     >
-      <CreateOrEditUserBadgeDialog v-if="badgeDialogVisible" :categories="categories" :initialBadge="badgeBeingEdited" @done="onBadgeSaved" />
+      <CreateOrEditUserBadgeDialog
+        v-if="badgeDialogVisible"
+        :initialCategoryName="badgeBeingEdited ? categoryNameOf(badgeBeingEdited) : undefined"
+        :initialBadge="badgeBeingEdited"
+        @done="onBadgeSaved"
+      />
     </Dialog>
 
     <Dialog
@@ -141,13 +200,15 @@
 </template>
 
 <script setup lang="ts">
+import StaffFilter from './StaffFilter.vue'
+import { useStaffPage } from './useStaffPage'
+import { pageProps } from './tableSearch'
 import TimeAgo from '@/components/TimeAgo.vue'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
+import { legacyTracker } from '@/services/legacy'
 import { useI18n } from 'vue-i18n'
 import { Column, DataTable, Dialog, Button, Tabs, TabList, Tab, TabPanels, TabPanel } from 'primevue'
 import {
-  listUserBadges,
-  listUserBadgeCategories,
   deleteUserBadge as deleteUserBadgeApi,
   deleteUserBadgeCategory as deleteUserBadgeCategoryApi,
   type UserBadge,
@@ -161,7 +222,7 @@ import { showToast } from '@/main'
 import CreateOrEditUserBadgeDialog from '@/components/user/CreateOrEditUserBadgeDialog.vue'
 import CreateOrEditUserBadgeCategoryDialog from '@/components/user/CreateOrEditUserBadgeCategoryDialog.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const userStore = useUserStore()
 
 const innerTab = ref('badges')
@@ -171,8 +232,20 @@ const categoriesSort = useSortQuery(['name', 'created_at'] as const, null, Order
 
 const badges = ref<UserBadgeListItem[]>([])
 const categories = ref<UserBadgeCategory[]>([])
-const loadingBadges = ref(true)
-const loadingCategories = ref(true)
+const badgesPage = useStaffPage(
+  'badges',
+  badges,
+  () => badgesSort.sortColumn.value,
+  () => badgesSort.sortOrder.value === -1,
+)
+const categoriesPage = useStaffPage(
+  'categories',
+  categories,
+  () => categoriesSort.sortColumn.value,
+  () => categoriesSort.sortOrder.value === -1,
+)
+const visibleBadgesQuery = badgesPage.filter
+const categoriesQuery = categoriesPage.filter
 
 const badgeDialogVisible = ref(false)
 const categoryDialogVisible = ref(false)
@@ -187,9 +260,9 @@ const deletingBadge = ref(false)
 const deletingCategory = ref(false)
 
 const isFullBadge = (b: UserBadgeListItem): b is UserBadge => 'name' in b
-const visibleBadges = computed(() => badges.value.filter(isFullBadge))
+const visibleBadges = computed(() => badges.value.filter(isFullBadge).filter((badge) => legacyTracker || badge.badge_type !== 'torrents_uploaded'))
 // the category name is not part of the badge, so its column sorts with `categoryNameOf`, which stands for `category` in the url
-const categoryNameOf = (badge: UserBadge) => categories.value.find((category) => category.id === badge.category_id)?.name ?? ''
+const categoryNameOf = (badge: UserBadge) => ('category' in badge ? String(badge.category) : '')
 
 const canCreateBadge = computed(() => userStore.permissions.includes('create_user_badge'))
 const canEditBadge = computed(() => userStore.permissions.includes('edit_user_badge'))
@@ -215,6 +288,7 @@ const onBadgeSaved = (saved: UserBadge) => {
   } else {
     badges.value.push(saved)
   }
+  void badgesPage.load()
   badgeDialogVisible.value = false
 }
 
@@ -225,6 +299,8 @@ const onCategorySaved = (saved: UserBadgeCategory) => {
   } else {
     categories.value.push(saved)
   }
+  void categoriesPage.load()
+  void badgesPage.load()
   categoryDialogVisible.value = false
 }
 
@@ -245,6 +321,7 @@ const deleteBadge = () => {
     .then(() => {
       badges.value = badges.value.filter((b) => b.id !== id)
       showToast('', t('user_badge.user_badge_deleted_success'), 'success', 2000)
+      void badgesPage.load()
       deleteBadgeDialogVisible.value = false
     })
     .finally(() => {
@@ -260,29 +337,13 @@ const deleteCategory = () => {
     .then(() => {
       categories.value = categories.value.filter((c) => c.id !== id)
       showToast('', t('user_badge.user_badge_category_deleted_success'), 'success', 2000)
+      void categoriesPage.load()
       deleteCategoryDialogVisible.value = false
     })
     .finally(() => {
       deletingCategory.value = false
     })
 }
-
-onMounted(() => {
-  listUserBadges()
-    .then((data) => {
-      badges.value = data
-    })
-    .finally(() => {
-      loadingBadges.value = false
-    })
-  listUserBadgeCategories()
-    .then((data) => {
-      categories.value = data
-    })
-    .finally(() => {
-      loadingCategories.value = false
-    })
-})
 </script>
 
 <style scoped>

@@ -1,12 +1,26 @@
 <template>
-  <div>
-    <div v-if="forumSubCategory" class="top-bar">
-      <div class="title">
-        <RouterLink to="/forum">{{ forumSubCategory.category.name }}</RouterLink> >
-        <RouterLink to="">{{ forumSubCategory.name }}</RouterLink>
+  <div class="subcat-page flex flex-column gap-3">
+    <div v-if="forumSubCategory" class="subcat-header-card">
+      <div>
+        <nav class="forum-crumbs">
+          <RouterLink to="/forum" class="crumb-link">{{ t('nav.forum') }}</RouterLink>
+          <span class="crumb-sep">/</span>
+          <RouterLink to="/forum" class="crumb-link">{{ forumSubCategory.category.name }}</RouterLink>
+          <span class="crumb-sep">/</span>
+          <span>{{ forumSubCategory.name }}</span>
+        </nav>
+        <h1 class="subcat-heading">{{ forumSubCategory.name }}</h1>
       </div>
       <div class="actions">
-        <RouterLink :to="`/forum/sub-category/${route.params.id}/edit`" v-if="userStore.permissions.includes('edit_forum_sub_category')">
+        <RouterLink
+          v-if="userStore.permissions.includes('create_forum_thread') && (!forumSubCategory.new_threads_restricted || forumSubCategory.is_allowed_poster)"
+          :to="`/forum/thread/new?subCategoryId=${route.params.id}`"
+          class="new-thread-btn"
+        >
+          <i class="pi pi-plus" aria-hidden="true" />
+          <span>{{ t('forum.new_thread') }}</span>
+        </RouterLink>
+        <RouterLink v-if="userStore.permissions.includes('edit_forum_sub_category')" :to="`/forum/sub-category/${route.params.id}/edit`">
           <i v-tooltip.top="t('forum.edit_subcategory')" class="pi pi-pen-to-square cursor-pointer" />
         </RouterLink>
         <i
@@ -15,18 +29,12 @@
           class="pi pi-users cursor-pointer"
           @click="manageAllowedPostersDialogVisible = true"
         />
-        <RouterLink
-          v-if="userStore.permissions.includes('create_forum_thread') && (!forumSubCategory.new_threads_restricted || forumSubCategory.is_allowed_poster)"
-          :to="`/forum/thread/new?subCategoryId=${route.params.id}`"
-        >
-          <i v-tooltip.top="t('forum.new_thread')" class="pi pi-plus cursor-pointer" />
-        </RouterLink>
         <i v-if="togglingSubscription" class="pi pi-hourglass" />
         <i
           v-else
           v-tooltip.top="t(`general.${forumSubCategory.is_subscribed ? 'un' : ''}subscribe`)"
-          @click="toggleSubscription"
           :class="`pi pi-bell${forumSubCategory.is_subscribed ? '-slash' : ''} cursor-pointer`"
+          @click="toggleSubscription"
         />
         <i
           v-if="userStore.permissions.includes('delete_forum_sub_category')"
@@ -224,16 +232,59 @@ const onSubCategoryDeleted = () => {
 </script>
 
 <style scoped>
-.top-bar {
+.subcat-header-card {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
-  margin-bottom: 0.5rem;
-  .actions {
-    i {
-      color: var(--p-text-color);
-      margin-left: 0.5rem;
-    }
+  align-items: center;
+  gap: 1rem;
+  padding: 1.15rem 1.35rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-secondary);
+}
+.forum-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  color: var(--p-text-muted-color);
+}
+.crumb-link {
+  color: var(--color-secondary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.subcat-heading {
+  margin: 0.25rem 0 0;
+  color: var(--color-primary);
+  font-size: 1.55rem;
+  font-weight: 700;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  i {
+    color: var(--p-text-color);
+    margin-left: 0.25rem;
+  }
+}
+.new-thread-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: 0.55rem;
+  background-color: var(--color-primary);
+  color: var(--p-primary-contrast-color);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  i {
+    color: var(--p-primary-contrast-color);
+    margin: 0;
   }
 }
 .unread {
